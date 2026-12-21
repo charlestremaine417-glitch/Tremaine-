@@ -1,0 +1,1819 @@
+import express from 'express';
+import { createServer } from 'http';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { WebSocketServer, WebSocket } from 'ws';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PORT = Number(process.env.PORT) || 3000;
+
+interface PlayerRecord {
+  id: string;
+  name: string;
+  characterId: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  hp: number;
+  maxHp: number;
+  ult: number;
+  awakened: boolean;
+  mahoragaActive: boolean;
+  superAwakened: boolean;
+  blocking: boolean;
+  invulnerable: boolean;
+  guardBrokenTimer: number;
+  hitstunTimer: number;
+  framedTimer: number;
+  critMarkedTimer: number;
+  actionType: string | null;
+  actionMoveId: string | null;
+  m1Step: number;
+  actionElapsed: number;
+  animTime: number;
+  kills: number;
+  deaths: number;
+  isBot: boolean;
+  respawnTimer: number;
+  swapFreezeUntil?: number;
+  blueSingularity?: { x: number; y: number; z: number; expiresAt: number } | null;
+  tojiWeapon?: 'katana' | 'spear' | 'playful';
+  lastMoveAt: Record<string, number>;
+  // AI combat state for 3D sparring sorcerers
+  botStrafeDir?: number;
+  botStrafeTimer?: number;
+  botNextAttackAt?: number;
+  botNextSkillAt?: number;
+  botBlockUntil?: number;
+  botComboStep?: number;
+  botActionClearAt?: number;
+}
+
+interface DomainRecord {
+  ownerId: string;
+  ownerName: string;
+  characterId: string;
+  title: string;
+  color: string;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  timer: number;
+  maxTimer: number;
+  barrierHp: number;
+  maxBarrierHp: number;
+  hasBarrier: boolean;
+  tickAccum: number;
+}
+
+interface DestructiblePropSpec {
+  id: string;
+  x: number;
+  z: number;
+  radius: number;
+}
+
+interface RoomState {
+  roomId: string;
+  code: string;
+  kind: 'public' | 'private';
+  name: string;
+  ownerId: string | null;
+  maxPlayers: number;
+  players: Map<string, PlayerRecord>;
+  dummies: Map<string, PlayerRecord>;
+  sockets: Map<string, WebSocket>;
+  domainActive: DomainRecord | null;
+  destroyedProps: Map<string, number>;
+  psSettings: {
+    noCooldowns: boolean;
+    infiniteUlt: boolean;
+    lowGravity: boolean;
+    destructibleMap: boolean;
+    domainDuration: number;
+    botsFight: boolean;
+  };
+  chatSeq: number;
+}
+
+const CHARACTER_HP: Record<string, number> = {
+  gojo: 560,
+  yuji: 560,
+  hakari: 600,
+  sukuna: 580,
+  mahito: 590,
+  megumi: 540,
+  choso: 560,
+  todo: 620,
+  naoya: 520,
+  nanami: 585,
+  mechamaru: 600,
+  yuta: 575,
+  higuruma: 575,
+  hanami: 660,
+  ryu: 610,
+  meimei: 530,
+  haruta: 510,
+  charles: 530,
+  locust: 590,
+  toji: 585,
+  uro: 545,
+  kuro: 590,
+  inumaki: 520,
+  jogo: 575,
+  kenjaku: 585,
+  kashimo: 560,
+  nobara: 545,
+  maki: 600,
+  dagon: 645,
+  uraume: 560,
+  takaba: 600,
+  yuki: 590,
+  geto: 580,
+  yorozu: 575,
+  kusakabe: 590,
+};
+
+// Coordinates mirror src/game3d/shibuyaMap3d.ts destructible Shibuya props & building chunks
+const DESTRUCTIBLE_PROPS: DestructiblePropSpec[] = [
+  // Street props
+  { id: 'prop-busstop-n', x: -12, z: -15, radius: 3.2 },
+  { id: 'prop-busstop-s', x: 12, z: 15, radius: 3.2 },
+  { id: 'prop-vending-1', x: -16, z: -6, radius: 2.4 },
+  { id: 'prop-vending-2', x: -16, z: 6, radius: 2.4 },
+  { id: 'prop-vending-3', x: 16, z: -6, radius: 2.4 },
+  { id: 'prop-vending-4', x: 16, z: 6, radius: 2.4 },
+  { id: 'prop-taxi-1', x: -6, z: -20, radius: 3.4 },
+  { id: 'prop-taxi-2', x: 8, z: 21, radius: 3.4 },
+  { id: 'prop-pillar-nw', x: -18, z: -18, radius: 2.8 },
+  { id: 'prop-pillar-ne', x: 18, z: -18, radius: 2.8 },
+  { id: 'prop-pillar-sw', x: -18, z: 18, radius: 2.8 },
+  { id: 'prop-pillar-se', x: 18, z: 18, radius: 2.8 },
+  { id: 'prop-kiosk-w', x: -24, z: 0, radius: 3.5 },
+  { id: 'prop-kiosk-e', x: 24, z: 0, radius: 3.5 },
+  { id: 'prop-lamp-1', x: -9, z: -9, radius: 2.0 },
+  { id: 'prop-lamp-2', x: 9, z: -9, radius: 2.0 },
+  { id: 'prop-lamp-3', x: -9, z: 9, radius: 2.0 },
+  { id: 'prop-lamp-4', x: 9, z: 9, radius: 2.0 },
+  { id: 'prop-bench-1', x: 14.5, z: -10.5, radius: 2.2 },
+  { id: 'prop-bench-2', x: -14.5, z: 10.5, radius: 2.2 },
+  { id: 'prop-bench-3', x: 5.5, z: -14.5, radius: 2.2 },
+  { id: 'prop-bench-4', x: -5.5, z: 14.5, radius: 2.2 },
+  { id: 'prop-cone-1', x: -4.5, z: -11.5, radius: 1.5 },
+  { id: 'prop-cone-2', x: 4.5, z: 11.5, radius: 1.5 },
+  // NW QFRONT Hero Tower
+  { id: 'bldg-nw-front', x: -28, z: -20.85, radius: 6.2 },
+  { id: 'bldg-nw-east', x: -20.85, z: -28, radius: 6.2 },
+  { id: 'bldg-nw-west', x: -35.15, z: -28, radius: 6.2 },
+  { id: 'bldg-nw-north', x: -28, z: -35.15, radius: 6.2 },
+  { id: 'bldg-nw-glass-s', x: -28, z: -20.42, radius: 5.0 },
+  { id: 'bldg-nw-glass-e', x: -20.42, z: -28, radius: 5.0 },
+  { id: 'bldg-nw-awning', x: -20.5, z: -22.5, radius: 4.0 },
+  { id: 'bldg-nw-upper-s', x: -29.5, z: -24.2, radius: 7.0 },
+  { id: 'bldg-nw-upper-e', x: -24.2, z: -29.5, radius: 7.0 },
+  { id: 'bldg-nw-screen', x: -24.0, z: -24.0, radius: 6.5 },
+  // NE Arcade Building
+  { id: 'bldg-ne-front', x: 28, z: -21.35, radius: 6.0 },
+  { id: 'bldg-ne-west', x: 21.35, z: -28, radius: 6.0 },
+  { id: 'bldg-ne-east', x: 34.65, z: -28, radius: 6.0 },
+  { id: 'bldg-ne-north', x: 28, z: -34.65, radius: 6.0 },
+  { id: 'bldg-ne-glass-s', x: 28, z: -20.92, radius: 4.8 },
+  { id: 'bldg-ne-glass-w', x: 20.92, z: -28, radius: 4.8 },
+  { id: 'bldg-ne-awning', x: 21.5, z: -22.5, radius: 3.8 },
+  { id: 'bldg-ne-upper-s', x: 29.5, z: -24.7, radius: 6.5 },
+  { id: 'bldg-ne-upper-w', x: 24.7, z: -29.5, radius: 6.5 },
+  { id: 'bldg-ne-screen', x: 24.5, z: -24.5, radius: 6.2 },
+  // SW Konbini / Ramen Station
+  { id: 'bldg-sw-front', x: -28, z: 21.35, radius: 6.0 },
+  { id: 'bldg-sw-east', x: -21.35, z: 28, radius: 6.0 },
+  { id: 'bldg-sw-west', x: -34.65, z: 28, radius: 6.0 },
+  { id: 'bldg-sw-south', x: -28, z: 34.65, radius: 6.0 },
+  { id: 'bldg-sw-glass-n', x: -28, z: 20.92, radius: 4.8 },
+  { id: 'bldg-sw-glass-e', x: -20.92, z: 28, radius: 4.8 },
+  { id: 'bldg-sw-sign', x: -25.5, z: 20.82, radius: 4.5 },
+  { id: 'bldg-sw-awning', x: -21.5, z: 22.5, radius: 3.8 },
+  // SE Shibuya Mart Tower
+  { id: 'bldg-se-front', x: 28, z: 21.35, radius: 6.0 },
+  { id: 'bldg-se-west', x: 21.35, z: 28, radius: 6.0 },
+  { id: 'bldg-se-east', x: 34.65, z: 28, radius: 6.0 },
+  { id: 'bldg-se-south', x: 28, z: 34.65, radius: 6.0 },
+  { id: 'bldg-se-glass-n', x: 28, z: 20.92, radius: 4.8 },
+  { id: 'bldg-se-glass-w', x: 20.92, z: 28, radius: 4.8 },
+  { id: 'bldg-se-sign', x: 25.5, z: 20.82, radius: 4.5 },
+  { id: 'bldg-se-awning', x: 21.5, z: 22.5, radius: 3.8 },
+  // Subway Canopy
+  { id: 'bldg-sub-l', x: -4.5, z: -29, radius: 4.2 },
+  { id: 'bldg-sub-r', x: 4.5, z: -29, radius: 4.2 },
+  { id: 'bldg-sub-back', x: 0, z: -33.4, radius: 4.8 },
+  { id: 'bldg-sub-skylight', x: 0, z: -29, radius: 4.5 },
+  { id: 'bldg-sub-sign', x: 0, z: -24.15, radius: 4.5 },
+  // Pedestrian Bridge Glass Rails
+  { id: 'bldg-bridge-glass-l', x: -24.55, z: 0, radius: 9.0 },
+  { id: 'bldg-bridge-glass-r', x: -20.45, z: 0, radius: 9.0 },
+  // Yamanote Train Car (3 segments)
+  { id: 'bldg-train-w', x: -5.2, z: 29, radius: 3.6 },
+  { id: 'bldg-train-mid', x: 0, z: 29, radius: 3.6 },
+  { id: 'bldg-train-e', x: 5.2, z: 29, radius: 3.6 },
+];
+
+const BOT_ROSTER = ['gojo', 'sukuna', 'yuji', 'megumi', 'toji', 'yuta', 'hakari', 'kashimo', 'mahito', 'choso', 'maki', 'jogo', 'yuki', 'geto', 'yorozu', 'kusakabe'];
+
+const BOT_SIGNATURE_MOVES: Record<string, { moveId: string; name: string; color: string; accent: string; range: number; radius: number; damage: number; isBeam?: boolean; moveKind: string }> = {
+  gojo: { moveId: 'reversal-red', name: 'Reversal: Red', color: '#EF4444', accent: '#BAE6FD', range: 15, radius: 2.8, damage: 22, isBeam: true, moveKind: 'repel-blast' },
+  sukuna: { moveId: 'dismantle', name: 'Dismantle', color: '#DC2626', accent: '#FECACA', range: 14, radius: 2.5, damage: 20, moveKind: 'slash-wave' },
+  yuji: { moveId: 'divergent-fist', name: 'Divergent Fist', color: '#F43F5E', accent: '#FFFFFF', range: 6.2, radius: 2.4, damage: 19, moveKind: 'melee-rush' },
+  megumi: { moveId: 'nue', name: 'Nue Strike', color: '#38BDF8', accent: '#FEF08A', range: 12, radius: 2.8, damage: 18, moveKind: 'target-slash' },
+  toji: { moveId: 'split-soul-slash', name: 'Split Soul Slash', color: '#A855F7', accent: '#F8FAFC', range: 7.5, radius: 2.4, damage: 21, moveKind: 'slash-wave' },
+  yuta: { moveId: 'pure-love-beam', name: 'Cursed Surge', color: '#EC4899', accent: '#FBCFE8', range: 14, radius: 2.6, damage: 20, isBeam: true, moveKind: 'beam' },
+  hakari: { moveId: 'fever-breaker', name: 'Fever Breaker', color: '#10B981', accent: '#FDE047', range: 6.5, radius: 2.5, damage: 18, moveKind: 'melee-rush' },
+  kashimo: { moveId: 'lightning-bolt', name: 'Discharge', color: '#22D3EE', accent: '#C084FC', range: 13, radius: 2.5, damage: 21, isBeam: true, moveKind: 'beam' },
+  mahito: { moveId: 'soul-fire', name: 'Soul Touch', color: '#818CF8', accent: '#E879F9', range: 7, radius: 2.4, damage: 18, moveKind: 'melee-rush' },
+  choso: { moveId: 'choso-piercing-blood', name: 'Piercing Blood', color: '#DC2626', accent: '#FCA5A5', range: 15, radius: 2.0, damage: 20, isBeam: true, moveKind: 'beam' },
+  jogo: { moveId: 'ember-blast', name: 'Disaster Flame', color: '#F97316', accent: '#FEF08A', range: 13, radius: 3.0, damage: 21, isBeam: true, moveKind: 'beam' },
+  yuki: { moveId: 'star-rage', name: 'Garuda Whip', color: '#EC4899', accent: '#F59E0B', range: 9, radius: 2.6, damage: 21, moveKind: 'slash-wave' },
+};
+
+const BOT_DISPLAY_NAMES: Record<string, string> = {
+  gojo: 'Gojo',
+  sukuna: 'Sukuna',
+  yuji: 'Yuji',
+  megumi: 'Megumi',
+  toji: 'Toji',
+  yuta: 'Yuta',
+  hakari: 'Hakari',
+  kashimo: 'Kashimo',
+  mahito: 'Mahito',
+  choso: 'Choso',
+  maki: 'Maki',
+  jogo: 'Jogo',
+  yuki: 'Yuki',
+  geto: 'Geto',
+  yorozu: 'Yorozu',
+  kusakabe: 'Kusakabe',
+};
+
+interface SolidBoxSpec {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  propId?: string;
+}
+
+// Mirror structural pillars + destructible walls/train segments from src/game3d/shibuyaMap3d.ts
+const SOLID_BOXES: SolidBoxSpec[] = [
+  // NW QFRONT walls + central core
+  { minX: -29.35, maxX: -26.65, minY: 0, maxY: 7.5, minZ: -29.35, maxZ: -26.65 },
+  { minX: -34.8, maxX: -21.2, minY: 0, maxY: 7.2, minZ: -21.21, maxZ: -20.49, propId: 'bldg-nw-front' },
+  { minX: -21.21, maxX: -20.49, minY: 0, maxY: 7.2, minZ: -34.8, maxZ: -21.2, propId: 'bldg-nw-east' },
+  { minX: -35.51, maxX: -34.79, minY: 0, maxY: 7.2, minZ: -34.8, maxZ: -21.2, propId: 'bldg-nw-west' },
+  { minX: -34.8, maxX: -21.2, minY: 0, maxY: 7.2, minZ: -35.51, maxZ: -34.79, propId: 'bldg-nw-north' },
+  // NE Arcade walls + central core
+  { minX: 26.65, maxX: 29.35, minY: 0, maxY: 6.2, minZ: -29.35, maxZ: -26.65 },
+  { minX: 21.7, maxX: 34.3, minY: 0, maxY: 5.9, minZ: -21.71, maxZ: -20.99, propId: 'bldg-ne-front' },
+  { minX: 20.99, maxX: 21.71, minY: 0, maxY: 5.9, minZ: -34.3, maxZ: -21.7, propId: 'bldg-ne-west' },
+  { minX: 34.29, maxX: 35.01, minY: 0, maxY: 5.9, minZ: -34.3, maxZ: -21.7, propId: 'bldg-ne-east' },
+  { minX: 21.7, maxX: 34.3, minY: 0, maxY: 5.9, minZ: -35.01, maxZ: -34.29, propId: 'bldg-ne-north' },
+  // SW Konbini walls + central core
+  { minX: -29.35, maxX: -26.65, minY: 0, maxY: 5.2, minZ: 26.65, maxZ: 29.35 },
+  { minX: -34.3, maxX: -21.7, minY: 0, maxY: 4.9, minZ: 20.99, maxZ: 21.71, propId: 'bldg-sw-front' },
+  { minX: -21.71, maxX: -20.99, minY: 0, maxY: 4.9, minZ: 21.7, maxZ: 34.3, propId: 'bldg-sw-east' },
+  { minX: -35.01, maxX: -34.29, minY: 0, maxY: 4.9, minZ: 21.7, maxZ: 34.3, propId: 'bldg-sw-west' },
+  { minX: -34.3, maxX: -21.7, minY: 0, maxY: 4.9, minZ: 34.29, maxZ: 35.01, propId: 'bldg-sw-south' },
+  // SE Shibuya Mart walls + central core
+  { minX: 26.65, maxX: 29.35, minY: 0, maxY: 6.0, minZ: 26.65, maxZ: 29.35 },
+  { minX: 21.7, maxX: 34.3, minY: 0, maxY: 5.7, minZ: 20.99, maxZ: 21.71, propId: 'bldg-se-front' },
+  { minX: 20.99, maxX: 21.71, minY: 0, maxY: 5.7, minZ: 21.7, maxZ: 34.3, propId: 'bldg-se-west' },
+  { minX: 34.29, maxX: 35.01, minY: 0, maxY: 5.7, minZ: 21.7, maxZ: 34.3, propId: 'bldg-se-east' },
+  { minX: 21.7, maxX: 34.3, minY: 0, maxY: 5.7, minZ: 34.29, maxZ: 35.01, propId: 'bldg-se-south' },
+  // Subway Canopy walls
+  { minX: -4.85, maxX: -4.15, minY: 0, maxY: 3.85, minZ: -33.6, maxZ: -24.4, propId: 'bldg-sub-l' },
+  { minX: 4.15, maxX: 4.85, minY: 0, maxY: 3.85, minZ: -33.6, maxZ: -24.4, propId: 'bldg-sub-r' },
+  { minX: -4.85, maxX: 4.85, minY: 0, maxY: 3.85, minZ: -33.8, maxZ: -33.0, propId: 'bldg-sub-back' },
+  // Yamanote Train segments
+  { minX: -7.75, maxX: -2.65, minY: 0, maxY: 3.3, minZ: 27.1, maxZ: 30.9, propId: 'bldg-train-w' },
+  { minX: -2.55, maxX: 2.55, minY: 0, maxY: 3.3, minZ: 27.1, maxZ: 30.9, propId: 'bldg-train-mid' },
+  { minX: 2.65, maxX: 7.75, minY: 0, maxY: 3.3, minZ: 27.1, maxZ: 30.9, propId: 'bldg-train-e' },
+];
+
+function pushOutOfSolids(
+  x: number,
+  y: number,
+  z: number,
+  radius = 0.7,
+  destroyedProps?: Map<string, number>
+): [number, number] {
+  let px = clamp(x, -41.0, 41.0);
+  let pz = clamp(z, -41.0, 41.0);
+  for (const s of SOLID_BOXES) {
+    if (s.propId && destroyedProps?.has(s.propId)) continue;
+    if (y + 1.8 <= s.minY || y >= s.maxY - 0.35) continue;
+    const minX = s.minX - radius;
+    const maxX = s.maxX + radius;
+    const minZ = s.minZ - radius;
+    const maxZ = s.maxZ + radius;
+    if (px > minX && px < maxX && pz > minZ && pz < maxZ) {
+      const dL = px - minX;
+      const dR = maxX - px;
+      const dF = pz - minZ;
+      const dB = maxZ - pz;
+      const m = Math.min(dL, dR, dF, dB);
+      if (m === dL) px = minX;
+      else if (m === dR) px = maxX;
+      else if (m === dF) pz = minZ;
+      else pz = maxZ;
+    }
+  }
+  return [px, pz];
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function getMaxHp(charId: string): number {
+  return Math.round((CHARACTER_HP[charId] ?? 575) * 1.28);
+}
+
+function makeRoomCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = 'JJS-';
+  for (let i = 0; i < 4; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function createDummy(index: number, charId?: string): PlayerRecord {
+  const chosen = charId || BOT_ROSTER[index % BOT_ROSTER.length];
+  const maxHp = getMaxHp(chosen);
+  const angle = (index / 4) * Math.PI * 2 + 0.6;
+  const dist = 11 + (index % 2) * 3.5;
+  const display = BOT_DISPLAY_NAMES[chosen] || chosen.toUpperCase();
+  const now = Date.now();
+  return {
+    id: `dummy-${index}-${Math.random().toString(36).slice(2, 6)}`,
+    name: `${display} [AI]`,
+    characterId: chosen,
+    x: Math.cos(angle) * dist,
+    y: 0,
+    z: Math.sin(angle) * dist,
+    yaw: Math.atan2(-Math.cos(angle), -Math.sin(angle)),
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    hp: maxHp,
+    maxHp,
+    ult: 0,
+    awakened: false,
+    mahoragaActive: false,
+    superAwakened: false,
+    blocking: false,
+    invulnerable: false,
+    guardBrokenTimer: 0,
+    hitstunTimer: 0,
+    framedTimer: 0,
+    critMarkedTimer: 0,
+    actionType: null,
+    actionMoveId: null,
+    m1Step: 0,
+    actionElapsed: 0,
+    animTime: index * 1.3,
+    kills: 0,
+    deaths: 0,
+    isBot: true,
+    respawnTimer: 0,
+    lastMoveAt: {},
+    botStrafeDir: index % 2 === 0 ? 1 : -1,
+    botStrafeTimer: 1.5 + Math.random() * 2,
+    botNextAttackAt: now + 900 + index * 450,
+    botNextSkillAt: now + 3200 + index * 900,
+    botBlockUntil: 0,
+    botComboStep: 0,
+    botActionClearAt: 0,
+  };
+}
+
+const rooms = new Map<string, RoomState>();
+
+function createRoom(kind: 'public' | 'private', code: string, name: string, ownerId: string | null): RoomState {
+  const room: RoomState = {
+    roomId: kind === 'public' ? `pub-${code}` : `priv-${code}`,
+    code,
+    kind,
+    name,
+    ownerId,
+    maxPlayers: kind === 'public' ? 20 : 12,
+    players: new Map(),
+    dummies: new Map(),
+    sockets: new Map(),
+    domainActive: null,
+    destroyedProps: new Map(),
+    psSettings: {
+      noCooldowns: false,
+      infiniteUlt: false,
+      lowGravity: false,
+      destructibleMap: true,
+      domainDuration: 14,
+      botsFight: true,
+    },
+    chatSeq: 1,
+  };
+  // Spawn 4 active AI Sorcerers (Gojo, Sukuna, Megumi, Yuji) so 3D Shibuya feels like a real battle immediately
+  for (let i = 0; i < 4; i++) {
+    const d = createDummy(i, BOT_ROSTER[i]);
+    room.dummies.set(d.id, d);
+  }
+  rooms.set(room.roomId, room);
+  return room;
+}
+
+// Seed default Public Shibuya Servers
+createRoom('public', 'SHIBUYA-1', 'Shibuya Crossing #1', null);
+createRoom('public', 'SHIBUYA-2', 'Shinjuku Showdown #2', null);
+
+function sendJson(ws: WebSocket, payload: unknown) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+function broadcastRoom(room: RoomState, payload: unknown) {
+  const raw = JSON.stringify(payload);
+  for (const ws of room.sockets.values()) {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(raw);
+    }
+  }
+}
+
+function serializePlayer(p: PlayerRecord) {
+  return {
+    id: p.id,
+    name: p.name,
+    characterId: p.characterId,
+    x: Number(p.x.toFixed(2)),
+    y: Number(p.y.toFixed(2)),
+    z: Number(p.z.toFixed(2)),
+    yaw: Number(p.yaw.toFixed(3)),
+    vx: Number(p.vx.toFixed(2)),
+    vy: Number(p.vy.toFixed(2)),
+    vz: Number(p.vz.toFixed(2)),
+    hp: Number(p.hp.toFixed(1)),
+    maxHp: p.maxHp,
+    ult: Number(p.ult.toFixed(1)),
+    awakened: p.awakened,
+    mahoragaActive: p.mahoragaActive,
+    superAwakened: p.superAwakened,
+    blocking: p.blocking,
+    guardBrokenTimer: Number(p.guardBrokenTimer.toFixed(2)),
+    hitstunTimer: Number(p.hitstunTimer.toFixed(2)),
+    framedTimer: Number(p.framedTimer.toFixed(2)),
+    critMarkedTimer: Number(p.critMarkedTimer.toFixed(2)),
+    actionType: p.actionType,
+    actionMoveId: p.actionMoveId,
+    m1Step: p.m1Step,
+    actionElapsed: Number(p.actionElapsed.toFixed(2)),
+    animTime: Number(p.animTime.toFixed(2)),
+    kills: p.kills,
+    deaths: p.deaths,
+    isBot: p.isBot,
+    invulnerable: p.invulnerable,
+    tojiWeapon: p.tojiWeapon,
+  };
+}
+
+function buildSnapshot(room: RoomState) {
+  return {
+    players: Array.from(room.players.values()).map(serializePlayer),
+    dummies: Array.from(room.dummies.values()).map(serializePlayer),
+    domainActive: room.domainActive
+      ? {
+          ownerId: room.domainActive.ownerId,
+          ownerName: room.domainActive.ownerName,
+          characterId: room.domainActive.characterId,
+          title: room.domainActive.title,
+          color: room.domainActive.color,
+          x: room.domainActive.x,
+          y: room.domainActive.y,
+          z: room.domainActive.z,
+          radius: room.domainActive.radius,
+          timer: Number(room.domainActive.timer.toFixed(2)),
+          maxTimer: room.domainActive.maxTimer,
+          barrierHp: Number(room.domainActive.barrierHp.toFixed(1)),
+          maxBarrierHp: room.domainActive.maxBarrierHp,
+          hasBarrier: room.domainActive.hasBarrier,
+        }
+      : null,
+    destroyedProps: Array.from(room.destroyedProps.keys()),
+    psSettings: room.psSettings,
+  };
+}
+
+function checkSegmentSphereDist(
+  ax: number,
+  ay: number,
+  az: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  len: number,
+  px: number,
+  py: number,
+  pz: number
+): number {
+  const vx = px - ax;
+  const vy = py - ay;
+  const vz = pz - az;
+  const dot = clamp(vx * dx + vy * dy + vz * dz, 0, len);
+  const cx = ax + dx * dot;
+  const cy = ay + dy * dot;
+  const cz = az + dz * dot;
+  return Math.hypot(px - cx, py - cy, pz - cz);
+}
+
+// 20Hz Server Simulation Loop
+setInterval(() => {
+  const dt = 0.05;
+  const now = Date.now();
+
+  for (const room of rooms.values()) {
+    // Clean up empty private rooms after creation if everyone left (only keep if players > 0)
+    // Respawn / restore destroyed props
+    const restored: string[] = [];
+    for (const [propId, restoreAt] of room.destroyedProps.entries()) {
+      if (now >= restoreAt) {
+        room.destroyedProps.delete(propId);
+        restored.push(propId);
+      }
+    }
+    if (restored.length > 0 && room.sockets.size > 0) {
+      broadcastRoom(room, { type: 'prop_restore', propIds: restored });
+    }
+
+    // Update Domain timer & tick damage
+    if (room.domainActive) {
+      const dom = room.domainActive;
+      dom.timer -= dt;
+      dom.tickAccum += dt;
+      if (dom.tickAccum >= 0.75) {
+        dom.tickAccum = 0;
+        const targets = [...room.players.values(), ...room.dummies.values()];
+        for (const t of targets) {
+          if (t.id === dom.ownerId || t.hp <= 0 || t.invulnerable) continue;
+          if (t.characterId === 'toji' || t.characterId === 'maki') continue;
+          const dist = Math.hypot(t.x - dom.x, t.z - dom.z);
+          if (dist <= dom.radius) {
+            const dmg = t.blocking ? 3.5 : 7.5;
+            t.hp = Math.max(0, t.hp - dmg);
+            t.hitstunTimer = Math.max(t.hitstunTimer, 0.25);
+            if (dom.characterId === 'naoya') {
+              t.framedTimer = Math.max(t.framedTimer, 0.6);
+            }
+            if (t.hp <= 0) {
+              t.deaths += 1;
+              t.respawnTimer = 2.6;
+              const owner = room.players.get(dom.ownerId);
+              if (owner) owner.kills += 1;
+            }
+          }
+        }
+      }
+      if (dom.timer <= 0 || dom.barrierHp <= 0) {
+        const reason = dom.barrierHp <= 0 ? 'BARRIER SHATTERED!' : 'DOMAIN COLLAPSED!';
+        broadcastRoom(room, {
+          type: 'domain_shatter',
+          x: dom.x,
+          z: dom.z,
+          radius: dom.radius,
+          color: dom.color,
+          title: dom.title,
+          reason,
+        });
+        room.domainActive = null;
+      }
+    }
+
+    const gravity = room.psSettings.lowGravity ? 15 : 32;
+
+    // Update player respawn & status timers
+    for (const p of room.players.values()) {
+      if (p.guardBrokenTimer > 0) p.guardBrokenTimer = Math.max(0, p.guardBrokenTimer - dt);
+      if (p.hitstunTimer > 0) p.hitstunTimer = Math.max(0, p.hitstunTimer - dt);
+      if (p.framedTimer > 0) p.framedTimer = Math.max(0, p.framedTimer - dt);
+      if (p.critMarkedTimer > 0) p.critMarkedTimer = Math.max(0, p.critMarkedTimer - dt);
+      if (room.psSettings.infiniteUlt && !p.awakened) {
+        p.ult = 100;
+      } else if (!p.awakened && p.hp > 0) {
+        p.ult = clamp(p.ult + dt * 1.5, 0, 100);
+      }
+      if (p.hp <= 0) {
+        p.respawnTimer -= dt;
+        if (p.respawnTimer <= 0) {
+          p.hp = p.maxHp;
+          p.x = (Math.random() - 0.5) * 26;
+          p.y = 0.5;
+          p.z = (Math.random() - 0.5) * 26;
+          [p.x, p.z] = pushOutOfSolids(p.x, p.y, p.z, 0.8, room.destroyedProps);
+          p.vx = 0;
+          p.vy = 0;
+          p.vz = 0;
+          p.awakened = false;
+          p.mahoragaActive = false;
+          p.superAwakened = false;
+          p.ult = room.psSettings.infiniteUlt ? 100 : 0;
+          p.hitstunTimer = 0;
+          p.guardBrokenTimer = 0;
+          p.framedTimer = 0;
+        }
+      }
+    }
+
+    // Update AI Sorcerers physics, movement, blocking, M1 combos & signature skills
+    const botList = Array.from(room.dummies.values());
+    const livePlayers = Array.from(room.players.values()).filter((p) => p.hp > 0);
+    for (const d of botList) {
+      d.animTime += dt;
+      if (d.guardBrokenTimer > 0) d.guardBrokenTimer = Math.max(0, d.guardBrokenTimer - dt);
+      if (d.hitstunTimer > 0) d.hitstunTimer = Math.max(0, d.hitstunTimer - dt);
+      if (d.framedTimer > 0) d.framedTimer = Math.max(0, d.framedTimer - dt);
+      if (d.critMarkedTimer > 0) d.critMarkedTimer = Math.max(0, d.critMarkedTimer - dt);
+
+      if (d.actionType && d.botActionClearAt && now >= d.botActionClearAt) {
+        d.actionType = null;
+        d.actionMoveId = null;
+        d.actionElapsed = 0;
+      } else if (d.actionType) {
+        d.actionElapsed += dt;
+      }
+
+      if (d.hp <= 0) {
+        d.blocking = false;
+        d.actionType = null;
+        d.respawnTimer -= dt;
+        if (d.respawnTimer <= 0) {
+          d.hp = d.maxHp;
+          d.x = (Math.random() - 0.5) * 22;
+          d.y = 0;
+          d.z = (Math.random() - 0.5) * 22;
+          [d.x, d.z] = pushOutOfSolids(d.x, d.y, d.z, 0.8, room.destroyedProps);
+          d.vx = 0;
+          d.vy = 0;
+          d.vz = 0;
+          d.framedTimer = 0;
+          d.hitstunTimer = 0;
+          d.awakened = false;
+          d.ult = 0;
+        }
+        continue;
+      }
+
+      // Active AI combat decision making when botsFight is enabled and players are present
+      if (room.psSettings.botsFight && d.hitstunTimer <= 0 && d.framedTimer <= 0 && d.guardBrokenTimer <= 0 && livePlayers.length > 0) {
+        // Prefer closest alive non-invulnerable player; fall back to closest alive player for circling
+        let target: PlayerRecord | null = null;
+        let bestDist = Infinity;
+        for (const p of livePlayers) {
+          if (p.invulnerable) continue;
+          const dist = Math.hypot(p.x - d.x, p.z - d.z);
+          if (dist < bestDist) {
+            bestDist = dist;
+            target = p;
+          }
+        }
+        if (!target) {
+          for (const p of livePlayers) {
+            const dist = Math.hypot(p.x - d.x, p.z - d.z);
+            if (dist < bestDist) {
+              bestDist = dist;
+              target = p;
+            }
+          }
+        }
+
+        if (target) {
+          const tx = target.x - d.x;
+          const tz = target.z - d.z;
+          const dist = Math.hypot(tx, tz) || 0.01;
+          const dirX = tx / dist;
+          const dirZ = tz / dist;
+          d.yaw = Math.atan2(dirX, dirZ);
+
+          // Strafe switching
+          d.botStrafeTimer = (d.botStrafeTimer ?? 1.5) - dt;
+          if (d.botStrafeTimer <= 0) {
+            d.botStrafeDir = Math.random() < 0.5 ? -1 : 1;
+            d.botStrafeTimer = 1.2 + Math.random() * 1.8;
+          }
+          const strafeDir = d.botStrafeDir ?? 1;
+
+          // Reactive blocking when target swings close
+          if (target.actionType && dist < 4.5 && !target.invulnerable && now > (d.botBlockUntil ?? 0) && Math.random() < 0.06) {
+            d.botBlockUntil = now + 450 + Math.random() * 350;
+          }
+          d.blocking = now < (d.botBlockUntil ?? 0) && dist < 5.5;
+
+          // Keep slight spacing from sibling bots
+          let sepX = 0;
+          let sepZ = 0;
+          for (const other of botList) {
+            if (other.id === d.id || other.hp <= 0) continue;
+            const ox = d.x - other.x;
+            const oz = d.z - other.z;
+            const od = Math.hypot(ox, oz);
+            if (od > 0.01 && od < 3.2) {
+              sepX += (ox / od) * (3.2 - od);
+              sepZ += (oz / od) * (3.2 - od);
+            }
+          }
+
+          if (!d.blocking && !d.actionType) {
+            const desiredSpeed = dist > 5.0 ? 11.2 : dist > 3.1 ? 6.4 : 3.2;
+            const forwardWeight = dist > 3.2 ? 1.0 : dist < 1.9 ? -0.45 : 0.05;
+            const strafeWeight = dist < 6.5 ? 0.65 * strafeDir : 0.25 * strafeDir;
+            const moveX = dirX * forwardWeight - dirZ * strafeWeight + sepX * 0.55;
+            const moveZ = dirZ * forwardWeight + dirX * strafeWeight + sepZ * 0.55;
+            const mLen = Math.hypot(moveX, moveZ) || 1;
+            d.vx = d.vx * 0.55 + (moveX / mLen) * desiredSpeed * 0.45;
+            d.vz = d.vz * 0.55 + (moveZ / mLen) * desiredSpeed * 0.45;
+          }
+
+          // Slow bot ult build & awaken flash
+          if (!d.awakened) {
+            d.ult = Math.min(100, d.ult + dt * 2.2);
+            if (d.ult >= 100 && !target.invulnerable) {
+              d.awakened = true;
+              d.actionType = 'awakening';
+              d.actionMoveId = `${d.characterId}-awaken`;
+              d.actionElapsed = 0;
+              d.botActionClearAt = now + 700;
+            }
+          }
+
+          // Fire real character signature technique!
+          const sig = BOT_SIGNATURE_MOVES[d.characterId] || {
+            moveId: 'cursed-strike',
+            name: 'Cursed Strike',
+            color: '#38BDF8',
+            accent: '#FFFFFF',
+            range: 9,
+            radius: 2.4,
+            damage: 18,
+            moveKind: 'slash-wave',
+          };
+          if (
+            !d.blocking &&
+            !d.actionType &&
+            !target.invulnerable &&
+            now >= (d.botNextSkillAt ?? 0) &&
+            dist <= sig.range &&
+            dist >= 2.2
+          ) {
+            d.botNextSkillAt = now + 3800 + Math.random() * 2600;
+            d.botNextAttackAt = now + 850;
+            d.actionType = 'move';
+            d.actionMoveId = sig.moveId;
+            d.actionElapsed = 0;
+            d.botActionClearAt = now + 480;
+
+            const hits: Array<{
+              targetId: string;
+              damage: number;
+              guardBroken: boolean;
+              label?: string;
+              newHp: number;
+              maxHp: number;
+              kb: [number, number, number];
+            }> = [];
+            for (const p of livePlayers) {
+              if (p.invulnerable) continue;
+              const px = p.x - d.x;
+              const pz = p.z - d.z;
+              const pd = Math.hypot(px, pz);
+              const dot = pd > 0.01 ? (px * dirX + pz * dirZ) / pd : 1;
+              if (pd <= sig.range + 1.2 && dot >= 0.45) {
+                let dmg = sig.damage;
+                let label: string | undefined;
+                if (p.blocking) {
+                  dmg *= 0.2;
+                  label = 'BLOCKED';
+                } else {
+                  p.hitstunTimer = Math.max(p.hitstunTimer, 0.36);
+                }
+                p.hp = Math.max(0, p.hp - dmg);
+                if (p.hp <= 0) {
+                  p.deaths += 1;
+                  p.respawnTimer = 2.6;
+                  d.kills += 1;
+                }
+                hits.push({
+                  targetId: p.id,
+                  damage: Math.round(dmg),
+                  guardBroken: false,
+                  label,
+                  newHp: Number(p.hp.toFixed(1)),
+                  maxHp: p.maxHp,
+                  kb: [dirX * 10, 4.5, dirZ * 10],
+                });
+              }
+            }
+            if (room.sockets.size > 0) {
+              broadcastRoom(room, {
+                type: 'vfx_event',
+                actorId: d.id,
+                actorName: d.name,
+                characterId: d.characterId,
+                moveId: sig.moveId,
+                moveKind: sig.moveKind,
+                moveName: sig.name,
+                color: sig.color,
+                accentColor: sig.accent,
+                origin: [d.x, d.y + 1.4, d.z],
+                dir: [dirX, 0, dirZ],
+                targetPos: [target.x, target.y + 1.3, target.z],
+                radius: sig.radius,
+                range: sig.range,
+                duration: 0.55,
+                isBeam: Boolean(sig.isBeam),
+                hits,
+              });
+            }
+          } else if (
+            !d.blocking &&
+            !d.actionType &&
+            !target.invulnerable &&
+            now >= (d.botNextAttackAt ?? 0) &&
+            dist <= 4.1
+          ) {
+            // Execute fluid 4-hit M1 combo step!
+            const step = ((d.botComboStep ?? 0) % 4) + 1;
+            d.botComboStep = step;
+            d.m1Step = step;
+            d.actionType = 'm1';
+            d.actionMoveId = 'm1';
+            d.actionElapsed = 0;
+            d.botActionClearAt = now + 260;
+            d.botNextAttackAt = now + (step === 4 ? 1150 : 380);
+            d.vx += dirX * 5.2;
+            d.vz += dirZ * 5.2;
+
+            const hits: Array<{
+              targetId: string;
+              damage: number;
+              guardBroken: boolean;
+              label?: string;
+              newHp: number;
+              maxHp: number;
+              kb: [number, number, number];
+            }> = [];
+            if (!target.invulnerable && dist <= 4.4) {
+              let dmg = step === 4 ? 15 : 8;
+              let label: string | undefined;
+              if (target.blocking) {
+                dmg *= 0.15;
+                label = 'BLOCKED';
+              } else {
+                target.hitstunTimer = Math.max(target.hitstunTimer, step === 4 ? 0.45 : 0.25);
+              }
+              target.hp = Math.max(0, target.hp - dmg);
+              if (target.hp <= 0) {
+                target.deaths += 1;
+                target.respawnTimer = 2.6;
+                d.kills += 1;
+              }
+              hits.push({
+                targetId: target.id,
+                damage: Math.round(dmg),
+                guardBroken: false,
+                label,
+                newHp: Number(target.hp.toFixed(1)),
+                maxHp: target.maxHp,
+                kb: [dirX * (step === 4 ? 13 : 4.2), step === 4 ? 6.0 : 1.5, dirZ * (step === 4 ? 13 : 4.2)],
+              });
+            }
+            if (room.sockets.size > 0) {
+              broadcastRoom(room, {
+                type: 'vfx_event',
+                actorId: d.id,
+                actorName: d.name,
+                characterId: d.characterId,
+                moveId: 'm1',
+                moveKind: 'm1',
+                moveName: `Combo Hit ${step}`,
+                color: BOT_SIGNATURE_MOVES[d.characterId]?.color || '#38BDF8',
+                accentColor: '#FFFFFF',
+                origin: [d.x, d.y + 1.35, d.z],
+                dir: [dirX, 0, dirZ],
+                targetPos: [target.x, target.y + 1.3, target.z],
+                radius: 2.0,
+                range: 4.0,
+                duration: 0.26,
+                hits,
+              });
+            }
+          }
+        }
+      } else {
+        d.blocking = false;
+      }
+
+      if (d.framedTimer <= 0) {
+        d.vy -= gravity * dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.z += d.vz * dt;
+        d.vx *= Math.pow(0.08, dt);
+        d.vz *= Math.pow(0.08, dt);
+        if (d.y <= 0) {
+          d.y = 0;
+          d.vy = 0;
+        }
+        [d.x, d.z] = pushOutOfSolids(d.x, d.y, d.z, 0.7, room.destroyedProps);
+        if (room.domainActive && room.domainActive.hasBarrier) {
+          const dom = room.domainActive;
+          const dist = Math.hypot(d.x - dom.x, d.z - dom.z);
+          if (dist > dom.radius - 0.9 && dist < dom.radius + 4) {
+            const k = (dom.radius - 0.9) / dist;
+            d.x = dom.x + (d.x - dom.x) * k;
+            d.z = dom.z + (d.z - dom.z) * k;
+          }
+        }
+      }
+
+      // Passive regen only when untouched and in passive mode (or slow out-of-combat regen)
+      if (d.hitstunTimer <= 0 && d.hp < d.maxHp) {
+        d.hp = Math.min(d.maxHp, d.hp + dt * (room.psSettings.botsFight ? 1.5 : 4.5));
+      }
+    }
+
+    if (room.sockets.size > 0) {
+      broadcastRoom(room, {
+        type: 'room_state',
+        ...buildSnapshot(room),
+      });
+    }
+  }
+}, 50);
+
+async function start() {
+  const app = express();
+  app.use(express.json());
+
+  app.get('/api/servers', (_req, res) => {
+    const list = Array.from(rooms.values())
+      .filter((r) => r.kind === 'public' || r.players.size > 0)
+      .map((r) => ({
+        roomId: r.roomId,
+        code: r.code,
+        kind: r.kind,
+        name: r.kind === 'public' ? r.name : `Private · ${r.code}`,
+        playerCount: r.players.size,
+        maxPlayers: r.maxPlayers,
+        dummyCount: r.dummies.size,
+      }));
+    res.json({ servers: list });
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await createViteServerModule();
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const server = createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  wss.on('connection', (ws) => {
+    let joinedRoom: RoomState | null = null;
+    let playerId: string | null = null;
+
+    ws.on('message', (raw) => {
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+
+      const type = String(msg.type || '');
+
+      if (type === 'join') {
+        const roomType = msg.roomType === 'private' ? 'private' : 'public';
+        const requestedCode = String(msg.roomCode || '')
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9-]/g, '');
+        const createPrivate = Boolean(msg.createPrivate);
+        const charId = String(msg.characterId || 'gojo');
+        const playerName =
+          String(msg.playerName || 'Sorcerer')
+            .trim()
+            .slice(0, 18) || 'Sorcerer';
+
+        let targetRoom: RoomState | undefined;
+        if (roomType === 'public') {
+          if (requestedCode) {
+            targetRoom = rooms.get(`pub-${requestedCode}`);
+          }
+          if (!targetRoom) {
+            const publicRooms = Array.from(rooms.values()).filter((r) => r.kind === 'public');
+            targetRoom = publicRooms.find((r) => r.players.size < r.maxPlayers) || createRoom('public', `SHIBUYA-${publicRooms.length + 1}`, `Shibuya Crossing #${publicRooms.length + 1}`, null);
+          }
+        } else {
+          if (createPrivate || !requestedCode) {
+            let code = requestedCode || makeRoomCode();
+            while (rooms.has(`priv-${code}`)) {
+              code = makeRoomCode();
+            }
+            targetRoom = createRoom('private', code, `Private Arena (${code})`, null);
+          } else {
+            targetRoom = rooms.get(`priv-${requestedCode}`);
+            if (!targetRoom) {
+              sendJson(ws, { type: 'error_msg', message: `Private server "${requestedCode}" not found.` });
+              return;
+            }
+          }
+        }
+
+        if (targetRoom.players.size >= targetRoom.maxPlayers) {
+          sendJson(ws, { type: 'error_msg', message: 'This Shibuya server is currently full.' });
+          return;
+        }
+
+        playerId = `p-${Math.random().toString(36).slice(2, 10)}`;
+        if (targetRoom.kind === 'private' && !targetRoom.ownerId) {
+          targetRoom.ownerId = playerId;
+        }
+
+        const spawnAng = Math.random() * Math.PI * 2;
+        const maxHp = getMaxHp(charId);
+        const player: PlayerRecord = {
+          id: playerId,
+          name: playerName,
+          characterId: charId,
+          x: Math.cos(spawnAng) * 14,
+          y: 0,
+          z: Math.sin(spawnAng) * 14,
+          yaw: Math.atan2(-Math.cos(spawnAng), -Math.sin(spawnAng)),
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          hp: maxHp,
+          maxHp,
+          ult: targetRoom.psSettings.infiniteUlt ? 100 : 0,
+          awakened: false,
+          mahoragaActive: false,
+          superAwakened: false,
+          blocking: false,
+          invulnerable: false,
+          guardBrokenTimer: 0,
+          hitstunTimer: 0,
+          framedTimer: 0,
+          critMarkedTimer: 0,
+          actionType: null,
+          actionMoveId: null,
+          m1Step: 0,
+          actionElapsed: 0,
+          animTime: 0,
+          kills: 0,
+          deaths: 0,
+          isBot: false,
+          respawnTimer: 0,
+          lastMoveAt: {},
+        };
+
+        joinedRoom = targetRoom;
+        joinedRoom.players.set(playerId, player);
+        joinedRoom.sockets.set(playerId, ws);
+
+        sendJson(ws, {
+          type: 'joined',
+          playerId,
+          roomId: joinedRoom.roomId,
+          roomCode: joinedRoom.code,
+          roomKind: joinedRoom.kind,
+          isOwner: joinedRoom.ownerId === playerId,
+          psSettings: joinedRoom.psSettings,
+          snapshot: buildSnapshot(joinedRoom),
+        });
+
+        broadcastRoom(joinedRoom, {
+          type: 'chat_msg',
+          id: `sys-${joinedRoom.chatSeq++}`,
+          sender: 'SHIBUYA SERVER',
+          text: `${player.name} (${charId.toUpperCase()}) entered ${joinedRoom.kind === 'public' ? joinedRoom.name : `Private Server ${joinedRoom.code}`}.`,
+          color: '#38BDF8',
+          system: true,
+        });
+        return;
+      }
+
+      if (!joinedRoom || !playerId) return;
+      const actor = joinedRoom.players.get(playerId);
+      if (!actor) return;
+
+      if (type === 'switch_character') {
+        const nextChar = String(msg.characterId || actor.characterId);
+        actor.characterId = nextChar;
+        actor.maxHp = getMaxHp(nextChar);
+        actor.hp = actor.maxHp;
+        actor.awakened = false;
+        actor.mahoragaActive = false;
+        actor.superAwakened = false;
+        actor.ult = joinedRoom.psSettings.infiniteUlt ? 100 : 0;
+        broadcastRoom(joinedRoom, {
+          type: 'chat_msg',
+          id: `sys-${joinedRoom.chatSeq++}`,
+          sender: 'SHIBUYA SERVER',
+          text: `${actor.name} switched to ${nextChar.toUpperCase()}.`,
+          color: '#FBBF24',
+          system: true,
+        });
+        return;
+      }
+
+      if (type === 'player_input') {
+        const freezeActive = Boolean(actor.swapFreezeUntil && Date.now() < actor.swapFreezeUntil);
+        if (!freezeActive) {
+          actor.x = clamp(Number(msg.x) || 0, -41.5, 41.5);
+          actor.y = clamp(Number(msg.y) || 0, 0, 32);
+          actor.z = clamp(Number(msg.z) || 0, -41.5, 41.5);
+          actor.yaw = Number(msg.yaw) || 0;
+          actor.vx = Number(msg.vx) || 0;
+          actor.vy = Number(msg.vy) || 0;
+          actor.vz = Number(msg.vz) || 0;
+        }
+        actor.blocking = Boolean(msg.blocking);
+        actor.invulnerable = Boolean(msg.invulnerable) && actor.hp > 0;
+        const nextAwakened = Boolean(msg.awakened);
+        if (nextAwakened && !actor.awakened) {
+          actor.ult = 0;
+        }
+        actor.awakened = nextAwakened;
+        actor.mahoragaActive = Boolean(msg.mahoragaActive);
+        actor.superAwakened = Boolean(msg.superAwakened);
+        actor.actionType = msg.actionType ? String(msg.actionType) : null;
+        actor.actionMoveId = msg.actionMoveId ? String(msg.actionMoveId) : null;
+        actor.m1Step = Number(msg.m1Step) || 0;
+        actor.actionElapsed = Number(msg.actionElapsed) || 0;
+        actor.animTime = Number(msg.animTime) || 0;
+        if (msg.tojiWeapon === 'katana' || msg.tojiWeapon === 'spear' || msg.tojiWeapon === 'playful') {
+          actor.tojiWeapon = msg.tojiWeapon;
+        }
+        return;
+      }
+
+      if (type === 'boogie_swap') {
+        if (actor.hp <= 0 || actor.hitstunTimer > 0.15 || actor.framedTimer > 0.1) return;
+        const targetId = String(msg.targetId || '');
+        const target = joinedRoom.players.get(targetId) || joinedRoom.dummies.get(targetId);
+        if (!target || target.id === actor.id || target.hp <= 0 || target.invulnerable) return;
+        if (Math.hypot(target.x - actor.x, target.z - actor.z) > 34) return;
+
+        const oldAx = actor.x;
+        const oldAy = actor.y;
+        const oldAz = actor.z;
+        const oldTx = target.x;
+        const oldTy = target.y;
+        const oldTz = target.z;
+
+        actor.x = oldTx;
+        actor.y = oldTy;
+        actor.z = oldTz;
+        target.x = oldAx;
+        target.y = oldAy;
+        target.z = oldAz;
+
+        actor.yaw = Math.atan2(target.x - actor.x, target.z - actor.z);
+        target.yaw = Math.atan2(actor.x - target.x, actor.z - target.z);
+        actor.vx = 0;
+        actor.vy = 0;
+        actor.vz = 0;
+        target.vx = 0;
+        target.vy = 0;
+        target.vz = 0;
+        const nowMs = Date.now();
+        actor.swapFreezeUntil = nowMs + 280;
+        target.swapFreezeUntil = nowMs + 380;
+
+        if (!target.blocking && target.hitstunTimer <= 0) {
+          target.hitstunTimer = 0.25;
+        }
+
+        sendJson(ws, {
+          type: 'boogie_swapped',
+          x: actor.x,
+          y: actor.y,
+          z: actor.z,
+          yaw: actor.yaw,
+          swappedWithTarget: false,
+        });
+
+        if (!target.isBot) {
+          const targetWs = joinedRoom.sockets.get(target.id);
+          if (targetWs) {
+            sendJson(targetWs, {
+              type: 'boogie_swapped',
+              x: target.x,
+              y: target.y,
+              z: target.z,
+              yaw: target.yaw,
+              shooterName: actor.name,
+              swappedWithTarget: true,
+            });
+          }
+        }
+
+        for (const pos of [
+          [oldAx, oldAy + 1.4, oldAz],
+          [oldTx, oldTy + 1.4, oldTz],
+        ]) {
+          broadcastRoom(joinedRoom, {
+            type: 'vfx_event',
+            actorId: actor.id,
+            actorName: actor.name,
+            characterId: actor.characterId,
+            moveId: 'boogie-woogie',
+            moveKind: 'special',
+            moveName: 'Boogie Woogie',
+            color: '#38BDF8',
+            accentColor: '#FBBF24',
+            origin: pos,
+            dir: [Math.sin(actor.yaw), 0, Math.cos(actor.yaw)],
+            radius: 3.0,
+            range: 3.0,
+            duration: 0.45,
+            hits: [],
+          });
+        }
+        return;
+      }
+
+      if (type === 'cast_move') {
+        if (actor.hp <= 0 || actor.hitstunTimer > 0.15 || actor.framedTimer > 0.1) return;
+        const moveId = String(msg.moveId || 'm1');
+        const moveKind = String(msg.moveKind || 'm1');
+        const moveName = String(msg.moveName || 'Strike');
+        const color = String(msg.color || '#38BDF8');
+        const accentColor = String(msg.accentColor || '#FFFFFF');
+        const originRaw = Array.isArray(msg.origin) ? msg.origin : [actor.x, actor.y + 1.4, actor.z];
+        const dirRaw = Array.isArray(msg.dir) ? msg.dir : [Math.sin(actor.yaw), 0, Math.cos(actor.yaw)];
+        const ox = clamp(Number(originRaw[0]) || actor.x, -48, 48);
+        const oy = clamp(Number(originRaw[1]) || actor.y + 1.4, 0, 35);
+        const oz = clamp(Number(originRaw[2]) || actor.z, -48, 48);
+        const dirLen = Math.hypot(Number(dirRaw[0]) || 0, Number(dirRaw[1]) || 0, Number(dirRaw[2]) || 1) || 1;
+        const dx = (Number(dirRaw[0]) || 0) / dirLen;
+        const dy = (Number(dirRaw[1]) || 0) / dirLen;
+        const dz = (Number(dirRaw[2]) || 1) / dirLen;
+
+        const baseDamage = clamp(Number(msg.damage) || 0, 0, 999);
+        const range = clamp(Number(msg.range) || 4, 1.5, 42);
+        const radius = clamp(Number(msg.radius) || 2.2, 1.2, 18);
+        const guardBreak = Boolean(msg.guardBreak);
+        const unblockable = Boolean(msg.unblockable);
+        const isBeam = Boolean(msg.isBeam);
+        const isVerticalBeam = Boolean(msg.isVerticalBeam);
+        const isDomain = Boolean(msg.isDomain);
+        const isBlackFlash = Boolean(msg.isBlackFlash);
+        const duration = clamp(Number(msg.duration) || 0.5, 0.2, 3.0);
+
+        let effMoveId = moveId;
+        let effMoveKind = moveKind;
+        let effMoveName = moveName;
+        let effColor = color;
+        let effAccent = accentColor;
+        let effOx = ox;
+        let effOy = oy;
+        let effOz = oz;
+        let effDamage = baseDamage;
+        let effRadius = radius;
+        let effGuardBreak = guardBreak;
+        let effUnblockable = unblockable;
+        let effBlackFlash = isBlackFlash;
+        let isUnlimitedPurple200 = false;
+        const isYukiSuperBlackHole =
+          moveId === 'yuki-super-black-hole' && actor.characterId === 'yuki' && actor.superAwakened;
+        if (isYukiSuperBlackHole) {
+          effMoveKind = 'target-swarm';
+          effMoveName = 'Maximum: Black Hole';
+          effColor = '#EC4899';
+          effAccent = '#F59E0B';
+          effDamage = Math.max(999, Math.round(actor.maxHp));
+          effRadius = 22;
+          effGuardBreak = true;
+          effUnblockable = true;
+          effBlackFlash = true;
+        }
+        let redShotOrigin: [number, number, number] | undefined;
+
+        if (actor.blueSingularity && Date.now() > actor.blueSingularity.expiresAt) {
+          actor.blueSingularity = null;
+        }
+
+        if (
+          actor.characterId === 'gojo' &&
+          actor.blueSingularity &&
+          (moveId === 'twin-red' || moveId === 'reversal-red' || moveId === 'super-gojo')
+        ) {
+          const orb = actor.blueSingularity;
+          const dRay = checkSegmentSphereDist(ox, oy, oz, dx, dy, dz, Math.max(range, 42), orb.x, orb.y, orb.z);
+          const dDirect = Math.hypot(orb.x - ox, orb.z - oz);
+          if (dRay <= 8.5 || dDirect <= 9.5) {
+            isUnlimitedPurple200 = true;
+            redShotOrigin = [ox, oy, oz];
+            actor.blueSingularity = null;
+            effMoveId = 'unlimited-purple-200';
+            effMoveKind = 'repel-blast';
+            effMoveName = '200% Hollow Purple';
+            effColor = '#A855F7';
+            effAccent = '#38BDF8';
+            effOx = orb.x;
+            effOy = orb.y;
+            effOz = orb.z;
+            effDamage = actor.superAwakened ? 235 : 195;
+            effRadius = 21;
+            effGuardBreak = true;
+            effUnblockable = true;
+            effBlackFlash = true;
+            broadcastRoom(joinedRoom, {
+              type: 'blue_singularity',
+              active: false,
+              actorId: actor.id,
+            });
+          }
+        }
+
+        if (isDomain) {
+          if (joinedRoom.domainActive) {
+            const oldDom = joinedRoom.domainActive;
+            broadcastRoom(joinedRoom, {
+              type: 'domain_shatter',
+              x: oldDom.x,
+              z: oldDom.z,
+              radius: oldDom.radius,
+              color: oldDom.color,
+              title: oldDom.title,
+              reason: oldDom.ownerId !== actor.id ? 'DOMAIN CLASH SHATTERED!' : 'DOMAIN REPLACED!',
+            });
+          }
+          const openDomainChars = new Set(['sukuna', 'yuji', 'kenjaku', 'megumi']);
+          const baseDur = joinedRoom.psSettings.domainDuration || 14;
+          const charDur =
+            actor.characterId === 'gojo'
+              ? Math.max(8, baseDur - 3)
+              : actor.characterId === 'hakari'
+              ? baseDur + 4
+              : baseDur;
+          joinedRoom.domainActive = {
+            ownerId: actor.id,
+            ownerName: actor.name,
+            characterId: actor.characterId,
+            title: moveName.toUpperCase(),
+            color,
+            x: clamp(actor.x, -26, 26),
+            y: actor.y,
+            z: clamp(actor.z, -26, 26),
+            radius: 19,
+            timer: charDur,
+            maxTimer: charDur,
+            barrierHp: 340,
+            maxBarrierHp: 340,
+            hasBarrier: !openDomainChars.has(actor.characterId),
+            tickAccum: 0,
+          };
+        } else if (
+          joinedRoom.domainActive &&
+          joinedRoom.domainActive.hasBarrier &&
+          joinedRoom.domainActive.ownerId !== actor.id &&
+          (effDamage >= 28 || effGuardBreak || isBeam || effBlackFlash || isYukiSuperBlackHole)
+        ) {
+          const dom = joinedRoom.domainActive;
+          const dEdge = isUnlimitedPurple200 || isYukiSuperBlackHole
+            ? Math.hypot(effOx - dom.x, effOz - dom.z) - effRadius
+            : Math.abs(Math.hypot(actor.x - dom.x, actor.z - dom.z) - dom.radius);
+          if (dEdge <= range + 4 || Math.hypot(effOx - dom.x, effOz - dom.z) <= dom.radius + effRadius) {
+            dom.barrierHp = Math.max(0, dom.barrierHp - (isUnlimitedPurple200 || isYukiSuperBlackHole ? 220 : Math.max(30, effDamage * 0.9)));
+          }
+        }
+
+        // Destructible Shibuya props!
+        const brokenNow: string[] = [];
+        if (joinedRoom.psSettings.destructibleMap && (effDamage >= 12 || effGuardBreak || isBeam || isDomain || isUnlimitedPurple200 || isYukiSuperBlackHole)) {
+          const checkReach = isBeam ? range : Math.min(range, 14);
+          for (const prop of DESTRUCTIBLE_PROPS) {
+            if (joinedRoom.destroyedProps.has(prop.id)) continue;
+            const isBuildingChunk = prop.id.startsWith('bldg-');
+            const hitCheck = isBuildingChunk
+              ? (isUnlimitedPurple200 || isYukiSuperBlackHole || isDomain
+                  ? Math.hypot(prop.x - effOx, prop.z - effOz)
+                  : isBeam
+                  ? checkSegmentSphereDist(effOx, 1, effOz, dx, 0, dz, checkReach, prop.x, 1, prop.z)
+                  : Math.hypot(prop.x - (effOx + dx * Math.min(4.5, range * 0.55)), prop.z - (effOz + dz * Math.min(4.5, range * 0.55))))
+              : (isUnlimitedPurple200 || isYukiSuperBlackHole
+                  ? Math.hypot(prop.x - effOx, prop.z - effOz)
+                  : isBeam
+                  ? checkSegmentSphereDist(effOx, 1, effOz, dx, 0, dz, checkReach, prop.x, 1, prop.z)
+                  : Math.hypot(prop.x - (effOx + dx * Math.min(4, range * 0.5)), prop.z - (effOz + dz * Math.min(4, range * 0.5))));
+            if (hitCheck <= effRadius + prop.radius + (isBuildingChunk ? 2.2 : 1.5)) {
+              joinedRoom.destroyedProps.set(prop.id, Date.now() + (isBuildingChunk ? 28000 : 18000));
+              brokenNow.push(prop.id);
+            }
+          }
+          if (brokenNow.length > 0) {
+            broadcastRoom(joinedRoom, {
+              type: 'prop_destroy',
+              propIds: brokenNow,
+              origin: isUnlimitedPurple200 ? [effOx, effOy, effOz] : [effOx + dx * 3, effOy, effOz + dz * 3],
+            });
+          }
+        }
+
+        // Hit detection against players & dummies
+        const hits: Array<{
+          targetId: string;
+          damage: number;
+          guardBroken: boolean;
+          label?: string;
+          newHp: number;
+          maxHp: number;
+          kb: [number, number, number];
+        }> = [];
+        let targetPos: [number, number, number] | undefined = redShotOrigin;
+        let spawnedBlueSingularity: { x: number; y: number; z: number; expiresAt: number } | null = null;
+
+        const candidates = [...joinedRoom.players.values(), ...joinedRoom.dummies.values()];
+        for (const t of candidates) {
+          if (t.id === actor.id || t.hp <= 0 || t.invulnerable) continue;
+
+          let hit = false;
+          if (isUnlimitedPurple200 || isYukiSuperBlackHole) {
+            hit = Math.hypot(t.x - effOx, t.z - effOz) <= effRadius;
+          } else if (isDomain) {
+            hit = Math.hypot(t.x - actor.x, t.z - actor.z) <= 19;
+          } else if (isVerticalBeam || effMoveKind === 'target-swarm' || effMoveKind === 'target-pull' || effMoveKind === 'target-slash' || effMoveKind === 'swarm-bite' || effMoveKind === 'crush-doors' || effMoveKind === 'meteor-drop') {
+            const dist = Math.hypot(t.x - effOx, t.z - effOz);
+            hit = dist <= Math.max(range, effRadius + 3.5);
+          } else if (isBeam || effMoveKind === 'slash-wave' || effMoveKind === 'world-slash' || effMoveKind === 'fuga-arrow' || effMoveKind === 'repel-blast' || effMoveKind === 'pull-orb' || effMoveKind === 'volley' || effMoveKind === 'supernova-burst') {
+            const dist = checkSegmentSphereDist(effOx, effOy, effOz, dx, dy, dz, range, t.x, t.y + 1.3, t.z);
+            hit = dist <= effRadius + 1.6;
+          } else {
+            // Melee cone / sphere in front of actor
+            const tx = t.x - effOx;
+            const ty = (t.y + 1.2) - effOy;
+            const tz = t.z - effOz;
+            const d = Math.hypot(tx, ty, tz);
+            if (d <= range + 1.2) {
+              const dot = d > 0.01 ? (tx * dx + ty * dy + tz * dz) / d : 1;
+              hit = dot >= 0.15 || d <= 2.4;
+            }
+          }
+
+          if (!hit || effDamage <= 0) continue;
+
+          if (!isUnlimitedPurple200) {
+            targetPos = [t.x, t.y + 1.4, t.z];
+          }
+          let dmg = effDamage;
+          let guardBroken = false;
+          let label: string | undefined = isUnlimitedPurple200
+            ? '200% PURPLE!'
+            : isYukiSuperBlackHole
+            ? 'BLACK HOLE!'
+            : undefined;
+
+          const atkDotVictimFwd = Math.sin(t.yaw) * dx + Math.cos(t.yaw) * dz;
+          const isPivotFlank = !isBeam && !isDomain && !isUnlimitedPurple200 && atkDotVictimFwd > 0.45 && Math.hypot(t.x - actor.x, t.z - actor.z) <= 6.5;
+
+          if (t.blocking && !effUnblockable && !isPivotFlank) {
+            if (effGuardBreak) {
+              t.blocking = false;
+              t.guardBrokenTimer = 1.2;
+              t.hitstunTimer = 1.2;
+              dmg = effDamage * 0.75;
+              guardBroken = true;
+              label = 'GUARD BREAK!';
+            } else {
+              dmg = effDamage * 0.15;
+              label = 'BLOCKED';
+            }
+          } else {
+            if (t.blocking && isPivotFlank) {
+              t.blocking = false;
+              label = 'PIVOT FLANK!';
+            }
+            if (t.critMarkedTimer > 0) {
+              dmg *= 1.35;
+              t.critMarkedTimer = 0;
+              label = 'CRITICAL!';
+            }
+            t.hitstunTimer = Math.max(t.hitstunTimer, effMoveKind === 'downslam' ? 0.72 : 0.55);
+          }
+
+          if (effMoveKind === 'downslam' || effMoveId === 'downslam') {
+            label = label || 'DOWNSLAM!';
+          }
+
+          if (effMoveId === 'frost-calm' || effMoveId === 'max-frost-calm' || effMoveId === 'subzero-pillar' || effMoveId === 'icefall-smash' || effMoveId === 'flash-freezing' || effMoveId === 'super-uraume' || effMoveKind === 'speech-freeze') {
+            t.framedTimer = Math.max(t.framedTimer, 1.3);
+            label = effMoveId.includes('frost') || effMoveId.includes('subzero') || effMoveId.includes('icefall') || effMoveId === 'super-uraume' ? 'FROZEN!' : 'FREEZE!';
+          }
+          if (effMoveId === 'hairpin-detonation') {
+            t.critMarkedTimer = 4.5;
+          }
+          if (effMoveId === 'die-speech') {
+            dmg = 999;
+            label = '...DIE!';
+          }
+
+          if (t.hitstunTimer > 0.1 && !effUnblockable && effMoveId !== 'die-speech') {
+            dmg *= 0.85;
+          }
+
+          const prevHp = t.hp;
+          t.hp = Math.max(0, t.hp - dmg);
+          if (!actor.awakened) {
+            actor.ult = clamp(actor.ult + dmg * 1.15, 0, 100);
+          }
+
+          const pushOriginX = isUnlimitedPurple200 ? effOx : actor.x;
+          const pushOriginZ = isUnlimitedPurple200 ? effOz : actor.z;
+          const pushDirX = t.x - pushOriginX;
+          const pushDirZ = t.z - pushOriginZ;
+          const pushLen = Math.hypot(pushDirX, pushDirZ) || 1;
+          const isDownslam = effMoveKind === 'downslam' || effMoveId === 'downslam';
+          const kbScale = isUnlimitedPurple200 ? 28 : isDownslam ? 8 : effDamage >= 52 ? 18 : effDamage >= 24 ? 11 : 5;
+          const kbY = isUnlimitedPurple200
+            ? 14
+            : isDownslam
+            ? -20
+            : effMoveKind === 'launcher-kick' || effMoveKind === 'uppercut-surge' || effMoveId === 'uppercut'
+            ? 14
+            : effDamage >= 38
+            ? 7
+            : 2;
+          const kb: [number, number, number] = isYukiSuperBlackHole
+            ? [
+                (effOx - t.x) * 2.2,
+                2,
+                (effOz - t.z) * 2.2,
+              ]
+            : [
+                (pushDirX / pushLen) * kbScale,
+                kbY,
+                (pushDirZ / pushLen) * kbScale,
+              ];
+          if (t.isBot) {
+            t.vx += kb[0];
+            t.vy = isDownslam ? -16 : Math.max(t.vy, kb[1]);
+            t.vz += kb[2];
+          }
+
+          if (t.hp <= 0) {
+            t.deaths += 1;
+            t.respawnTimer = 2.6;
+            actor.kills += 1;
+            if (
+              prevHp > 0 &&
+              actor.characterId === 'gojo' &&
+              (actor.awakened || actor.superAwakened) &&
+              (effMoveId === 'max-blue' || effMoveId === 'lapse-blue') &&
+              !spawnedBlueSingularity
+            ) {
+              spawnedBlueSingularity = {
+                x: t.x,
+                y: Math.max(2.6, t.y + 2.6),
+                z: t.z,
+                expiresAt: Date.now() + 12000,
+              };
+              actor.blueSingularity = spawnedBlueSingularity;
+            }
+          }
+
+          hits.push({
+            targetId: t.id,
+            damage: Math.round(dmg),
+            guardBroken,
+            label,
+            newHp: Number(t.hp.toFixed(1)),
+            maxHp: t.maxHp,
+            kb,
+          });
+        }
+
+        if (isYukiSuperBlackHole) {
+          actor.hp = 0;
+          actor.awakened = false;
+          actor.superAwakened = false;
+          actor.ult = 0;
+          actor.deaths += 1;
+          actor.respawnTimer = 2.8;
+        }
+
+        broadcastRoom(joinedRoom, {
+          type: 'vfx_event',
+          actorId: actor.id,
+          actorName: actor.name,
+          characterId: actor.characterId,
+          moveId: effMoveId,
+          moveKind: effMoveKind,
+          moveName: effMoveName,
+          color: effColor,
+          accentColor: effAccent,
+          origin: [effOx, effOy, effOz],
+          dir: [dx, dy, dz],
+          targetPos,
+          radius: effRadius,
+          range: isUnlimitedPurple200 || isYukiSuperBlackHole ? effRadius : range,
+          duration: isYukiSuperBlackHole ? 2.35 : isUnlimitedPurple200 ? 1.85 : duration,
+          isBeam: isUnlimitedPurple200 || isYukiSuperBlackHole ? false : isBeam,
+          isVerticalBeam: isUnlimitedPurple200 || isYukiSuperBlackHole ? false : isVerticalBeam,
+          isDomain,
+          isBlackFlash: effBlackFlash,
+          hits,
+        });
+
+        if (spawnedBlueSingularity) {
+          broadcastRoom(joinedRoom, {
+            type: 'blue_singularity',
+            active: true,
+            actorId: actor.id,
+            x: spawnedBlueSingularity.x,
+            y: spawnedBlueSingularity.y,
+            z: spawnedBlueSingularity.z,
+            expiresAt: spawnedBlueSingularity.expiresAt,
+          });
+          broadcastRoom(joinedRoom, {
+            type: 'vfx_event',
+            actorId: actor.id,
+            actorName: actor.name,
+            characterId: actor.characterId,
+            moveId: 'blue-singularity-spawn',
+            moveKind: 'special',
+            moveName: 'Maximum Blue Singularity',
+            color: '#0EA5E9',
+            accentColor: '#E0F2FE',
+            origin: [spawnedBlueSingularity.x, spawnedBlueSingularity.y, spawnedBlueSingularity.z],
+            dir: [0, 1, 0],
+            radius: 2.2,
+            range: 2.2,
+            duration: 12.0,
+            hits: [],
+          });
+        }
+        return;
+      }
+
+      if (type === 'toggle_bots_fight') {
+        joinedRoom.psSettings.botsFight = !joinedRoom.psSettings.botsFight;
+        broadcastRoom(joinedRoom, {
+          type: 'chat_msg',
+          id: `sys-${joinedRoom.chatSeq++}`,
+          sender: 'ARENA MODE',
+          text: joinedRoom.psSettings.botsFight
+            ? `${actor.name} switched AI Sorcerers to ACTIVE COMBAT.`
+            : `${actor.name} switched AI Sorcerers to PASSIVE PRACTICE.`,
+          color: joinedRoom.psSettings.botsFight ? '#F43F5E' : '#38BDF8',
+          system: true,
+        });
+        return;
+      }
+
+      if (type === 'ps_command') {
+        if (joinedRoom.kind !== 'private' || joinedRoom.ownerId !== playerId) {
+          sendJson(ws, { type: 'error_msg', message: 'Only the Private Server host can run PS+ commands.' });
+          return;
+        }
+        const cmd = String(msg.command || '');
+        if (cmd === 'toggle_no_cd') {
+          joinedRoom.psSettings.noCooldowns = !joinedRoom.psSettings.noCooldowns;
+        } else if (cmd === 'toggle_inf_ult') {
+          joinedRoom.psSettings.infiniteUlt = !joinedRoom.psSettings.infiniteUlt;
+          if (joinedRoom.psSettings.infiniteUlt) {
+            for (const p of joinedRoom.players.values()) p.ult = 100;
+          }
+        } else if (cmd === 'toggle_low_grav') {
+          joinedRoom.psSettings.lowGravity = !joinedRoom.psSettings.lowGravity;
+        } else if (cmd === 'toggle_bots_fight') {
+          joinedRoom.psSettings.botsFight = !joinedRoom.psSettings.botsFight;
+        } else if (cmd === 'spawn_dummy') {
+          if (joinedRoom.dummies.size < 8) {
+            const idx = joinedRoom.dummies.size;
+            const d = createDummy(idx);
+            d.x = clamp(actor.x + (Math.random() - 0.5) * 6, -35, 35);
+            d.z = clamp(actor.z + (Math.random() - 0.5) * 6, -35, 35);
+            joinedRoom.dummies.set(d.id, d);
+          }
+        } else if (cmd === 'clear_dummies') {
+          joinedRoom.dummies.clear();
+        } else if (cmd === 'heal_all') {
+          for (const p of joinedRoom.players.values()) p.hp = p.maxHp;
+          for (const d of joinedRoom.dummies.values()) d.hp = d.maxHp;
+        } else if (cmd === 'cycle_domain_time') {
+          const cycle = [10, 14, 20, 30];
+          const cur = joinedRoom.psSettings.domainDuration || 14;
+          const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+          joinedRoom.psSettings.domainDuration = next;
+          if (joinedRoom.domainActive) {
+            joinedRoom.domainActive.timer = Math.min(joinedRoom.domainActive.timer, next);
+            joinedRoom.domainActive.maxTimer = next;
+          }
+        } else if (cmd === 'break_domain') {
+          if (joinedRoom.domainActive) {
+            const oldDom = joinedRoom.domainActive;
+            broadcastRoom(joinedRoom, {
+              type: 'domain_shatter',
+              x: oldDom.x,
+              z: oldDom.z,
+              radius: oldDom.radius,
+              color: oldDom.color,
+              title: oldDom.title,
+              reason: 'DOMAIN SHATTERED BY HOST!',
+            });
+            joinedRoom.domainActive = null;
+          }
+        } else if (cmd === 'reset_map') {
+          const restored = Array.from(joinedRoom.destroyedProps.keys());
+          joinedRoom.destroyedProps.clear();
+          joinedRoom.domainActive = null;
+          if (restored.length > 0) {
+            broadcastRoom(joinedRoom, { type: 'prop_restore', propIds: restored });
+          }
+        }
+
+        broadcastRoom(joinedRoom, {
+          type: 'chat_msg',
+          id: `sys-${joinedRoom.chatSeq++}`,
+          sender: 'PS+ ADMIN',
+          text: `${actor.name} executed ${cmd.replace(/_/g, ' ').toUpperCase()}.`,
+          color: '#A855F7',
+          system: true,
+        });
+        return;
+      }
+
+      if (type === 'chat') {
+        const text = String(msg.text || '').trim().slice(0, 140);
+        if (!text) return;
+        broadcastRoom(joinedRoom, {
+          type: 'chat_msg',
+          id: `c-${joinedRoom.chatSeq++}`,
+          sender: actor.name,
+          text,
+          color: '#E2E8F0',
+        });
+      }
+    });
+
+    ws.on('close', () => {
+      if (joinedRoom && playerId) {
+        const leaving = joinedRoom.players.get(playerId);
+        joinedRoom.players.delete(playerId);
+        joinedRoom.sockets.delete(playerId);
+        if (joinedRoom.ownerId === playerId) {
+          const nextOwner = joinedRoom.players.keys().next().value;
+          joinedRoom.ownerId = nextOwner || null;
+        }
+        if (leaving) {
+          broadcastRoom(joinedRoom, {
+            type: 'chat_msg',
+            id: `sys-${joinedRoom.chatSeq++}`,
+            sender: 'SHIBUYA SERVER',
+            text: `${leaving.name} left the server.`,
+            color: '#94A3B8',
+            system: true,
+          });
+        }
+        if (joinedRoom.kind === 'private' && joinedRoom.players.size === 0) {
+          rooms.delete(joinedRoom.roomId);
+        }
+      }
+    });
+  });
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Shibuya Shenanigans server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+async function createViteServerModule() {
+  return await import('vite');
+}
+
+start();

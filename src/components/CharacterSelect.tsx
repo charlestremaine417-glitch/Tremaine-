@@ -1,0 +1,665 @@
+import { useEffect, useState } from 'react';
+import { Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin } from 'lucide-react';
+import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
+import {
+  CustomCharacterDef,
+  CustomMapDef,
+  buildCustomCharacterConfig,
+  buildCustomSuperUltConfig,
+} from '../game/customStore';
+import { SUPER_ULTIMATES, getSuperAwakenedMoves } from '../game/superUltimates';
+import { AIDifficulty, CharacterId, GameMode } from '../game/types';
+import { ServerListing } from '../game3d/netTypes';
+import { FighterPortrait } from './FighterPortrait';
+
+interface CharacterSelectProps {
+  selectedP1: CharacterId;
+  selectedP2: CharacterId;
+  customFighters: CustomCharacterDef[];
+  customMaps: CustomMapDef[];
+  selectedCustomP1Id: string | null;
+  selectedCustomP2Id: string | null;
+  selectedMapId: string | null;
+  mode: GameMode;
+  difficulty: AIDifficulty;
+  bestCombo: number;
+  winsCount: number;
+  playerName: string;
+  onChangePlayerName: (name: string) => void;
+  onSelectP1: (id: CharacterId) => void;
+  onSelectP2: (id: CharacterId) => void;
+  onSelectCustomP1: (id: string) => void;
+  onSelectCustomP2: (id: string) => void;
+  onSelectMap: (id: string | null) => void;
+  onOpenCreator: (tab?: 'character' | 'moves' | 'ult' | 'domain' | 'maps', fighterId?: string | null) => void;
+  onChangeMode: (mode: GameMode) => void;
+  onChangeDifficulty: (diff: AIDifficulty) => void;
+  onStartMatch: () => void;
+  onEnter3DPublic: (roomCode?: string) => void;
+  onCreate3DPrivate: () => void;
+  onJoin3DPrivate: (code: string) => void;
+}
+
+export function CharacterSelect({
+  selectedP1,
+  selectedP2,
+  customFighters,
+  customMaps,
+  selectedCustomP1Id,
+  selectedCustomP2Id,
+  selectedMapId,
+  mode,
+  difficulty,
+  bestCombo,
+  winsCount,
+  playerName,
+  onChangePlayerName,
+  onSelectP1,
+  onSelectP2,
+  onSelectCustomP1,
+  onSelectCustomP2,
+  onSelectMap,
+  onOpenCreator,
+  onChangeMode,
+  onChangeDifficulty,
+  onStartMatch,
+  onEnter3DPublic,
+  onCreate3DPrivate,
+  onJoin3DPrivate,
+}: CharacterSelectProps) {
+  const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
+  const [privateCodeInput, setPrivateCodeInput] = useState('');
+  const [servers, setServers] = useState<ServerListing[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadServers = async () => {
+      try {
+        const res = await fetch('/api/servers');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data.servers)) {
+          setServers(data.servers);
+        }
+      } catch {
+        // ignore fetch errors when offline
+      }
+    };
+    loadServers();
+    const timer = window.setInterval(loadServers, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  const customP1 = selectedCustomP1Id ? customFighters.find((c) => c.id === selectedCustomP1Id) ?? null : null;
+  const activeChar = customP1 ? buildCustomCharacterConfig(customP1) : CHARACTERS[selectedP1];
+  const superUlt = customP1 ? buildCustomSuperUltConfig(customP1) : SUPER_ULTIMATES[selectedP1];
+  const inspectedMoves =
+    inspectTab === 'base'
+      ? activeChar.baseMoves
+      : inspectTab === 'awakening'
+      ? activeChar.awakenedMoves
+      : getSuperAwakenedMoves(activeChar);
+
+  return (
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#090b10] text-slate-100">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <img
+          src={ARENA_BG_PATH}
+          alt="Shibuya night stage backdrop"
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover opacity-25"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#090b10]/85 via-[#090b10]/75 to-[#090b10]" />
+      </div>
+
+      <div className="relative z-10 mx-auto flex max-w-[1320px] flex-col gap-5 px-4 py-5 sm:px-8 sm:py-7">
+        {/* Clean Header */}
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-3.5">
+          <div className="flex items-baseline gap-4">
+            <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white whitespace-nowrap">
+              SHIBUYA SHENANIGANS
+            </h1>
+            <span className="hidden sm:inline text-xs font-medium text-slate-400">
+              {CHARACTER_LIST.length} Sorcerers · Domains & Clashes · Air Combos · 1-2-3-4 Hotbar
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-400">
+            <span className="flex items-center gap-1.5 font-mono-tabular">
+              <Trophy className="h-3.5 w-3.5 text-amber-400" />
+              Wins: <strong className="text-slate-100">{winsCount}</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-tabular">
+              Best Combo: <strong className="text-slate-100">{bestCombo} Hits</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => onOpenCreator('character', null)}
+              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-sky-400 cursor-pointer"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              Create
+            </button>
+          </div>
+        </header>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+          {/* Left Column: Roster + Custom Fighters + Mode Controls */}
+          <div className="flex flex-col gap-4 lg:col-span-7">
+            <div>
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-xl font-bold tracking-wide text-slate-100">
+                  SELECT YOUR SORCERER ({CHARACTER_LIST.length + customFighters.length})
+                </h2>
+                <div className="flex items-center gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => onOpenCreator('maps', null)}
+                    className="flex items-center gap-1 font-semibold text-sky-300 hover:text-sky-200 cursor-pointer"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    Create Map
+                  </button>
+                  <span className="text-slate-400">Tap any card to equip</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+                {customFighters.map((cf) => {
+                  const cfg = buildCustomCharacterConfig(cf);
+                  const isSelected = selectedCustomP1Id === cf.id;
+                  return (
+                    <div
+                      key={cf.id}
+                      className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all ${
+                        isSelected
+                          ? 'border-sky-400 bg-slate-900 shadow-lg'
+                          : 'border-slate-700 bg-slate-900/70 hover:border-sky-500/60'
+                      }`}
+                      style={{
+                        boxShadow: isSelected ? `0 0 24px -6px ${cfg.glowColor}` : undefined,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectCustomP1(cf.id)}
+                        className="flex w-full flex-col text-left cursor-pointer"
+                      >
+                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                          <FighterPortrait
+                            character={cfg}
+                            className="transition-transform duration-300 group-hover:scale-105"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
+                          <div
+                            className="absolute inset-x-0 bottom-0 h-1"
+                            style={{ backgroundColor: cfg.primaryColor }}
+                          />
+                        </div>
+                        <div className="px-2.5 py-2">
+                          <div className="font-display text-base font-extrabold leading-none text-white truncate">
+                            {cfg.name}
+                          </div>
+                          <div className="mt-0.5 truncate text-[10px] text-sky-300">Custom</div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenCreator('character', cf.id)}
+                        className="absolute right-1.5 top-1.5 rounded-md bg-slate-950/85 p-1 text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                        title={`Edit ${cf.name}`}
+                        aria-label={`Edit ${cf.name}`}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+                {CHARACTER_LIST.map((char) => {
+                  const isSelected = !selectedCustomP1Id && char.id === selectedP1;
+                  return (
+                    <button
+                      key={char.id}
+                      type="button"
+                      onClick={() => onSelectP1(char.id)}
+                      className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-white/80 bg-slate-900 shadow-lg'
+                          : 'border-slate-800 bg-slate-900/60 hover:border-slate-600'
+                      }`}
+                      style={{
+                        boxShadow: isSelected ? `0 0 24px -6px ${char.glowColor}` : undefined,
+                      }}
+                    >
+                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                        <FighterPortrait
+                          character={char}
+                          className="transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
+                        <div
+                          className="absolute inset-x-0 bottom-0 h-1"
+                          style={{ backgroundColor: char.primaryColor }}
+                        />
+                      </div>
+
+                      <div className="px-2.5 py-2">
+                        <div className="font-display text-base font-extrabold leading-none text-white truncate">
+                          {char.name}
+                        </div>
+                        <div className="mt-0.5 truncate text-[10px] text-slate-400">{char.barLabel}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Opponent + Mode Controls */}
+            <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800/90 bg-slate-900/75 p-4 sm:grid-cols-12">
+              <div className="flex flex-col gap-2 sm:col-span-5">
+                <label className="text-xs font-semibold text-slate-400">Game Mode</label>
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-950 p-1">
+                  {([
+                    { id: 'vs-ai', label: 'VS AI' },
+                    { id: 'training', label: 'Training' },
+                    { id: 'local-2p', label: '2P Local' },
+                  ] as const).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => onChangeMode(m.id)}
+                      className={`rounded-md px-2 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        mode === m.id ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                {mode === 'vs-ai' && (
+                  <div className="mt-1 flex flex-col gap-1">
+                    <span className="text-[11px] font-medium text-slate-400">
+                      AI Difficulty
+                      {difficulty === 'casual'
+                        ? ' · Paced for Human Fights'
+                        : difficulty === 'extreme'
+                        ? ' · Relentless Boss AI'
+                        : ''}
+                    </span>
+                    <div className="flex items-center gap-1 rounded-lg bg-slate-950 p-1">
+                      {([
+                        { id: 'casual', label: 'Easy' },
+                        { id: 'sorcerer', label: 'Normal' },
+                        { id: 'special-grade', label: 'Hard' },
+                        { id: 'extreme', label: 'Extreme' },
+                      ] as const).map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => onChangeDifficulty(d.id)}
+                          className={`flex-1 rounded-md px-1.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                            difficulty === d.id
+                              ? d.id === 'extreme'
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-slate-800 text-amber-300'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2 sm:col-span-7">
+                <label className="text-xs font-semibold text-slate-400">
+                  {mode === 'training'
+                    ? 'Training Dummy Fighter'
+                    : mode === 'local-2p'
+                    ? 'Player 2 Fighter'
+                    : 'Opponent Fighter'}
+                </label>
+                <div className="grid grid-cols-4 sm:grid-cols-5 gap-1">
+                  {customFighters.map((cf) => (
+                    <button
+                      key={cf.id}
+                      type="button"
+                      onClick={() => onSelectCustomP2(cf.id)}
+                      className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors truncate cursor-pointer ${
+                        selectedCustomP2Id === cf.id
+                          ? 'border-sky-400/90 bg-sky-950/60 text-white'
+                          : 'border-slate-700 bg-slate-900 text-sky-300 hover:border-sky-500/60'
+                      }`}
+                    >
+                      {cf.name}
+                    </button>
+                  ))}
+                  {CHARACTER_LIST.map((opp) => (
+                    <button
+                      key={opp.id}
+                      type="button"
+                      onClick={() => onSelectP2(opp.id)}
+                      className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors truncate cursor-pointer ${
+                        !selectedCustomP2Id && selectedP2 === opp.id
+                          ? 'border-rose-400/80 bg-rose-950/50 text-white'
+                          : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {opp.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Arena / Map Selector */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3 sm:col-span-12">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
+                  <MapPin className="h-3.5 w-3.5 text-sky-400" />
+                  Arena Map:
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectMap(null)}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                      selectedMapId === null
+                        ? 'border-sky-400 bg-slate-800 text-white'
+                        : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Shibuya Night
+                  </button>
+                  {customMaps.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => onSelectMap(m.id)}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                        selectedMapId === m.id
+                          ? 'border-sky-400 bg-slate-800 text-white'
+                          : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {m.name}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => onOpenCreator('maps', null)}
+                    className="rounded-md border border-dashed border-slate-700 px-2.5 py-1 text-xs font-semibold text-sky-300 hover:border-sky-400 cursor-pointer"
+                  >
+                    + New Map
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Keybinds Reference Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-800/80 bg-slate-950/70 px-4 py-2.5 text-xs text-slate-300">
+              <span>
+                <strong className="text-white">Move/Jump:</strong> A D / W Space
+              </span>
+              <span>
+                <strong className="text-white">M1 / Air Combo:</strong> Click/J (W+M1 Uppercut)
+              </span>
+              <span>
+                <strong className="text-white">Block:</strong> Hold F / Right-Click / Button
+              </span>
+              <span>
+                <strong className="text-white">Skills:</strong> 1-4 · <strong className="text-white">Special:</strong> R ·{' '}
+                <strong className="text-white">Domain:</strong> G
+              </span>
+            </div>
+
+            {/* 3D JJS Shibuya Map — Public & Private Servers */}
+            <div className="rounded-xl border border-sky-500/35 bg-slate-900/90 p-4 shadow-[0_0_28px_-10px_rgba(56,189,248,0.45)]">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/20 text-sky-300">
+                    <Box className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-lg font-extrabold tracking-wide text-white leading-none">
+                      3D SHIBUYA CROSSING (JJS OPEN MAP)
+                    </h3>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      Full 3D Shibuya Scramble, Train Car, Subway Roof, Destructible Props & 3D Domain Expansions
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-400">Name:</span>
+                  <input
+                    type="text"
+                    value={playerName}
+                    onChange={(e) => onChangePlayerName(e.target.value)}
+                    maxLength={16}
+                    placeholder="Sorcerer"
+                    className="w-28 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-white outline-none focus:border-sky-400"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                {/* 3D Public Server Join Button */}
+                <button
+                  type="button"
+                  onClick={() => onEnter3DPublic()}
+                  className="sm:col-span-5 flex items-center justify-between rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 px-4 py-3 text-left text-slate-950 transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-lg"
+                >
+                  <div>
+                    <div className="flex items-center gap-1.5 font-display text-xl font-extrabold leading-none">
+                      <Globe className="h-4 w-4" />
+                      3D PUBLIC SERVER
+                    </div>
+                    <div className="mt-1 text-[11px] font-bold text-slate-900/80">
+                      Play 3D Shibuya Live Multiplayer
+                    </div>
+                  </div>
+                  <ArrowRight className="h-5 w-5 shrink-0" />
+                </button>
+
+                {/* Create 3D Private Server */}
+                <button
+                  type="button"
+                  onClick={onCreate3DPrivate}
+                  className="sm:col-span-3 flex flex-col justify-center rounded-xl border border-purple-400/50 bg-purple-950/50 px-3 py-2.5 text-left text-white transition-colors hover:bg-purple-900/60 cursor-pointer"
+                >
+                  <div className="flex items-center gap-1.5 font-display text-base font-extrabold text-purple-200 leading-none">
+                    <Plus className="h-4 w-4" />
+                    PRIVATE SERVER
+                  </div>
+                  <div className="mt-1 text-[10px] text-purple-300/85">Host w/ PS+ Admin</div>
+                </button>
+
+                {/* Join Private Server by Code */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (privateCodeInput.trim()) onJoin3DPrivate(privateCodeInput.trim().toUpperCase());
+                  }}
+                  className="sm:col-span-4 flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 p-1.5"
+                >
+                  <Lock className="ml-1.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <input
+                    type="text"
+                    value={privateCodeInput}
+                    onChange={(e) => setPrivateCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Room Code (JJS-...)"
+                    className="min-w-0 flex-1 bg-transparent px-1 text-xs font-bold text-white outline-none placeholder:text-slate-500"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-700 cursor-pointer"
+                  >
+                    Join
+                  </button>
+                </form>
+              </div>
+
+              {/* Active Public Servers Strip */}
+              {servers.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-semibold text-slate-400">Live Servers:</span>
+                  {servers.slice(0, 4).map((srv) => (
+                    <button
+                      key={srv.roomId}
+                      type="button"
+                      onClick={() =>
+                        srv.kind === 'public' ? onEnter3DPublic(srv.code) : onJoin3DPrivate(srv.code)
+                      }
+                      className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-950/85 px-2 py-1 text-slate-200 hover:border-sky-400/60 cursor-pointer"
+                    >
+                      <span className="font-bold text-sky-300">{srv.name}</span>
+                      <span className="font-mono-tabular text-slate-400">
+                        {srv.playerCount}/{srv.maxPlayers}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Selected Fighter Kit & Domain Preview */}
+          <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-800/90 bg-slate-900/85 p-5 lg:col-span-5">
+            <div className="flex flex-col gap-3.5">
+              <div className="flex items-center gap-4">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-950">
+                  <FighterPortrait character={activeChar} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2.5">
+                    <h3 className="font-display text-3xl font-extrabold leading-none text-white">
+                      {activeChar.name.toUpperCase()}
+                    </h3>
+                    <span className="font-mono-tabular text-xs font-semibold text-slate-400">
+                      {Math.round(activeChar.maxHp * 2.95)} HP · {activeChar.barLabel}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Special (R): <span className="text-slate-200 font-semibold">{activeChar.specialName}</span> —{' '}
+                    {activeChar.specialSummary}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 rounded-lg bg-slate-950 p-1">
+                <button
+                  type="button"
+                  onClick={() => setInspectTab('base')}
+                  className={`flex flex-1 items-center justify-center gap-1 rounded-md py-1.5 px-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    inspectTab === 'base' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Swords className="h-3.5 w-3.5 shrink-0" />
+                  Base (1-4)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectTab('awakening')}
+                  className={`flex flex-1 items-center justify-center gap-1 rounded-md py-1.5 px-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    inspectTab === 'awakening' ? 'bg-slate-800 text-amber-300' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Flame className="h-3.5 w-3.5 shrink-0" />
+                  {activeChar.hasDomain ? 'Domain' : 'Awaken'} (G)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectTab('super')}
+                  className={`flex flex-1 items-center justify-center gap-1 rounded-md py-1.5 px-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    inspectTab === 'super' ? 'bg-slate-800 text-fuchsia-300' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5 shrink-0" />
+                  Super Ult (G×2)
+                </button>
+              </div>
+
+              {inspectTab === 'super' && (
+                <div
+                  className="rounded-lg border p-3 text-xs"
+                  style={{
+                    borderColor: `${superUlt.color}88`,
+                    backgroundColor: `${superUlt.color}18`,
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-display text-base font-extrabold text-white">
+                      {superUlt.title}
+                    </span>
+                    <span className="font-mono-tabular text-[11px] font-bold text-amber-300 whitespace-nowrap">
+                      {superUlt.damage} DMG · UNBLOCKABLE
+                    </span>
+                  </div>
+                  <div className="mt-0.5 font-semibold text-slate-200">
+                    Activation Burst (Press G again at 100% Super): {superUlt.castName}
+                  </div>
+                  <p className="mt-1 text-slate-300">{superUlt.summary}</p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2">
+                {inspectedMoves.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-start gap-3 rounded-lg border border-slate-800/80 bg-slate-950/75 p-2.5"
+                  >
+                    <span
+                      className="font-mono-tabular mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs font-bold text-slate-950"
+                      style={{ backgroundColor: m.color }}
+                    >
+                      {m.key}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-base font-bold text-white">
+                          {m.name}
+                          {m.tag ? <span className="ml-2 text-[11px] font-bold text-sky-300">{m.tag}</span> : null}
+                        </span>
+                        <span className="font-mono-tabular text-[11px] text-slate-400 whitespace-nowrap">
+                          {m.damage} DMG · {m.cooldown}s
+                          {m.unblockable ? ' · UNBLOCKABLE' : m.guardBreak ? ' · GB' : ''}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-400">{m.summary}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-xs">
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Combo Route:
+                </span>{' '}
+                <span className="text-slate-300">{activeChar.comboExample}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onStartMatch}
+              className="font-display flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-2xl font-extrabold tracking-wide text-slate-950 transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+              style={{
+                backgroundColor: activeChar.primaryColor,
+                boxShadow: `0 12px 30px -8px ${activeChar.glowColor}`,
+              }}
+            >
+              ENTER 2D SHIBUYA ARENA
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

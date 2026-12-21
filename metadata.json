@@ -1,0 +1,6 @@
+{
+  "name": "Shibuya Shenanigans",
+  "description": "A fast-paced jujutsu arena fighting game with 4-hit combos, 1-2-3-4 skill hotbar, awakening domains, and 4 playable sorcerers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

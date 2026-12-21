@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Barlow Condensed', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #090b10;
+    color: #f1f5f9;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes jjsCutInSlide {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12%, 0, 0) scaleX(1.06);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleX(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleX(1);
+  }
+}
+
+@keyframes jjsImpactFlash {
+  0% {
+    opacity: 0.72;
+  }
+  35% {
+    opacity: 0.22;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.jjs-cutin-enter {
+  animation: jjsCutInSlide 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.jjs-impact-flash {
+  animation: jjsImpactFlash 0.65s ease-out forwards;
+}
+
