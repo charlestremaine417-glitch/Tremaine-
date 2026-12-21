@@ -1,4 +1,5 @@
 import { CharacterConfig, CharacterId, MoveDefinition } from './types';
+import { CROSSOVER_CHARACTERS } from './crossoverCharacters';
 
 export const ARENA_BG_PATH = '/src/assets/images/arena_shibuya_1797257160696.jpg';
 
@@ -6486,6 +6487,7 @@ export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
       },
     ],
   },
+  ...CROSSOVER_CHARACTERS,
 };
 
 export const CHARACTER_LIST: CharacterConfig[] = [
@@ -6524,6 +6526,12 @@ export const CHARACTER_LIST: CharacterConfig[] = [
   CHARACTERS.geto,
   CHARACTERS.yorozu,
   CHARACTERS.kusakabe,
+  CHARACTERS.goku,
+  CHARACTERS.naruto,
+  CHARACTERS.luffy,
+  CHARACTERS.ichigo,
+  CHARACTERS.tanjiro,
+  CHARACTERS.deku,
 ];
 
 export const MAHORAGA_MOVES: [MoveDefinition, MoveDefinition, MoveDefinition, MoveDefinition] = [

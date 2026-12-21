@@ -33,7 +33,13 @@ export type CharacterId =
   | 'yuki'
   | 'geto'
   | 'yorozu'
-  | 'kusakabe';
+  | 'kusakabe'
+  | 'goku'
+  | 'naruto'
+  | 'luffy'
+  | 'ichigo'
+  | 'tanjiro'
+  | 'deku';
 
 export type GameMode = 'vs-ai' | 'training' | 'local-2p';
 export type AIDifficulty = 'casual' | 'sorcerer' | 'special-grade' | 'extreme';
@@ -107,6 +113,7 @@ export interface CharacterConfig {
   name: string;
   title: string;
   barLabel: string;
+  universe?: string;
   portrait?: string;
   portraitPosition?: string;
   primaryColor: string;

@@ -68,6 +68,7 @@ export function CharacterSelect({
   onJoin3DPrivate,
 }: CharacterSelectProps) {
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
+  const [rosterFilter, setRosterFilter] = useState<'all' | 'jjk' | 'crossover'>('all');
   const [privateCodeInput, setPrivateCodeInput] = useState('');
   const [servers, setServers] = useState<ServerListing[]>([]);
 
@@ -122,7 +123,7 @@ export function CharacterSelect({
               SHIBUYA SHENANIGANS
             </h1>
             <span className="hidden sm:inline text-xs font-medium text-slate-400">
-              {CHARACTER_LIST.length} Sorcerers · Domains & Clashes · Air Combos · 1-2-3-4 Hotbar
+              {CHARACTER_LIST.length} Fighters (JJK + Crossovers) · Domains & Clashes · Air Combos
             </span>
           </div>
 
@@ -151,9 +152,31 @@ export function CharacterSelect({
           <div className="flex flex-col gap-4 lg:col-span-7">
             <div>
               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-xl font-bold tracking-wide text-slate-100">
-                  SELECT YOUR SORCERER ({CHARACTER_LIST.length + customFighters.length})
-                </h2>
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="font-display text-xl font-bold tracking-wide text-slate-100">
+                    SELECT YOUR FIGHTER ({CHARACTER_LIST.length + customFighters.length})
+                  </h2>
+                  <div className="flex items-center gap-1 rounded-lg bg-slate-950 p-0.5 text-[11px]">
+                    {([
+                      { id: 'all', label: 'All' },
+                      { id: 'crossover', label: 'Crossovers' },
+                      { id: 'jjk', label: 'JJK' },
+                    ] as const).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setRosterFilter(f.id)}
+                        className={`rounded-md px-2.5 py-1 font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          rosterFilter === f.id
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="flex items-center gap-3 text-xs">
                   <button
                     type="button"
@@ -218,7 +241,11 @@ export function CharacterSelect({
                     </div>
                   );
                 })}
-                {CHARACTER_LIST.map((char) => {
+                {CHARACTER_LIST.filter((char) => {
+                  if (rosterFilter === 'crossover') return Boolean(char.universe);
+                  if (rosterFilter === 'jjk') return !char.universe;
+                  return true;
+                }).map((char) => {
                   const isSelected = !selectedCustomP1Id && char.id === selectedP1;
                   return (
                     <button
@@ -250,7 +277,13 @@ export function CharacterSelect({
                         <div className="font-display text-base font-extrabold leading-none text-white truncate">
                           {char.name}
                         </div>
-                        <div className="mt-0.5 truncate text-[10px] text-slate-400">{char.barLabel}</div>
+                        <div
+                          className={`mt-0.5 truncate text-[10px] ${
+                            char.universe ? 'font-semibold text-amber-300' : 'text-slate-400'
+                          }`}
+                        >
+                          {char.universe ?? char.barLabel}
+                        </div>
                       </div>
                     </button>
                   );

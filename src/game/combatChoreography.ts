@@ -1,4 +1,5 @@
 import { CharacterId } from './types';
+import { CROSSOVER_AURA_PROFILES } from './crossoverCharacters';
 
 export type AuraArchetype =
   | 'infinity-void'
@@ -448,6 +449,7 @@ export const FIGHTER_AURA_PROFILES: Record<CharacterId, FighterAuraProfile> = {
     idleIntensity: 0.52,
     style: 'blade-swift',
   },
+  ...CROSSOVER_AURA_PROFILES,
 };
 
 export function getAuraProfile(characterId: CharacterId): FighterAuraProfile {

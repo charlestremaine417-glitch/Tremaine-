@@ -1360,7 +1360,7 @@ export class GameEngine {
     };
 
     // Custom fighters with Domain enabled always pop their custom Domain on G; built-ins follow JJS rules
-    const DOMAIN_ON_MOVE4: CharacterId[] = ['gojo', 'yuji', 'mahito', 'yuta', 'naoya'];
+    const DOMAIN_ON_MOVE4: CharacterId[] = ['gojo', 'yuji', 'mahito', 'yuta', 'naoya', 'naruto'];
     const opensDomainOnG = customDef
       ? Boolean(customDef.domain.enabled)
       : cfg.hasDomain && !DOMAIN_ON_MOVE4.includes(f.characterId);

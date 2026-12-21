@@ -1,4 +1,5 @@
 import { CharacterId } from './types';
+import { CROSSOVER_AWAKEN_LINES, CROSSOVER_VOICE_PROFILES } from './crossoverCharacters';
 
 interface VoiceProfile {
   pitch: number;
@@ -41,6 +42,7 @@ const VOICE_PROFILES: Record<CharacterId, VoiceProfile> = {
   geto: { pitch: 0.8, rate: 0.98 },
   yorozu: { pitch: 1.22, rate: 1.1 },
   kusakabe: { pitch: 0.78, rate: 1.02 },
+  ...CROSSOVER_VOICE_PROFILES,
 };
 
 const AWAKEN_LINES: Record<CharacterId, string> = {
@@ -79,6 +81,7 @@ const AWAKEN_LINES: Record<CharacterId, string> = {
   geto: 'Behold the Night Parade of a Hundred Demons!',
   yorozu: 'Construction: Insect Armor! Let me show you true love!',
   kusakabe: 'New Shadow Style: Evening Moon Sword Drawing!',
+  ...CROSSOVER_AWAKEN_LINES,
 };
 
 const MOVE_VOICE_LINES: Record<string, string> = {

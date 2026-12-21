@@ -1,4 +1,5 @@
 import { CharacterId, MoveDefinition, MoveKind } from './types';
+import { CROSSOVER_SUPER_MOVES } from './crossoverCharacters';
 
 function mv(
   key: '1' | '2' | '3' | '4',
@@ -253,4 +254,5 @@ export const SUPER_AWAKENED_MOVES: Record<CharacterId, SuperMoveQuad> = {
     mv('3', 'su-kusakabe-sd-expand', 'Simple Domain Intercept', 'radial-slashes', 56, 4.5, 360, '#38BDF8', '#FFFFFF', 'Expands Simple Domain to auto-slash every nearby enemy.'),
     mv('4', 'su-kusakabe-hundred-slashes', 'Absolute Hundred Slashes', 'rapid-rush', 90, 8.2, 400, '#38BDF8', '#FBBF24', 'Blankets the Simple Domain zone in a blinding hundred-cut storm.', { unblockable: true }),
   ],
+  ...CROSSOVER_SUPER_MOVES,
 };

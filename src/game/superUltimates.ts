@@ -1,5 +1,6 @@
 import { CharacterConfig, CharacterId, MoveDefinition } from './types';
 import { SUPER_AWAKENED_MOVES } from './superAwakenedMoves';
+import { CROSSOVER_SUPER_ULTIMATES } from './crossoverCharacters';
 
 export type SuperUltStyle =
   | 'purple-nuke'
@@ -373,6 +374,7 @@ export const SUPER_ULTIMATES: Record<CharacterId, SuperUltConfig> = {
     accentColor: '#FBBF24',
     summary: 'Blankets the entire Simple Domain radius in a blinding hundred-slash iaido storm.',
   },
+  ...CROSSOVER_SUPER_ULTIMATES,
 };
 
 export function getSuperAwakenedMoves(cfg: CharacterConfig): [MoveDefinition, MoveDefinition, MoveDefinition, MoveDefinition] {

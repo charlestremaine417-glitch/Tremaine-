@@ -486,6 +486,12 @@ function drawDomainEnvironment(ctx: CanvasRenderingContext2D, engine: GameEngine
     jogo: 'rgba(64, 14, 6, 0.88)',
     kenjaku: 'rgba(28, 8, 48, 0.88)',
     dagon: 'rgba(8, 72, 112, 0.72)',
+    goku: 'rgba(56, 36, 8, 0.86)',
+    naruto: 'rgba(64, 28, 6, 0.86)',
+    luffy: 'rgba(34, 18, 56, 0.82)',
+    ichigo: 'rgba(10, 14, 28, 0.9)',
+    tanjiro: 'rgba(54, 14, 6, 0.86)',
+    deku: 'rgba(6, 44, 34, 0.86)',
   };
   ctx.fillStyle = bgColors[dom.characterId] || `${dom.color}44`;
   ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
@@ -2344,7 +2350,9 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     f.characterId === 'maki' ||
     f.characterId === 'geto' ||
     f.characterId === 'kusakabe' ||
-    f.characterId === 'yorozu';
+    f.characterId === 'yorozu' ||
+    f.characterId === 'ichigo' ||
+    f.characterId === 'tanjiro';
 
   const isAttacking = Boolean(f.activeAction && f.activeAction.type !== 'dash' && !isSigAnim);
   const swingProg = f.activeAction
@@ -2652,6 +2660,50 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     ctx.moveTo(handX + 2, -4);
     ctx.lineTo(handX + 54, 0);
     ctx.lineTo(handX + 2, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (f.characterId === 'ichigo') {
+    // Ichigo Zangetsu / Bankai Tensa Zangetsu
+    ctx.fillStyle = '#09090B';
+    ctx.fillRect(handX - 6, -3, 14, 6);
+    if (f.awakened) {
+      ctx.fillStyle = '#09090B';
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(handX + 8, -3.5);
+      ctx.lineTo(handX + 66, -2.5);
+      ctx.lineTo(handX + 58, 3.5);
+      ctx.lineTo(handX + 8, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#E2E8F0';
+      ctx.strokeStyle = '#0EA5E9';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(handX + 8, -8);
+      ctx.lineTo(handX + 62, -3);
+      ctx.lineTo(handX + 54, 7);
+      ctx.lineTo(handX + 8, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (f.characterId === 'tanjiro') {
+    // Tanjiro Black Nichirin Blade (glows Water cyan or Hinokami Sun flame!)
+    ctx.fillStyle = '#09090B';
+    ctx.fillRect(handX - 5, -3, 12, 6);
+    ctx.fillStyle = '#111827';
+    ctx.strokeStyle = f.awakened ? '#F97316' : '#06B6D4';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(handX + 7, -2.5);
+    ctx.lineTo(handX + 54, -3.5);
+    ctx.lineTo(handX + 49, 2.5);
+    ctx.lineTo(handX + 7, 2.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();

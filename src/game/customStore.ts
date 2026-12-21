@@ -433,6 +433,12 @@ export const BASE_TEMPLATE_OPTIONS: Array<{ id: CharacterId; label: string }> = 
   { id: 'kashimo', label: 'Kashimo (Lightning)' },
   { id: 'hakari', label: 'Hakari (Heavy)' },
   { id: 'toji', label: 'Toji (Speed)' },
+  { id: 'goku', label: 'Goku (Dragon Ball)' },
+  { id: 'naruto', label: 'Naruto (Ninja)' },
+  { id: 'luffy', label: 'Luffy (One Piece)' },
+  { id: 'ichigo', label: 'Ichigo (Bleach)' },
+  { id: 'tanjiro', label: 'Tanjiro (Demon Slayer)' },
+  { id: 'deku', label: 'Deku (My Hero)' },
 ];
 
 export function defaultMoveRecipe(partial?: Partial<CustomMoveRecipe>): CustomMoveRecipe {
