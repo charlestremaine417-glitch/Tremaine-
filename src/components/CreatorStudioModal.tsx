@@ -30,14 +30,14 @@ interface CreatorStudioModalProps {
   selectedMapId: string | null;
   initialTab?: StudioTab;
   editingFighterId?: string | null;
-  onSaveFighter: (def: CustomCharacterDef, equipP1?: boolean) => void;
+  onSaveFighter: (def: CustomCharacterDef, equipP1?: boolean) => CustomCharacterDef[] | void;
   onDeleteFighter: (id: string) => void;
   onEquipFighterP1: (id: string) => void;
   onEquipFighterP2: (id: string) => void;
-  onSaveMap: (map: CustomMapDef, equip?: boolean) => void;
+  onSaveMap: (map: CustomMapDef, equip?: boolean) => CustomMapDef[] | void;
   onDeleteMap: (id: string) => void;
   onEquipMap: (id: string | null) => void;
-  onPlayNow: (fighterId?: string, mapId?: string | null) => void;
+  onPlayNow: (fighter?: CustomCharacterDef | null, map?: CustomMapDef | null) => void;
   onClose: () => void;
 }
 
@@ -81,6 +81,10 @@ export function CreatorStudioModal({
   });
   const [ultSubTab, setUltSubTab] = useState<'awakened' | 'super'>('awakened');
   const [notice, setNotice] = useState<string | null>(null);
+  const [fighterDirty, setFighterDirty] = useState<boolean>(
+    () => initialTab !== 'maps' || Boolean(editingFighterId)
+  );
+  const [mapDirty, setMapDirty] = useState<boolean>(() => initialTab === 'maps');
   const [newPropShape, setNewPropShape] = useState<CustomMapPropShape>('torii');
   const [newPropX, setNewPropX] = useState(640);
 
@@ -91,11 +95,22 @@ export function CreatorStudioModal({
 
   const previewCfg = buildCustomCharacterConfig(draft);
 
+  const updateDraft: typeof setDraft = (updater) => {
+    setFighterDirty(true);
+    setDraft(updater);
+  };
+
+  const updateMapDraft: typeof setMapDraft = (updater) => {
+    setMapDirty(true);
+    setMapDraft(updater);
+  };
+
   const updateMove = (
     group: 'baseMoves' | 'awakenedMoves' | 'superAwakenedMoves',
     idx: 0 | 1 | 2 | 3,
     patch: Partial<CustomMoveDef>
   ) => {
+    setFighterDirty(true);
     setDraft((prev) => {
       const nextGroup = [...prev[group]] as [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef];
       nextGroup[idx] = { ...nextGroup[idx], ...patch };
@@ -103,7 +118,7 @@ export function CreatorStudioModal({
     });
   };
 
-  const handleSaveFighter = (equipP1 = false) => {
+  const handleSaveFighter = (equipP1 = false): CustomCharacterDef => {
     const clean: CustomCharacterDef = {
       ...draft,
       name: draft.name.trim() || 'Custom Sorcerer',
@@ -112,9 +127,11 @@ export function CreatorStudioModal({
     onSaveFighter(clean, equipP1);
     setDraft(clean);
     flashNotice(equipP1 ? `Saved & equipped ${clean.name}` : `Saved ${clean.name}`);
+    return clean;
   };
 
   const handleNewFighter = () => {
+    setFighterDirty(true);
     setDraft(makeDefaultCustomCharacter(`Sorcerer ${customFighters.length + 1}`));
     setTab('character');
     flashNotice('Started a fresh custom fighter');
@@ -127,11 +144,12 @@ export function CreatorStudioModal({
       name: `${draft.name} II`,
       updatedAt: Date.now(),
     };
+    setFighterDirty(true);
     setDraft(copy);
     flashNotice(`Duplicated as ${copy.name} — click Save to keep`);
   };
 
-  const handleSaveMap = (equip = false) => {
+  const handleSaveMap = (equip = false): CustomMapDef => {
     const clean: CustomMapDef = {
       ...mapDraft,
       name: mapDraft.name.trim() || 'Custom Arena',
@@ -140,6 +158,7 @@ export function CreatorStudioModal({
     onSaveMap(clean, equip);
     setMapDraft(clean);
     flashNotice(equip ? `Saved & equipped ${clean.name}` : `Saved map ${clean.name}`);
+    return clean;
   };
 
   const handleAddProp = () => {
@@ -150,7 +169,7 @@ export function CreatorStudioModal({
       h: newPropShape === 'building' ? 210 : newPropShape === 'torii' ? 175 : 150,
       shape: newPropShape,
     };
-    setMapDraft((prev) => ({ ...prev, props: [...prev.props, p] }));
+    updateMapDraft((prev) => ({ ...prev, props: [...prev.props, p] }));
   };
 
   const renderMoveEditor = (
@@ -320,7 +339,11 @@ export function CreatorStudioModal({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => {
+                  if (t.id === 'maps') setMapDirty(true);
+                  else setFighterDirty(true);
+                  setTab(t.id);
+                }}
                 className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   tab === t.id ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -344,8 +367,13 @@ export function CreatorStudioModal({
                 <button
                   type="button"
                   onClick={() => {
-                    handleSaveFighter(true);
-                    onPlayNow(draft.id, selectedMapId);
+                    const savedFighter = handleSaveFighter(true);
+                    const savedMap = mapDirty
+                      ? handleSaveMap(true)
+                      : selectedMapId
+                      ? customMaps.find((m) => m.id === selectedMapId) ?? null
+                      : null;
+                    onPlayNow(savedFighter, savedMap);
                   }}
                   className="flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-sky-400 cursor-pointer"
                 >
@@ -366,8 +394,14 @@ export function CreatorStudioModal({
                 <button
                   type="button"
                   onClick={() => {
-                    handleSaveMap(true);
-                    onPlayNow(selectedCustomP1Id ?? undefined, mapDraft.id);
+                    const savedMap = handleSaveMap(true);
+                    // Also save & equip the custom character if user edited or created one
+                    const savedFighter = fighterDirty
+                      ? handleSaveFighter(true)
+                      : selectedCustomP1Id
+                      ? customFighters.find((f) => f.id === selectedCustomP1Id) ?? null
+                      : null;
+                    onPlayNow(savedFighter, savedMap);
                   }}
                   className="flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-sky-400 cursor-pointer"
                 >
@@ -469,6 +503,7 @@ export function CreatorStudioModal({
                         key={preset.id}
                         type="button"
                         onClick={() => {
+                          setFighterDirty(true);
                           setDraft({
                             ...preset,
                             id: `custom-${Date.now()}-${Math.floor(Math.random() * 1000)}`,

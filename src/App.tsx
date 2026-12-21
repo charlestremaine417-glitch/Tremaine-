@@ -159,20 +159,33 @@ export default function App() {
       char2 = p2Char,
       gMode = mode,
       diff = difficulty,
-      overrideCustomP1Id?: string | null,
-      overrideMapId?: string | null,
-      latestFighters?: CustomCharacterDef[],
-      latestMaps?: CustomMapDef[]
+      overrideCustomP1?: CustomCharacterDef | null,
+      overrideCustomMap?: CustomMapDef | null
     ) => {
-      const fList = latestFighters ?? customFighters;
-      const mList = latestMaps ?? customMaps;
-      const cP1Id = overrideCustomP1Id !== undefined ? overrideCustomP1Id : selectedCustomP1Id;
-      const cMapId = overrideMapId !== undefined ? overrideMapId : selectedMapId;
-      const customP1 = cP1Id ? fList.find((f) => f.id === cP1Id) ?? null : null;
-      const customP2 = selectedCustomP2Id ? fList.find((f) => f.id === selectedCustomP2Id) ?? null : null;
-      const customMap = cMapId ? mList.find((m) => m.id === cMapId) ?? null : null;
+      const customP1 =
+        overrideCustomP1 !== undefined
+          ? overrideCustomP1
+          : selectedCustomP1Id
+          ? customFighters.find((f) => f.id === selectedCustomP1Id) ?? null
+          : null;
+      const customP2 = selectedCustomP2Id
+        ? customFighters.find((f) => f.id === selectedCustomP2Id) ?? null
+        : null;
+      const customMap =
+        overrideCustomMap !== undefined
+          ? overrideCustomMap
+          : selectedMapId
+          ? customMaps.find((m) => m.id === selectedMapId) ?? null
+          : null;
       const effChar1 = customP1 ? customP1.baseTemplateId : char1;
       const effChar2 = customP2 ? customP2.baseTemplateId : char2;
+      if (customP1) {
+        setSelectedCustomP1Id(customP1.id);
+        setP1Char(customP1.baseTemplateId);
+      }
+      if (customMap) {
+        setSelectedMapId(customMap.id);
+      }
       const engine = new GameEngine(effChar1, effChar2, gMode, diff, {
         customP1,
         customP2,
@@ -516,20 +529,34 @@ export default function App() {
             onSaveMap={(map, equip) => handleSaveCustomMap(map, equip)}
             onDeleteMap={handleDeleteCustomMap}
             onEquipMap={setSelectedMapId}
-            onPlayNow={(fId, mId) => {
-              const latestF = loadCustomFighters();
-              const latestM = loadCustomMaps();
-              setCustomFighters(latestF);
-              setCustomMaps(latestM);
+            onPlayNow={(savedFighter, savedMap) => {
+              if (savedFighter) {
+                setCustomFighters((prev) => {
+                  const exists = prev.some((f) => f.id === savedFighter.id);
+                  const next = exists
+                    ? prev.map((f) => (f.id === savedFighter.id ? savedFighter : f))
+                    : [savedFighter, ...prev];
+                  saveCustomFighters(next);
+                  return next;
+                });
+              }
+              if (savedMap) {
+                setCustomMaps((prev) => {
+                  const exists = prev.some((m) => m.id === savedMap.id);
+                  const next = exists
+                    ? prev.map((m) => (m.id === savedMap.id ? savedMap : m))
+                    : [savedMap, ...prev];
+                  saveCustomMaps(next);
+                  return next;
+                });
+              }
               startMatch(
-                p1Char,
+                savedFighter ? savedFighter.baseTemplateId : p1Char,
                 p2Char,
                 mode,
                 difficulty,
-                fId !== undefined ? fId : selectedCustomP1Id,
-                mId !== undefined ? mId : selectedMapId,
-                latestF,
-                latestM
+                savedFighter ?? undefined,
+                savedMap ?? undefined
               );
             }}
             onClose={() => setCreatorState((s) => ({ ...s, open: false }))}
