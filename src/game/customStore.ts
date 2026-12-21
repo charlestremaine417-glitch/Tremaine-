@@ -2,6 +2,130 @@ import { CHARACTERS } from './characters';
 import { SuperUltConfig, SuperUltStyle } from './superUltimates';
 import { CharacterConfig, CharacterId, MoveDefinition, MoveKind } from './types';
 
+// --- From-Scratch Custom Move Builder Types ---
+export type CustomMoveDelivery =
+  | 'projectile'
+  | 'beam'
+  | 'dash-strike'
+  | 'nova'
+  | 'sky-drop'
+  | 'trap-zone'
+  | 'self-aura'
+  | 'teleport-ambush';
+
+export type CustomMoveShape =
+  | 'orb'
+  | 'crescent'
+  | 'beam'
+  | 'lightning'
+  | 'pillar'
+  | 'cross-slash'
+  | 'vortex'
+  | 'spike'
+  | 'ring'
+  | 'shards'
+  | 'star';
+
+export type CustomMoveStatus =
+  | 'none'
+  | 'burn'
+  | 'poison'
+  | 'freeze'
+  | 'blind-invert'
+  | 'heal-caster'
+  | 'guard-shatter'
+  | 'pull-in'
+  | 'black-flash-chain'
+  | 'speed-buff';
+
+export interface CustomMoveRecipe {
+  enabled: boolean;
+  delivery: CustomMoveDelivery;
+  shape: CustomMoveShape;
+  hitCount: number; // 1..8
+  speed: number; // 200..1400
+  size: number; // 18..145
+  homing: boolean;
+  knockbackX: number; // -450 (pull) .. 750 (push)
+  knockbackY: number; // -650 (launch) .. 500 (slam)
+  status: CustomMoveStatus;
+  shake: number; // 0..30
+  hitstop: boolean;
+  callout: string;
+}
+
+// --- From-Scratch Custom Domain World & Sure-Hit Types ---
+export type CustomDomainPattern =
+  | 'rings'
+  | 'grid'
+  | 'pillars'
+  | 'chains'
+  | 'clockwork'
+  | 'stars'
+  | 'flames'
+  | 'swords'
+  | 'eye';
+
+export type CustomDomainAmbient =
+  | 'none'
+  | 'embers'
+  | 'rain'
+  | 'petals'
+  | 'snow'
+  | 'lightning'
+  | 'runes'
+  | 'orbs';
+
+export type CustomDomainBarrier = 'closed-dome' | 'open-domain' | 'hex-cage' | 'ring-wall';
+
+export type CustomSureHitForm =
+  | 'slashes'
+  | 'bolts'
+  | 'beams'
+  | 'pillars'
+  | 'orbs'
+  | 'rings'
+  | 'spikes'
+  | 'bursts'
+  | 'drain-tether';
+
+export type CustomSureHitStatus =
+  | 'freeze'
+  | 'burn'
+  | 'poison'
+  | 'pull'
+  | 'gravity'
+  | 'lift'
+  | 'drain'
+  | 'invert'
+  | 'guard-break'
+  | 'auto-heal-caster';
+
+export interface CustomDomainWorld {
+  skyTop: string;
+  skyBottom: string;
+  horizonGlow: string;
+  floorColor: string;
+  accentColor: string;
+  pattern: CustomDomainPattern;
+  ambient: CustomDomainAmbient;
+  barrierStyle: CustomDomainBarrier;
+  speedBuff: number; // 1.0..1.6
+  damageBuff: number; // 1.0..1.8
+  cooldownBuff: number; // 1.0..2.0
+}
+
+export interface CustomSureHitRecipe {
+  form: CustomSureHitForm;
+  hitsPerTick: number; // 1..5
+  size: number; // 30..150
+  color: string;
+  accentColor: string;
+  statuses: CustomSureHitStatus[];
+  callout: string;
+}
+
+// Legacy union names kept for backwards compatibility with saved presets
 export type CustomSureHitType =
   | 'slash-barrage'
   | 'void-freeze'
@@ -45,7 +169,7 @@ export type CustomMapPropShape = 'pillar' | 'building' | 'torii' | 'rock' | 'cry
 
 export interface CustomMapProp {
   id: string;
-  x: number; // 0..1280 arena coordinates
+  x: number;
   w: number;
   h: number;
   shape: CustomMapPropShape;
@@ -63,6 +187,7 @@ export interface CustomMoveDef {
   color: string;
   accentColor: string;
   summary: string;
+  recipe?: CustomMoveRecipe;
 }
 
 export interface CustomDomainDef {
@@ -75,6 +200,8 @@ export interface CustomDomainDef {
   sureHitDamage: number;
   sureHitInterval: number;
   sureHitCallout: string;
+  world?: CustomDomainWorld;
+  sureHit?: CustomSureHitRecipe;
 }
 
 export interface CustomSuperUltDef {
@@ -99,7 +226,7 @@ export interface CustomCharacterDef {
   outfitColor: string;
   accentOutfitColor: string;
   skinColor: string;
-  maxHp: number; // Raw base HP before engine 2.95x scaling (170 - 340 -> ~500 - 1000 HP)
+  maxHp: number;
   moveSpeed: number;
   m1Damage: number;
   specialName: string;
@@ -136,29 +263,111 @@ export interface CustomMapDef {
 export const STORAGE_CUSTOM_FIGHTERS = 'shibuya_custom_fighters_v1';
 export const STORAGE_CUSTOM_MAPS = 'shibuya_custom_maps_v1';
 
+// --- Builder Option Lists ---
+export const MOVE_DELIVERY_OPTIONS: Array<{ value: CustomMoveDelivery; label: string; desc: string }> = [
+  { value: 'projectile', label: 'Launched Projectile', desc: 'Flies forward toward the enemy' },
+  { value: 'beam', label: 'Piercing Beam', desc: 'Instant laser spanning your range' },
+  { value: 'dash-strike', label: 'Dash Strike', desc: 'Surges straight through the target' },
+  { value: 'nova', label: 'Radial Nova', desc: 'Explodes outward around your body' },
+  { value: 'sky-drop', label: 'Sky Strike', desc: 'Drops directly from the sky onto foe' },
+  { value: 'trap-zone', label: 'Lingering Zone', desc: 'Stays on the enemy hitting repeatedly' },
+  { value: 'teleport-ambush', label: 'Blink Ambush', desc: 'Teleports behind foe and strikes' },
+  { value: 'self-aura', label: 'Aura Burst', desc: 'Buffs you and blasts nearby enemies' },
+];
+
+export const MOVE_SHAPE_OPTIONS: Array<{ value: CustomMoveShape; label: string }> = [
+  { value: 'orb', label: 'Energy Orb' },
+  { value: 'crescent', label: 'Blade Crescent' },
+  { value: 'beam', label: 'Laser Ray' },
+  { value: 'lightning', label: 'Lightning Bolt' },
+  { value: 'pillar', label: 'Energy Pillar' },
+  { value: 'cross-slash', label: 'Cross Slash' },
+  { value: 'vortex', label: 'Gravity Vortex' },
+  { value: 'spike', label: 'Impaling Spike' },
+  { value: 'ring', label: 'Shockwave Ring' },
+  { value: 'shards', label: 'Crystal Shards' },
+  { value: 'star', label: 'Radiant Star' },
+];
+
+export const MOVE_STATUS_OPTIONS: Array<{ value: CustomMoveStatus; label: string }> = [
+  { value: 'none', label: 'No Extra Effect' },
+  { value: 'burn', label: 'Burn Over Time' },
+  { value: 'poison', label: 'Venom Over Time' },
+  { value: 'freeze', label: 'Freeze Target' },
+  { value: 'blind-invert', label: 'Impact Flash Invert' },
+  { value: 'heal-caster', label: 'Lifesteal (Heal You)' },
+  { value: 'guard-shatter', label: 'Heavy Guard Shatter' },
+  { value: 'pull-in', label: 'Pull Target Toward You' },
+  { value: 'black-flash-chain', label: 'Black Flash Chain (Press Again)' },
+  { value: 'speed-buff', label: 'Speed Surge Buff' },
+];
+
+export const DOMAIN_PATTERN_OPTIONS: Array<{ value: CustomDomainPattern; label: string }> = [
+  { value: 'rings', label: 'Sacred Rings' },
+  { value: 'grid', label: 'Dimension Grid' },
+  { value: 'pillars', label: 'Monolith Pillars' },
+  { value: 'chains', label: 'Binding Chains' },
+  { value: 'clockwork', label: 'Celestial Clock' },
+  { value: 'stars', label: 'Cosmic Nebula' },
+  { value: 'flames', label: 'Rising Flames' },
+  { value: 'swords', label: 'Orbiting Blades' },
+  { value: 'eye', label: 'Eclipse Eye' },
+];
+
+export const DOMAIN_AMBIENT_OPTIONS: Array<{ value: CustomDomainAmbient; label: string }> = [
+  { value: 'none', label: 'None' },
+  { value: 'embers', label: 'Embers' },
+  { value: 'rain', label: 'Rain' },
+  { value: 'petals', label: 'Petals' },
+  { value: 'snow', label: 'Snow' },
+  { value: 'lightning', label: 'Sky Lightning' },
+  { value: 'runes', label: 'Floating Runes' },
+  { value: 'orbs', label: 'Glowing Orbs' },
+];
+
+export const DOMAIN_BARRIER_OPTIONS: Array<{ value: CustomDomainBarrier; label: string }> = [
+  { value: 'closed-dome', label: 'Closed Dome' },
+  { value: 'open-domain', label: 'Open (No Barrier)' },
+  { value: 'hex-cage', label: 'Energy Hex Cage' },
+  { value: 'ring-wall', label: 'Vertical Ring Walls' },
+];
+
+export const SURE_HIT_FORM_OPTIONS: Array<{ value: CustomSureHitForm; label: string }> = [
+  { value: 'slashes', label: 'Multi Slashes' },
+  { value: 'bolts', label: 'Sky Bolts' },
+  { value: 'beams', label: 'Cross Beams' },
+  { value: 'pillars', label: 'Erupting Pillars' },
+  { value: 'orbs', label: 'Bursting Orbs' },
+  { value: 'rings', label: 'Crushing Rings' },
+  { value: 'spikes', label: 'Impaling Spikes' },
+  { value: 'bursts', label: 'Point-Blank Blasts' },
+  { value: 'drain-tether', label: 'Soul Tether Beam' },
+];
+
+export const SURE_HIT_STATUS_OPTIONS: Array<{ value: CustomSureHitStatus; label: string }> = [
+  { value: 'freeze', label: 'Freeze' },
+  { value: 'burn', label: 'Burn DoT' },
+  { value: 'poison', label: 'Poison DoT' },
+  { value: 'pull', label: 'Pull In' },
+  { value: 'gravity', label: 'Pin Down' },
+  { value: 'lift', label: 'Knock Up' },
+  { value: 'drain', label: 'Drain HP' },
+  { value: 'invert', label: 'Flash Invert' },
+  { value: 'guard-break', label: 'Guard Break' },
+  { value: 'auto-heal-caster', label: 'Heal You' },
+];
+
 export const MOVE_KIND_OPTIONS: Array<{ value: MoveKind; label: string; desc: string }> = [
-  { value: 'beam', label: 'Energy Beam', desc: 'High-speed piercing ray across the stage' },
-  { value: 'slash-wave', label: 'Slash Wave', desc: 'Flying crescent blade projectile' },
-  { value: 'world-slash', label: 'World Slash', desc: 'Unblockable spatial bisecting cut' },
-  { value: 'divergent-hit', label: 'Black Flash Strike', desc: 'Close hit with chained Black Flash follow-ups' },
-  { value: 'pull-orb', label: 'Gravity Pull Orb', desc: 'Draws the opponent into a vortex' },
-  { value: 'repel-blast', label: 'Shockwave Blast', desc: 'Explosive knockback burst' },
-  { value: 'rapid-rush', label: 'Rapid Rush', desc: 'High-speed dash combo flurry' },
-  { value: 'combo-rush', label: 'Combo Rush', desc: 'Multi-hit barrage forward' },
-  { value: 'launcher-kick', label: 'Launcher Kick', desc: 'Sends foe airborne for air combos' },
-  { value: 'uppercut-surge', label: 'Uppercut Surge', desc: 'Rising pillar uppercut' },
-  { value: 'ground-slam', label: 'Ground Slam', desc: 'Seismic shockwave slam' },
-  { value: 'meteor-drop', label: 'Meteor Drop', desc: 'Calls a flaming meteor onto the foe' },
-  { value: 'supernova-burst', label: 'Supernova Burst', desc: 'Massive radial energy explosion' },
-  { value: 'radial-slashes', label: 'Radial Slashes', desc: '360-degree spinning blade storm' },
-  { value: 'fuga-arrow', label: 'Flame Arrow', desc: 'Long-range blazing lance arrow' },
-  { value: 'volley', label: 'Energy Volley', desc: 'Spread of rapid projectiles' },
-  { value: 'target-swarm', label: 'Homing Swarm', desc: 'Locks on and swarms the enemy' },
-  { value: 'speech-freeze', label: 'Freeze Command', desc: 'Stops enemy in place briefly' },
-  { value: 'counter', label: 'Parry Counter', desc: 'Stance that punishes incoming hits' },
-  { value: 'blitz-tackle', label: 'Blitz Tackle', desc: 'Armored rush straight through enemy' },
-  { value: 'sky-break', label: 'Sky Break', desc: 'Cracks the air with an unblockable cleave' },
-  { value: 'buff-surge', label: 'Power Surge', desc: 'Short aura burst that buffs speed and damage' },
+  { value: 'beam', label: 'Energy Beam', desc: 'High-speed piercing ray' },
+  { value: 'slash-wave', label: 'Slash Wave', desc: 'Flying crescent blade' },
+  { value: 'world-slash', label: 'World Slash', desc: 'Unblockable spatial cut' },
+  { value: 'divergent-hit', label: 'Black Flash Strike', desc: 'Chained Black Flash' },
+  { value: 'pull-orb', label: 'Gravity Pull Orb', desc: 'Vortex pull' },
+  { value: 'repel-blast', label: 'Shockwave Blast', desc: 'Knockback burst' },
+  { value: 'combo-rush', label: 'Combo Rush', desc: 'Multi-hit barrage' },
+  { value: 'launcher-kick', label: 'Launcher Kick', desc: 'Air launcher' },
+  { value: 'meteor-drop', label: 'Meteor Drop', desc: 'Sky meteor' },
+  { value: 'supernova-burst', label: 'Supernova Burst', desc: 'Radial explosion' },
 ];
 
 export const SUPER_ULT_STYLE_OPTIONS: Array<{ value: SuperUltStyle; label: string }> = [
@@ -173,14 +382,14 @@ export const SUPER_ULT_STYLE_OPTIONS: Array<{ value: SuperUltStyle; label: strin
 ];
 
 export const SURE_HIT_OPTIONS: Array<{ value: CustomSureHitType; label: string; desc: string }> = [
-  { value: 'slash-barrage', label: 'Slash Barrage', desc: 'Rapid unblockable blade cuts every tick' },
-  { value: 'void-freeze', label: 'Void Freeze', desc: 'Locks enemy in place and deals psychic damage' },
-  { value: 'meteor-rain', label: 'Meteor Rain', desc: 'Drops exploding meteors right onto the foe' },
-  { value: 'lightning-strike', label: 'Lightning Strike', desc: 'Strikes with high-voltage bolts & stun' },
-  { value: 'soul-drain', label: 'Soul Drain', desc: 'Steals enemy HP and heals you every tick' },
-  { value: 'gravity-crush', label: 'Gravity Crush', desc: 'Pins enemy to the ground with heavy shockwaves' },
-  { value: 'poison-bloom', label: 'Venom Bloom', desc: 'Applies ticking cursed poison damage' },
-  { value: 'heal-aura', label: 'Healing Sanctuary', desc: 'Restores your HP and boosts speed inside' },
+  { value: 'slash-barrage', label: 'Slash Barrage', desc: 'Rapid cuts' },
+  { value: 'void-freeze', label: 'Void Freeze', desc: 'Lock & damage' },
+  { value: 'meteor-rain', label: 'Meteor Rain', desc: 'Exploding meteors' },
+  { value: 'lightning-strike', label: 'Lightning Strike', desc: 'Stun bolts' },
+  { value: 'soul-drain', label: 'Soul Drain', desc: 'Steal HP' },
+  { value: 'gravity-crush', label: 'Gravity Crush', desc: 'Pin down' },
+  { value: 'poison-bloom', label: 'Venom Bloom', desc: 'Poison DoT' },
+  { value: 'heal-aura', label: 'Healing Sanctuary', desc: 'Heal caster' },
 ];
 
 export const DOMAIN_VISUAL_OPTIONS: Array<{ value: CustomDomainVisual; label: string }> = [
@@ -216,22 +425,69 @@ export const MAP_WEATHER_OPTIONS: Array<{ value: CustomMapWeather; label: string
 ];
 
 export const BASE_TEMPLATE_OPTIONS: Array<{ id: CharacterId; label: string }> = [
-  { id: 'gojo', label: 'Gojo (Agile / Orb)' },
-  { id: 'yuji', label: 'Yuji (Brawler / Black Flash)' },
-  { id: 'sukuna', label: 'Sukuna (Slasher / Shrine)' },
-  { id: 'yuta', label: 'Yuta (Blade / Copy)' },
-  { id: 'megumi', label: 'Megumi (Shadow / Summon)' },
+  { id: 'gojo', label: 'Gojo (Agile)' },
+  { id: 'yuji', label: 'Yuji (Brawler)' },
+  { id: 'sukuna', label: 'Sukuna (Slasher)' },
+  { id: 'yuta', label: 'Yuta (Blade)' },
+  { id: 'megumi', label: 'Megumi (Shadow)' },
   { id: 'kashimo', label: 'Kashimo (Lightning)' },
-  { id: 'hakari', label: 'Hakari (Heavy Brawler)' },
-  { id: 'toji', label: 'Toji (Speed / Weapons)' },
+  { id: 'hakari', label: 'Hakari (Heavy)' },
+  { id: 'toji', label: 'Toji (Speed)' },
 ];
+
+export function defaultMoveRecipe(partial?: Partial<CustomMoveRecipe>): CustomMoveRecipe {
+  return {
+    enabled: true,
+    delivery: 'projectile',
+    shape: 'crescent',
+    hitCount: 1,
+    speed: 780,
+    size: 46,
+    homing: false,
+    knockbackX: 320,
+    knockbackY: -220,
+    status: 'none',
+    shake: 10,
+    hitstop: false,
+    callout: '',
+    ...partial,
+  };
+}
+
+export function defaultDomainWorld(color = '#38BDF8'): CustomDomainWorld {
+  return {
+    skyTop: '#040510',
+    skyBottom: '#161133',
+    horizonGlow: color,
+    floorColor: '#0e1324',
+    accentColor: '#FFFFFF',
+    pattern: 'clockwork',
+    ambient: 'runes',
+    barrierStyle: 'closed-dome',
+    speedBuff: 1.18,
+    damageBuff: 1.25,
+    cooldownBuff: 1.35,
+  };
+}
+
+export function defaultSureHitRecipe(color = '#38BDF8'): CustomSureHitRecipe {
+  return {
+    form: 'bolts',
+    hitsPerTick: 1,
+    size: 68,
+    color,
+    accentColor: '#FFFFFF',
+    statuses: ['guard-break'],
+    callout: 'CHRONO VERDICT!',
+  };
+}
 
 export function makeDefaultCustomCharacter(name = 'New Sorcerer'): CustomCharacterDef {
   const uid = `custom-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   return {
     id: uid,
     name,
-    title: 'Special Grade Creator',
+    title: 'Original Technique',
     baseTemplateId: 'yuji',
     primaryColor: '#38BDF8',
     secondaryColor: '#6366F1',
@@ -243,182 +499,300 @@ export function makeDefaultCustomCharacter(name = 'New Sorcerer'): CustomCharact
     maxHp: 260,
     moveSpeed: 355,
     m1Damage: 12,
-    specialName: 'Phantom Step',
+    specialName: 'Phase Blink',
     specialCooldown: 7,
-    specialSummary: 'Teleports behind the opponent in a burst of cursed energy.',
-    awakeningName: 'Apex State',
-    awakeningTitle: 'DOMAIN EXPANSION: ASTRAL SANCTUM',
+    specialSummary: 'Your custom quick-dash special technique.',
+    awakeningName: 'Overdrive',
+    awakeningTitle: 'DOMAIN EXPANSION: ZERO HOUR',
     awakeningDuration: 22,
     awakeningColor: '#38BDF8',
     baseMoves: [
       {
-        name: 'Crescent Cleave',
+        name: 'Starlight Arc',
         kind: 'slash-wave',
         damage: 24,
         cooldown: 6,
-        range: 340,
+        range: 380,
         guardBreak: false,
         unblockable: false,
         color: '#38BDF8',
         accentColor: '#FFFFFF',
-        summary: 'Launches a sharp cursed blade wave forward.',
+        summary: 'Launches a custom glowing crescent arc.',
+        recipe: defaultMoveRecipe({
+          delivery: 'projectile',
+          shape: 'crescent',
+          hitCount: 1,
+          speed: 860,
+          size: 48,
+          callout: 'STARLIGHT ARC!',
+        }),
       },
       {
-        name: 'Vortex Pull',
+        name: 'Gravity Singularity',
         kind: 'pull-orb',
-        damage: 20,
+        damage: 10,
         cooldown: 8,
-        range: 320,
-        guardBreak: false,
-        unblockable: false,
-        color: '#6366F1',
-        accentColor: '#A5B4FC',
-        summary: 'Draws the enemy into close range for a combo.',
-      },
-      {
-        name: 'Rupture Flash',
-        kind: 'divergent-hit',
-        damage: 26,
-        cooldown: 9,
-        range: 145,
-        guardBreak: true,
-        unblockable: false,
-        color: '#F43F5E',
-        accentColor: '#09090B',
-        summary: 'Strike then press 3 again to trigger chained Black Flashes.',
-      },
-      {
-        name: 'Skybreaker Kick',
-        kind: 'launcher-kick',
-        damage: 22,
-        cooldown: 7,
-        range: 150,
-        guardBreak: false,
-        unblockable: false,
-        color: '#0EA5E9',
-        accentColor: '#E0F2FE',
-        summary: 'Launches the enemy upward to extend air combos.',
-      },
-    ],
-    awakenedMoves: [
-      {
-        name: 'Starlight Beam',
-        kind: 'beam',
-        damage: 42,
-        cooldown: 9,
-        range: 640,
-        guardBreak: true,
-        unblockable: false,
-        color: '#38BDF8',
-        accentColor: '#FFFFFF',
-        summary: 'Fires a piercing beam across the entire arena.',
-      },
-      {
-        name: 'Astral Rush',
-        kind: 'combo-rush',
-        damage: 38,
-        cooldown: 8,
-        range: 200,
+        range: 340,
         guardBreak: false,
         unblockable: false,
         color: '#818CF8',
         accentColor: '#E0E7FF',
-        summary: 'Unleashes a blinding barrage of awakened strikes.',
+        summary: 'A hovering vortex that pulls and hits 3 times.',
+        recipe: defaultMoveRecipe({
+          delivery: 'trap-zone',
+          shape: 'vortex',
+          hitCount: 3,
+          speed: 450,
+          size: 62,
+          knockbackX: -180,
+          knockbackY: -100,
+          status: 'pull-in',
+          callout: 'SINGULARITY!',
+        }),
       },
       {
-        name: 'Horizon Cut',
-        kind: 'world-slash',
-        damage: 48,
-        cooldown: 11,
-        range: 460,
-        guardBreak: true,
-        unblockable: true,
-        color: '#F43F5E',
-        accentColor: '#FFFFFF',
-        summary: 'Unblockable slash that tears straight through space.',
-      },
-      {
-        name: 'Meteor Fall',
-        kind: 'meteor-drop',
-        damage: 44,
-        cooldown: 12,
-        range: 420,
-        guardBreak: true,
-        unblockable: false,
-        color: '#F59E0B',
-        accentColor: '#FEF08A',
-        summary: 'Drops a blazing star right onto the target.',
-      },
-    ],
-    superAwakenedMoves: [
-      {
-        name: 'Supernova Sphere',
-        kind: 'supernova-burst',
-        damage: 62,
-        cooldown: 10,
-        range: 360,
-        guardBreak: true,
-        unblockable: true,
-        color: '#A855F7',
-        accentColor: '#38BDF8',
-        summary: 'Detonates a blinding supernova around you.',
-      },
-      {
-        name: 'Eclipse Bisect',
-        kind: 'world-slash',
-        damage: 66,
-        cooldown: 11,
-        range: 560,
-        guardBreak: true,
-        unblockable: true,
-        color: '#EF4444',
-        accentColor: '#FFFFFF',
-        summary: 'Full-width unblockable eclipse slash.',
-      },
-      {
-        name: 'Storm Finale',
-        kind: 'radial-slashes',
-        damage: 58,
-        cooldown: 9,
+        name: 'Voltage Blink',
+        kind: 'blitz-tackle',
+        damage: 28,
+        cooldown: 8,
         range: 280,
         guardBreak: true,
         unblockable: false,
-        color: '#38BDF8',
-        accentColor: '#FFFFFF',
-        summary: 'Shreds everything nearby in a ring of blades.',
+        color: '#F43F5E',
+        accentColor: '#FDE047',
+        summary: 'Teleports behind the enemy with an impact flash strike.',
+        recipe: defaultMoveRecipe({
+          delivery: 'teleport-ambush',
+          shape: 'cross-slash',
+          hitCount: 2,
+          size: 56,
+          status: 'blind-invert',
+          shake: 18,
+          hitstop: true,
+          callout: 'VOLTAGE BLINK!',
+        }),
       },
       {
-        name: 'Absolute Zero Stop',
+        name: 'Sky Fang',
+        kind: 'meteor-drop',
+        damage: 26,
+        cooldown: 9,
+        range: 420,
+        guardBreak: false,
+        unblockable: false,
+        color: '#F59E0B',
+        accentColor: '#FEF08A',
+        summary: 'Calls a piercing spike from the sky that launches the foe.',
+        recipe: defaultMoveRecipe({
+          delivery: 'sky-drop',
+          shape: 'lightning',
+          hitCount: 1,
+          size: 58,
+          knockbackX: 120,
+          knockbackY: -520,
+          status: 'burn',
+          shake: 16,
+          callout: 'SKY FANG!',
+        }),
+      },
+    ],
+    awakenedMoves: [
+      {
+        name: 'Hyper Railgun',
+        kind: 'beam',
+        damage: 44,
+        cooldown: 9,
+        range: 700,
+        guardBreak: true,
+        unblockable: true,
+        color: '#38BDF8',
+        accentColor: '#FFFFFF',
+        summary: 'Sustained full-arena energy beam.',
+        recipe: defaultMoveRecipe({
+          delivery: 'beam',
+          shape: 'beam',
+          hitCount: 3,
+          size: 42,
+          status: 'guard-shatter',
+          shake: 20,
+          hitstop: true,
+          callout: 'HYPER RAILGUN!',
+        }),
+      },
+      {
+        name: 'Chrono Cage',
         kind: 'speech-freeze',
-        damage: 52,
-        cooldown: 13,
-        range: 520,
+        damage: 20,
+        cooldown: 10,
+        range: 460,
         guardBreak: true,
         unblockable: true,
         color: '#22D3EE',
         accentColor: '#ECFEFF',
-        summary: 'Stops the opponent cold and cracks their guard.',
+        summary: 'Freezes enemy inside a multi-hit shard zone.',
+        recipe: defaultMoveRecipe({
+          delivery: 'trap-zone',
+          shape: 'shards',
+          hitCount: 4,
+          size: 74,
+          status: 'freeze',
+          callout: 'CHRONO CAGE!',
+        }),
+      },
+      {
+        name: 'Supernova Pulse',
+        kind: 'supernova-burst',
+        damage: 48,
+        cooldown: 11,
+        range: 340,
+        guardBreak: true,
+        unblockable: false,
+        color: '#A855F7',
+        accentColor: '#FDE047',
+        summary: 'Massive star burst radiating outward.',
+        recipe: defaultMoveRecipe({
+          delivery: 'nova',
+          shape: 'star',
+          hitCount: 2,
+          size: 110,
+          status: 'blind-invert',
+          shake: 24,
+          hitstop: true,
+          callout: 'SUPERNOVA!',
+        }),
+      },
+      {
+        name: 'Twin Comet',
+        kind: 'volley',
+        damage: 24,
+        cooldown: 8,
+        range: 600,
+        guardBreak: false,
+        unblockable: false,
+        color: '#F43F5E',
+        accentColor: '#FFFFFF',
+        summary: 'Launches homing stars straight at the enemy.',
+        recipe: defaultMoveRecipe({
+          delivery: 'projectile',
+          shape: 'star',
+          hitCount: 3,
+          speed: 920,
+          size: 40,
+          homing: true,
+          status: 'burn',
+          callout: 'TWIN COMET!',
+        }),
+      },
+    ],
+    superAwakenedMoves: [
+      {
+        name: 'Genesis Pillar',
+        kind: 'sky-break',
+        damage: 64,
+        cooldown: 10,
+        range: 680,
+        guardBreak: true,
+        unblockable: true,
+        color: '#A855F7',
+        accentColor: '#38BDF8',
+        summary: 'Calls down an unblockable radiant pillar.',
+        recipe: defaultMoveRecipe({
+          delivery: 'sky-drop',
+          shape: 'pillar',
+          hitCount: 3,
+          size: 98,
+          status: 'blind-invert',
+          shake: 26,
+          hitstop: true,
+          callout: 'GENESIS PILLAR!',
+        }),
+      },
+      {
+        name: 'Siphon Rift',
+        kind: 'target-swarm',
+        damage: 34,
+        cooldown: 10,
+        range: 520,
+        guardBreak: true,
+        unblockable: true,
+        color: '#EC4899',
+        accentColor: '#FDE047',
+        summary: 'Drains enemy health and heals you on every hit.',
+        recipe: defaultMoveRecipe({
+          delivery: 'trap-zone',
+          shape: 'vortex',
+          hitCount: 4,
+          size: 86,
+          status: 'heal-caster',
+          callout: 'SIPHON RIFT!',
+        }),
+      },
+      {
+        name: 'Phantom Sever',
+        kind: 'world-slash',
+        damage: 70,
+        cooldown: 11,
+        range: 680,
+        guardBreak: true,
+        unblockable: true,
+        color: '#EF4444',
+        accentColor: '#FFFFFF',
+        summary: 'Blinks behind enemy with a full-screen bisect.',
+        recipe: defaultMoveRecipe({
+          delivery: 'teleport-ambush',
+          shape: 'cross-slash',
+          hitCount: 2,
+          size: 82,
+          status: 'guard-shatter',
+          shake: 28,
+          hitstop: true,
+          callout: 'PHANTOM SEVER!',
+        }),
+      },
+      {
+        name: 'Omega Ring',
+        kind: 'supernova-burst',
+        damage: 62,
+        cooldown: 10,
+        range: 420,
+        guardBreak: true,
+        unblockable: true,
+        color: '#22D3EE',
+        accentColor: '#FFFFFF',
+        summary: 'Expanding ring blast that speeds you up.',
+        recipe: defaultMoveRecipe({
+          delivery: 'self-aura',
+          shape: 'ring',
+          hitCount: 3,
+          size: 120,
+          status: 'speed-buff',
+          shake: 24,
+          hitstop: true,
+          callout: 'OMEGA RING!',
+        }),
       },
     ],
     superUlt: {
-      title: 'ASTRAL APOCALYPSE',
-      castName: 'Starfall Erasure',
+      title: 'ZERO HOUR OVERDRIVE',
+      castName: 'Chrono Erasure',
       style: 'purple-nuke',
       damage: 155,
       color: '#A855F7',
       accentColor: '#38BDF8',
-      summary: 'Calls down an arena-shattering burst of pure astral energy.',
+      summary: 'Shatters time with a massive custom overdrive blast.',
     },
     domain: {
       enabled: true,
-      name: 'ASTRAL SANCTUM',
+      name: 'ZERO HOUR',
       color: '#38BDF8',
       hasBarrier: true,
       visual: 'void',
       sureHitType: 'lightning-strike',
       sureHitDamage: 6,
       sureHitInterval: 0.75,
-      sureHitCallout: 'SURE-HIT: ASTRAL BOLT!',
+      sureHitCallout: 'CHRONO VERDICT!',
+      world: defaultDomainWorld('#38BDF8'),
+      sureHit: defaultSureHitRecipe('#38BDF8'),
     },
     updatedAt: Date.now(),
   };
@@ -447,63 +821,55 @@ export function makeDefaultCustomMap(name = 'Crimson Shrine'): CustomMapDef {
 }
 
 export function getPresetCharacters(): CustomCharacterDef[] {
-  const voidRonin = makeDefaultCustomCharacter('Void Ronin');
-  voidRonin.id = 'preset-void-ronin';
-  voidRonin.title = 'Unbound Blade';
-  voidRonin.baseTemplateId = 'yuta';
-  voidRonin.primaryColor = '#A855F7';
-  voidRonin.secondaryColor = '#EC4899';
-  voidRonin.glowColor = '#C084FC';
-  voidRonin.hairColor = '#0F172A';
-  voidRonin.outfitColor = '#1E1B4B';
-  voidRonin.accentOutfitColor = '#F472B6';
-  voidRonin.domain = {
-    enabled: true,
-    name: 'ECLIPSE OF A THOUSAND BLADES',
-    color: '#A855F7',
-    hasBarrier: true,
-    visual: 'katanas',
-    sureHitType: 'slash-barrage',
-    sureHitDamage: 5,
-    sureHitInterval: 0.48,
-    sureHitCallout: 'VOID SLASH!',
-  };
+  const chrono = makeDefaultCustomCharacter('Chrono Blade');
+  chrono.id = 'preset-chrono-blade';
+  chrono.title = 'Time Sovereign';
 
-  const solarEmperor = makeDefaultCustomCharacter('Solar Emperor');
-  solarEmperor.id = 'preset-solar-emperor';
-  solarEmperor.title = 'Heavens Above';
-  solarEmperor.baseTemplateId = 'sukuna';
-  solarEmperor.primaryColor = '#F59E0B';
-  solarEmperor.secondaryColor = '#EF4444';
-  solarEmperor.glowColor = '#FBBF24';
-  solarEmperor.hairColor = '#FEF08A';
-  solarEmperor.outfitColor = '#450A0A';
-  solarEmperor.accentOutfitColor = '#FDE047';
-  solarEmperor.maxHp = 290;
-  solarEmperor.awakeningColor = '#F59E0B';
-  solarEmperor.awakeningTitle = 'DOMAIN EXPANSION: CORONA FURNACE';
-  solarEmperor.superUlt = {
-    title: 'SUPERMASSIVE FLARE',
-    castName: 'Solar Extinction',
-    style: 'meteor-hell',
-    damage: 162,
-    color: '#F97316',
-    accentColor: '#FEF08A',
-    summary: 'Rains burning stars across the entire battlefield.',
-  };
-  solarEmperor.domain = {
+  const abyss = makeDefaultCustomCharacter('Abyssal King');
+  abyss.id = 'preset-abyssal-king';
+  abyss.title = 'Void Monarch';
+  abyss.baseTemplateId = 'sukuna';
+  abyss.primaryColor = '#EF4444';
+  abyss.secondaryColor = '#7C3AED';
+  abyss.glowColor = '#F43F5E';
+  abyss.hairColor = '#09090B';
+  abyss.outfitColor = '#18181B';
+  abyss.accentOutfitColor = '#EF4444';
+  abyss.domain = {
     enabled: true,
-    name: 'CORONA FURNACE',
-    color: '#F97316',
+    name: 'HALL OF THE ECLIPSE EYE',
+    color: '#EF4444',
     hasBarrier: false,
-    visual: 'volcano',
-    sureHitType: 'meteor-rain',
-    sureHitDamage: 8,
-    sureHitInterval: 0.85,
-    sureHitCallout: 'SOLAR DROP!',
+    visual: 'eclipse',
+    sureHitType: 'slash-barrage',
+    sureHitDamage: 6,
+    sureHitInterval: 0.55,
+    sureHitCallout: 'ECLIPSE GAZE!',
+    world: {
+      skyTop: '#080205',
+      skyBottom: '#2d0611',
+      horizonGlow: '#EF4444',
+      floorColor: '#160408',
+      accentColor: '#FDE047',
+      pattern: 'eye',
+      ambient: 'embers',
+      barrierStyle: 'open-domain',
+      speedBuff: 1.25,
+      damageBuff: 1.35,
+      cooldownBuff: 1.45,
+    },
+    sureHit: {
+      form: 'drain-tether',
+      hitsPerTick: 2,
+      size: 74,
+      color: '#EF4444',
+      accentColor: '#FFFFFF',
+      statuses: ['drain', 'burn', 'guard-break'],
+      callout: 'ECLIPSE GAZE!',
+    },
   };
 
-  return [voidRonin, solarEmperor];
+  return [chrono, abyss];
 }
 
 export function getPresetMaps(): CustomMapDef[] {
@@ -552,7 +918,9 @@ export function getPresetMaps(): CustomMapDef[] {
 }
 
 function toMoveDef(key: '1' | '2' | '3' | '4', idPrefix: string, m: CustomMoveDef): MoveDefinition {
-  const isBlackFlash = m.kind === 'divergent-hit';
+  const isBF = m.recipe?.enabled
+    ? m.recipe.status === 'black-flash-chain'
+    : m.kind === 'divergent-hit';
   return {
     key,
     id: `${idPrefix}-${key}`,
@@ -562,19 +930,19 @@ function toMoveDef(key: '1' | '2' | '3' | '4', idPrefix: string, m: CustomMoveDe
     guardBreak: m.guardBreak,
     unblockable: m.unblockable,
     holdable: m.holdable,
-    useTwice: isBlackFlash ? true : undefined,
-    maxUses: isBlackFlash ? 5 : undefined,
-    tag: isBlackFlash ? 'USE 4X' : m.holdable ? 'HOLD' : undefined,
+    useTwice: isBF ? true : undefined,
+    maxUses: isBF ? 5 : undefined,
+    tag: isBF ? 'USE 4X' : m.holdable ? 'HOLD' : undefined,
     hitstun: m.guardBreak ? 0.55 : 0.42,
-    knockbackX: m.kind === 'pull-orb' ? -220 : 320,
-    knockbackY: m.kind === 'launcher-kick' || m.kind === 'uppercut-surge' ? -520 : -220,
+    knockbackX: m.recipe ? m.recipe.knockbackX : m.kind === 'pull-orb' ? -220 : 320,
+    knockbackY: m.recipe ? m.recipe.knockbackY : m.kind === 'launcher-kick' ? -520 : -220,
     windup: 0.08,
-    duration: m.kind === 'beam' || m.kind === 'combo-rush' || m.kind === 'rapid-rush' ? 0.65 : 0.48,
-    range: Math.max(80, Math.min(720, m.range)),
+    duration: 0.48,
+    range: Math.max(80, Math.min(760, m.range)),
     kind: m.kind,
     color: m.color,
     accentColor: m.accentColor,
-    summary: m.summary.trim() || 'Custom forged technique.',
+    summary: m.summary.trim() || 'Original custom technique.',
   };
 }
 
@@ -605,8 +973,8 @@ export function buildCustomCharacterConfig(def: CustomCharacterDef): CharacterCo
     awakeningTitle: def.domain.enabled
       ? `DOMAIN EXPANSION: ${def.domain.name.trim().toUpperCase() || 'CUSTOM DOMAIN'}`
       : def.awakeningTitle.trim() || def.awakeningName.toUpperCase(),
-    awakeningDuration: Math.max(10, Math.min(45, def.awakeningDuration)),
-    awakeningColor: def.domain.enabled ? def.domain.color : def.awakeningColor,
+    awakeningDuration: Math.max(8, Math.min(45, def.awakeningDuration)),
+    awakeningColor: def.domain.enabled ? (def.domain.world?.horizonGlow || def.domain.color) : def.awakeningColor,
     comboExample: `M1 x3 → ${def.baseMoves[0].name} → ${def.baseMoves[2].name} → Press G (${def.domain.enabled ? def.domain.name : def.awakeningName})`,
     baseMoves: [
       toMoveDef(keys[0], `${def.id}-base`, def.baseMoves[0]),

@@ -6,6 +6,9 @@ import {
   CustomDomainDef,
   CustomDomainVisual,
   CustomMapDef,
+  CustomMoveDef,
+  CustomMoveRecipe,
+  CustomSureHitStatus,
   buildCustomCharacterConfig,
   buildCustomSuperUltConfig,
 } from './customStore';
@@ -584,6 +587,13 @@ export class GameEngine {
     if (f.characterId === 'hakari' && f.awakened) cdRate = 1.85;
     if (this.domainActive?.characterId === 'megumi' && this.domainActive.owner === f.slot) cdRate = 1.45;
     if (this.domainActive?.characterId === 'higuruma' && this.domainActive.owner !== f.slot) cdRate = 0.65;
+    if (
+      this.domainActive?.customSureHit?.world &&
+      this.domainActive.owner === f.slot &&
+      this.domainActive.customSureHit.world.cooldownBuff > 1
+    ) {
+      cdRate = Math.max(cdRate, Math.min(2.2, this.domainActive.customSureHit.world.cooldownBuff));
+    }
 
     for (let i = 0; i < 4; i++) {
       if (f.cooldowns[i] > 0) {
@@ -964,6 +974,12 @@ export class GameEngine {
       if (this.domainActive && this.domainActive.owner === f.slot) {
         if (this.domainActive.characterId === 'naoya') speedMult *= 1.24;
         if (this.domainActive.characterId === 'gojo') speedMult *= 1.12;
+        if (
+          this.domainActive.customSureHit?.world &&
+          this.domainActive.customSureHit.world.speedBuff > 1
+        ) {
+          speedMult *= Math.min(1.8, this.domainActive.customSureHit.world.speedBuff);
+        }
       }
 
       const targetVx = moveDir * cfg.moveSpeed * speedMult;
@@ -2210,7 +2226,7 @@ export class GameEngine {
   ) {
     f.m1Step = 0;
 
-    // Handle multi-use (USE TWICE / USE THRICE) follow-up press
+    // Handle multi-use (USE TWICE / USE THRICE / USE 4X) follow-up press
     if (f.multiUseSlot && f.multiUseSlot.index === index && f.multiUseSlot.remaining > 0) {
       f.multiUseSlot.remaining -= 1;
       if (f.multiUseSlot.remaining <= 0) {
@@ -2227,6 +2243,12 @@ export class GameEngine {
         f.facing = foe.x >= f.x ? 1 : -1;
       }
 
+      const customDefFollow = this.getCustomMoveDef(f, index);
+      if (customDefFollow?.recipe?.enabled) {
+        this.executeCustomMove(f, foe, index, move, customDefFollow.recipe, true);
+        return;
+      }
+
       f.activeAction = {
         type: 'move',
         moveId: move.id,
@@ -2238,6 +2260,31 @@ export class GameEngine {
         hasHit: false,
         multiHitCount: 0,
       };
+      return;
+    }
+
+    // Intercept from-scratch Custom Move Recipe BEFORE any built-in move logic
+    const customDef = this.getCustomMoveDef(f, index);
+    if (customDef?.recipe?.enabled) {
+      if (move.directional) {
+        if (inp.left) f.facing = -1;
+        else if (inp.right) f.facing = 1;
+        else f.facing = foe.x >= f.x ? 1 : -1;
+      } else {
+        f.facing = foe.x >= f.x ? 1 : -1;
+      }
+      if (customDef.recipe.status === 'black-flash-chain') {
+        f.multiUseSlot = {
+          index,
+          remaining: 3,
+          timer: 2.2,
+          moveId: move.id,
+          label: 'USE 4X',
+        };
+      } else {
+        f.cooldowns[index] = move.cooldown;
+      }
+      this.executeCustomMove(f, foe, index, move, customDef.recipe, false);
       return;
     }
 
@@ -4003,6 +4050,749 @@ export class GameEngine {
     }
   }
 
+  private getCustomMoveDef(f: FighterState, index: 0 | 1 | 2 | 3): CustomMoveDef | null {
+    const cf = this.customFighters[f.slot];
+    if (!cf) return null;
+    const list = f.superAwakened
+      ? cf.superAwakenedMoves
+      : f.awakened
+      ? cf.awakenedMoves
+      : cf.baseMoves;
+    return list[index] ?? null;
+  }
+
+  private applyCustomMoveStatus(
+    attacker: FighterState,
+    target: FighterState,
+    status: string,
+    color: string,
+    damage: number
+  ) {
+    if (status === 'burn') {
+      target.burnTimer = Math.max(target.burnTimer ?? 0, 3.6);
+      this.spawnFloatingText(target.x, target.y - 98, 'BURNING!', '#F97316');
+    } else if (status === 'poison') {
+      target.poisonTimer = Math.max(target.poisonTimer, 4.0);
+      this.spawnFloatingText(target.x, target.y - 98, 'POISONED!', '#4ADE80');
+    } else if (status === 'freeze') {
+      target.framedTimer = Math.max(target.framedTimer, 1.15);
+      target.frozenBy = 'uraume';
+      this.spawnFloatingText(target.x, target.y - 98, 'FROZEN!', '#38BDF8');
+    } else if (status === 'blind-invert') {
+      this.blackFlashInvertTimer = Math.max(this.blackFlashInvertTimer, 0.16);
+      this.chromaticAmount = Math.max(this.chromaticAmount, 0.95);
+      target.facing = (target.facing === 1 ? -1 : 1) as 1 | -1;
+      target.hitstunTimer = Math.max(target.hitstunTimer, 0.42);
+      this.spawnFloatingText(target.x, target.y - 98, 'DISORIENTED!', '#C084FC');
+    } else if (status === 'heal-caster') {
+      const amt = Math.max(4, Math.round(damage * 0.65));
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + amt);
+      this.spawnRing(attacker.x, attacker.y - 48, '#10B981', 72);
+      this.spawnFloatingText(attacker.x, attacker.y - 102, `+${amt} HP`, '#10B981');
+    } else if (status === 'guard-shatter') {
+      target.guardBrokenTimer = Math.max(target.guardBrokenTimer, 1.15);
+      target.blocking = false;
+      this.spawnFloatingText(target.x, target.y - 102, 'GUARD SHATTER!', '#EF4444');
+    } else if (status === 'pull-in') {
+      const dx = attacker.x - target.x;
+      target.vx = Math.sign(dx || 1) * Math.min(620, Math.max(260, Math.abs(dx) * 3.1));
+      this.spawnRing(attacker.x, attacker.y - 48, color, 82);
+    } else if (status === 'black-flash-chain') {
+      soundEngine.playBlackFlash();
+      this.blackFlashInvertTimer = Math.max(this.blackFlashInvertTimer, 0.12);
+      this.chromaticAmount = Math.max(this.chromaticAmount, 1.15);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.1);
+      this.shakeAmount = Math.max(this.shakeAmount, 18);
+      for (let b = 0; b < 5; b++) {
+        const ang = (b * Math.PI * 2) / 5 + Math.random() * 0.4;
+        this.particles.push({
+          x: target.x,
+          y: target.y - 48,
+          endX: target.x + Math.cos(ang) * 95,
+          endY: target.y - 48 + Math.sin(ang) * 95,
+          vx: 0,
+          vy: 0,
+          size: 5.5,
+          life: 0.24,
+          maxLife: 0.24,
+          color: b % 2 === 0 ? '#09090B' : '#EF4444',
+          shape: 'lightning',
+        });
+      }
+      this.spawnFloatingText(target.x, target.y - 118, 'BLACK FLASH!', '#EF4444');
+    } else if (status === 'speed-buff') {
+      attacker.buffTimer = Math.max(attacker.buffTimer, 4.0);
+      this.spawnRing(attacker.x, attacker.y - 48, color, 78);
+      this.spawnFloatingText(attacker.x, attacker.y - 102, 'OVERDRIVE!', color);
+    }
+  }
+
+  private executeCustomMove(
+    f: FighterState,
+    foe: FighterState,
+    index: 0 | 1 | 2 | 3,
+    move: MoveDefinition,
+    recipe: CustomMoveRecipe,
+    isFollowUp: boolean
+  ) {
+    const col = move.color || '#38BDF8';
+    const acc = move.accentColor || '#FFFFFF';
+    const hitCount = Math.max(1, Math.min(8, Math.round(recipe.hitCount || 1)));
+    const size = Math.max(18, Math.min(145, recipe.size || 42));
+    const speed = Math.max(200, Math.min(1400, recipe.speed || 760));
+    const dmgTotal = Math.max(1, move.damage || 12);
+    const dmgPerHit = hitCount > 1 ? Math.max(1, dmgTotal / hitCount) : dmgTotal;
+    const callout = recipe.callout?.trim() || move.name.toUpperCase();
+    const shake = Math.max(0, Math.min(30, recipe.shake ?? 8));
+    const dir = f.facing;
+
+    soundEngine.playSlash();
+    if (recipe.callout?.trim() && !isFollowUp) {
+      this.triggerCallout(callout, col, 1.1);
+    } else if (isFollowUp && recipe.status === 'black-flash-chain') {
+      this.spawnFloatingText(f.x, f.y - 104, `CHAIN BF!`, '#EF4444');
+    }
+
+    const delivery = recipe.delivery;
+
+    if (delivery === 'projectile') {
+      const spread = hitCount > 1 ? Math.min(hitCount, 4) : 1;
+      const bursts = hitCount > 4 ? hitCount - 3 : 1;
+      for (let b = 0; b < spread; b++) {
+        const yOff = spread === 1 ? 0 : (b - (spread - 1) / 2) * (size * 0.65);
+        this.projectiles.push({
+          id: this.nextProjId++,
+          ownerSlot: f.slot,
+          moveId: move.id,
+          kind: 'slash-wave',
+          x: f.x + dir * (40 + b * 14),
+          y: f.y - 52 + yOff,
+          vx: dir * speed * (0.94 + b * 0.05),
+          vy: 0,
+          homing: recipe.homing,
+          radius: size * 0.72,
+          damage: dmgPerHit * (hitCount > spread ? 1 : 1),
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          hitstun: 0.34,
+          knockbackX: recipe.knockbackX,
+          knockbackY: recipe.knockbackY,
+          life: 1.85,
+          maxLife: 1.85,
+          color: col,
+          accentColor: acc,
+          multiHitTick: 0,
+          hitTargets: new Set<string>(),
+          customMeta: {
+            shape: recipe.shape,
+            status: recipe.status,
+            hitsRemaining: bursts,
+            hitInterval: 0.14,
+            callout,
+            shake,
+            hitstop: recipe.hitstop,
+          },
+        });
+      }
+      this.spawnRing(f.x + dir * 28, f.y - 52, col, size * 1.15);
+    } else if (delivery === 'beam') {
+      const beamLen = Math.max(280, Math.min(980, move.range || 720));
+      this.projectiles.push({
+        id: this.nextProjId++,
+        ownerSlot: f.slot,
+        moveId: move.id,
+        kind: 'beam-ray',
+        x: f.x + dir * 32,
+        y: f.y - 50,
+        originX: f.x + dir * 32,
+        originY: f.y - 50,
+        beamDir: dir,
+        beamLength: beamLen,
+        vx: 0,
+        vy: 0,
+        radius: Math.max(22, size * 0.75),
+        damage: dmgPerHit,
+        guardBreak: move.guardBreak,
+        unblockable: move.unblockable,
+        hitstun: 0.3,
+        knockbackX: recipe.knockbackX,
+        knockbackY: recipe.knockbackY,
+        life: Math.max(0.45, Math.min(1.5, 0.35 + hitCount * 0.14)),
+        maxLife: Math.max(0.45, Math.min(1.5, 0.35 + hitCount * 0.14)),
+        color: col,
+        accentColor: acc,
+        multiHitTick: 0,
+        hitTargets: new Set<string>(),
+        customMeta: {
+          shape: recipe.shape,
+          status: recipe.status,
+          hitsRemaining: hitCount,
+          hitInterval: Math.max(0.08, 0.7 / hitCount),
+          callout,
+          isBeam: true,
+          shake,
+          hitstop: recipe.hitstop,
+        },
+      });
+      this.shakeAmount = Math.max(this.shakeAmount, shake * 0.8);
+      this.spawnRing(f.x + dir * 34, f.y - 50, acc, size * 1.4);
+    } else if (delivery === 'dash-strike') {
+      const startX = f.x;
+      const dist = Math.min(move.range || 320, Math.max(120, Math.abs(foe.x - f.x) + 36));
+      const destX = Math.max(STAGE_LEFT + 18, Math.min(STAGE_RIGHT - 18, f.x + dir * dist));
+      f.x = destX;
+      f.vx = dir * Math.min(540, speed * 0.55);
+      // Afterimage streak
+      for (let t = 0; t < 4; t++) {
+        this.spawnRing(startX + ((destX - startX) * t) / 4, f.y - 48, col, size * (0.45 + t * 0.12));
+      }
+      const inRange = Math.abs(foe.x - f.x) <= size * 2.1 + 78 && Math.abs(foe.y - f.y) <= 135;
+      if (inRange) {
+        const hitApplied = foe.invulnTimer <= 0;
+        for (let h = 0; h < hitCount; h++) {
+          this.particles.push({
+            x: foe.x + (Math.random() - 0.5) * size,
+            y: foe.y - 48 + (Math.random() - 0.5) * 44,
+            vx: 0,
+            vy: 0,
+            size: size * 1.25,
+            life: 0.26,
+            maxLife: 0.26,
+            color: h % 2 === 0 ? col : acc,
+            shape: recipe.shape === 'cross-slash' ? 'cross-slash' : 'slash',
+            angle: (Math.random() - 0.5) * 2.4,
+          });
+        }
+        this.applyHit(f, foe, {
+          damage: dmgTotal,
+          hitstun: 0.44,
+          knockbackX: recipe.knockbackX * dir,
+          knockbackY: recipe.knockbackY,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: recipe.hitstop || dmgTotal >= 14,
+          color: col,
+          label: callout,
+        });
+        if (hitApplied) {
+          this.applyCustomMoveStatus(f, foe, recipe.status, col, dmgTotal);
+          if (recipe.hitstop) this.hitstopTimer = Math.max(this.hitstopTimer, 0.085);
+          this.shakeAmount = Math.max(this.shakeAmount, shake);
+        }
+      }
+    } else if (delivery === 'nova') {
+      const blastRadius = Math.max(95, Math.min(340, size * 2.4));
+      this.spawnExplosion(f.x, f.y - 48, col, acc, 16 + hitCount * 2);
+      this.spawnRing(f.x, f.y - 48, col, blastRadius);
+      this.spawnRing(f.x, f.y - 48, acc, blastRadius * 0.65);
+      this.shakeAmount = Math.max(this.shakeAmount, shake);
+      const dist = Math.hypot(foe.x - f.x, foe.y - f.y);
+      if (dist <= blastRadius + 38) {
+        const kbDir = foe.x >= f.x ? 1 : -1;
+        this.applyHit(f, foe, {
+          damage: dmgTotal,
+          hitstun: 0.46,
+          knockbackX: recipe.knockbackX * kbDir,
+          knockbackY: recipe.knockbackY,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: recipe.hitstop || true,
+          color: col,
+          label: callout,
+        });
+        this.applyCustomMoveStatus(f, foe, recipe.status, col, dmgTotal);
+        if (recipe.hitstop) this.hitstopTimer = Math.max(this.hitstopTimer, 0.09);
+      }
+    } else if (delivery === 'sky-drop') {
+      const count = Math.min(hitCount, 4);
+      for (let d = 0; d < count; d++) {
+        const tx = Math.max(
+          STAGE_LEFT + 30,
+          Math.min(STAGE_RIGHT - 30, foe.x + (count === 1 ? 0 : (d - (count - 1) / 2) * 76))
+        );
+        this.projectiles.push({
+          id: this.nextProjId++,
+          ownerSlot: f.slot,
+          moveId: move.id,
+          kind: 'meteor-drop',
+          x: tx,
+          y: 40 - d * 95,
+          vx: 0,
+          vy: Math.max(520, speed * 0.95),
+          radius: size * 0.85,
+          damage: dmgPerHit,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          hitstun: 0.4,
+          knockbackX: recipe.knockbackX,
+          knockbackY: recipe.knockbackY,
+          life: 1.8,
+          maxLife: 1.8,
+          color: col,
+          accentColor: acc,
+          multiHitTick: 0,
+          hitTargets: new Set<string>(),
+          customMeta: {
+            shape: recipe.shape,
+            status: recipe.status,
+            hitsRemaining: 1,
+            hitInterval: 0.2,
+            callout,
+            isSkyDrop: true,
+            shake,
+            hitstop: recipe.hitstop,
+          },
+        });
+      }
+    } else if (delivery === 'trap-zone') {
+      const tx = Math.max(STAGE_LEFT + 40, Math.min(STAGE_RIGHT - 40, foe.x));
+      this.projectiles.push({
+        id: this.nextProjId++,
+        ownerSlot: f.slot,
+        moveId: move.id,
+        kind: 'pull-orb',
+        x: tx,
+        y: GROUND_Y - Math.max(42, size * 0.65),
+        vx: 0,
+        vy: 0,
+        radius: Math.max(48, size * 1.45),
+        damage: dmgPerHit,
+        guardBreak: move.guardBreak,
+        unblockable: move.unblockable,
+        hitstun: 0.24,
+        knockbackX: recipe.knockbackX,
+        knockbackY: recipe.knockbackY,
+        life: Math.max(1.2, Math.min(3.6, 0.9 + hitCount * 0.35)),
+        maxLife: Math.max(1.2, Math.min(3.6, 0.9 + hitCount * 0.35)),
+        color: col,
+        accentColor: acc,
+        multiHitTick: 0,
+        hitTargets: new Set<string>(),
+        customMeta: {
+          shape: recipe.shape,
+          status: recipe.status,
+          hitsRemaining: hitCount,
+          hitInterval: Math.max(0.18, 1.4 / hitCount),
+          callout,
+          isZone: true,
+          shake,
+          hitstop: recipe.hitstop,
+        },
+      });
+      this.spawnRing(tx, GROUND_Y - 12, col, size * 1.7);
+    } else if (delivery === 'self-aura') {
+      f.buffTimer = Math.max(f.buffTimer, 4.5);
+      f.invulnTimer = Math.max(f.invulnTimer, 0.38);
+      if (recipe.status === 'heal-caster') {
+        const healAmt = Math.max(10, Math.round(dmgTotal * 1.35));
+        f.hp = Math.min(f.maxHp, f.hp + healAmt);
+        this.spawnFloatingText(f.x, f.y - 108, `+${healAmt} HP`, '#10B981');
+      } else {
+        this.spawnFloatingText(f.x, f.y - 108, callout, col);
+      }
+      this.spawnRing(f.x, f.y - 48, col, size * 2.1);
+      this.spawnRing(f.x, f.y - 48, acc, size * 1.3);
+      if (Math.hypot(foe.x - f.x, foe.y - f.y) <= size * 2.1 + 36) {
+        const kbDir = foe.x >= f.x ? 1 : -1;
+        this.applyHit(f, foe, {
+          damage: dmgTotal * 0.75,
+          hitstun: 0.38,
+          knockbackX: recipe.knockbackX * kbDir,
+          knockbackY: recipe.knockbackY,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: false,
+          color: col,
+          label: callout,
+        });
+        this.applyCustomMoveStatus(f, foe, recipe.status, col, dmgTotal);
+      }
+    } else if (delivery === 'teleport-ambush') {
+      this.spawnRing(f.x, f.y - 48, col, 78);
+      const behindX = Math.max(
+        STAGE_LEFT + 22,
+        Math.min(STAGE_RIGHT - 22, foe.x - foe.facing * 64)
+      );
+      f.x = behindX;
+      f.y = foe.y;
+      f.facing = (foe.x >= f.x ? 1 : -1) as 1 | -1;
+      this.spawnRing(f.x, f.y - 48, acc, size * 1.5);
+      for (let h = 0; h < Math.min(hitCount, 4); h++) {
+        this.particles.push({
+          x: foe.x + (Math.random() - 0.5) * 46,
+          y: foe.y - 48 + (Math.random() - 0.5) * 46,
+          vx: 0,
+          vy: 0,
+          size: size * 1.2,
+          life: 0.28,
+          maxLife: 0.28,
+          color: h % 2 === 0 ? col : acc,
+          shape: 'cross-slash',
+          angle: Math.random() * Math.PI,
+        });
+      }
+      this.applyHit(f, foe, {
+        damage: dmgTotal,
+        hitstun: 0.48,
+        knockbackX: recipe.knockbackX * f.facing,
+        knockbackY: recipe.knockbackY,
+        guardBreak: move.guardBreak,
+        unblockable: move.unblockable,
+        heavy: recipe.hitstop || true,
+        color: col,
+        label: callout,
+      });
+      this.applyCustomMoveStatus(f, foe, recipe.status, col, dmgTotal);
+      if (recipe.hitstop) this.hitstopTimer = Math.max(this.hitstopTimer, 0.09);
+      this.shakeAmount = Math.max(this.shakeAmount, shake);
+    }
+
+    f.activeAction = {
+      type: 'move',
+      moveId: move.id,
+      moveIndex: index,
+      moveKind: move.kind,
+      elapsed: 0,
+      windup: 0.04,
+      duration: delivery === 'beam' ? 0.42 : 0.26,
+      hasHit: true,
+      multiHitCount: 0,
+    };
+  }
+
+  private updateCustomProjectile(
+    p: Projectile,
+    attacker: FighterState,
+    target: FighterState,
+    dt: number
+  ): boolean {
+    const meta = p.customMeta!;
+    const hitInterval = Math.max(0.08, meta.hitInterval || 0.2);
+
+    if (meta.isBeam) {
+      const ox = p.originX ?? p.x;
+      const oy = p.originY ?? p.y;
+      const bDir = p.beamDir ?? 1;
+      const bLen = p.beamLength ?? 720;
+      const endX = ox + bDir * bLen;
+      const minX = Math.min(ox, endX) - 24;
+      const maxX = Math.max(ox, endX) + 24;
+      const hitX = target.x >= minX && target.x <= maxX;
+      const hitY = Math.abs(target.y - 46 - oy) < p.radius + 54;
+      p.multiHitTick += dt;
+      if (hitX && hitY && meta.hitsRemaining > 0 && p.multiHitTick >= hitInterval) {
+        p.multiHitTick = 0;
+        meta.hitsRemaining -= 1;
+        this.applyHit(attacker, target, {
+          damage: p.damage,
+          hitstun: p.hitstun,
+          knockbackX: p.knockbackX * bDir,
+          knockbackY: p.knockbackY,
+          guardBreak: p.guardBreak,
+          unblockable: p.unblockable,
+          heavy: Boolean(meta.hitstop && meta.hitsRemaining === 0),
+          color: p.color,
+          label: meta.callout,
+        });
+        this.applyCustomMoveStatus(attacker, target, meta.status, p.color, p.damage);
+        this.spawnExplosion(target.x, oy, p.color, p.accentColor, 10);
+        if (meta.shake) this.shakeAmount = Math.max(this.shakeAmount, meta.shake * 0.55);
+      }
+      return p.life <= 0;
+    }
+
+    if (meta.isZone) {
+      p.multiHitTick += dt;
+      const dx = p.x - target.x;
+      const dy = p.y - (target.y - 48);
+      const dist = Math.hypot(dx, dy);
+      if (meta.status === 'pull-in' && dist < p.radius * 1.9 && dist > 12) {
+        target.x += Math.sign(dx) * 190 * dt;
+      }
+      if (dist <= p.radius + 34 && meta.hitsRemaining > 0 && p.multiHitTick >= hitInterval) {
+        p.multiHitTick = 0;
+        meta.hitsRemaining -= 1;
+        this.applyHit(attacker, target, {
+          damage: p.damage,
+          hitstun: p.hitstun,
+          knockbackX: p.knockbackX * (target.x >= p.x ? 1 : -1),
+          knockbackY: p.knockbackY,
+          guardBreak: p.guardBreak,
+          unblockable: p.unblockable,
+          heavy: false,
+          color: p.color,
+          label: meta.callout,
+        });
+        this.applyCustomMoveStatus(attacker, target, meta.status, p.color, p.damage);
+        this.spawnRing(target.x, target.y - 48, p.accentColor, p.radius * 0.85);
+      }
+      return p.life <= 0;
+    }
+
+    // Homing steering for custom projectiles
+    if (p.homing && !meta.isSkyDrop) {
+      const dx = target.x - p.x;
+      const dy = target.y - 48 - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const spd = Math.max(260, Math.hypot(p.vx, p.vy));
+      const tvx = (dx / d) * spd;
+      const tvy = (dy / d) * spd;
+      p.vx += (tvx - p.vx) * Math.min(1, dt * 6.5);
+      p.vy += (tvy - p.vy) * Math.min(1, dt * 6.5);
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    if (Math.random() < 0.45) {
+      this.particles.push({
+        x: p.x + (Math.random() - 0.5) * p.radius * 0.6,
+        y: p.y + (Math.random() - 0.5) * p.radius * 0.6,
+        vx: -p.vx * 0.12,
+        vy: -p.vy * 0.12,
+        size: Math.max(3, p.radius * 0.18),
+        life: 0.22,
+        maxLife: 0.22,
+        color: Math.random() < 0.5 ? p.color : p.accentColor,
+        shape: 'spark',
+      });
+    }
+
+    // Sky-drop hits the floor with an explosion
+    if (meta.isSkyDrop && p.y >= GROUND_Y - 12) {
+      this.spawnExplosion(p.x, GROUND_Y - 14, p.color, p.accentColor, 20);
+      this.spawnRing(p.x, GROUND_Y - 10, p.color, p.radius * 2.1);
+      if (meta.shake) this.shakeAmount = Math.max(this.shakeAmount, meta.shake);
+      if (Math.abs(target.x - p.x) <= p.radius * 1.9 + 34 && target.y >= GROUND_Y - 160) {
+        this.applyHit(attacker, target, {
+          damage: p.damage,
+          hitstun: p.hitstun,
+          knockbackX: p.knockbackX * (target.x >= p.x ? 1 : -1),
+          knockbackY: p.knockbackY,
+          guardBreak: p.guardBreak,
+          unblockable: p.unblockable,
+          heavy: Boolean(meta.hitstop),
+          color: p.color,
+          label: meta.callout,
+        });
+        this.applyCustomMoveStatus(attacker, target, meta.status, p.color, p.damage);
+      }
+      return true;
+    }
+
+    const hitDist = Math.hypot(target.x - p.x, target.y - 48 - p.y);
+    p.multiHitTick += dt;
+    if (hitDist <= p.radius + 34 && meta.hitsRemaining > 0 && p.multiHitTick >= hitInterval) {
+      p.multiHitTick = 0;
+      meta.hitsRemaining -= 1;
+      const kbDir = p.vx >= 0 ? 1 : -1;
+      this.applyHit(attacker, target, {
+        damage: p.damage,
+        hitstun: p.hitstun,
+        knockbackX: p.knockbackX * kbDir,
+        knockbackY: p.knockbackY,
+        guardBreak: p.guardBreak,
+        unblockable: p.unblockable,
+        heavy: Boolean(meta.hitstop && meta.hitsRemaining <= 0),
+        color: p.color,
+        label: meta.callout,
+      });
+      this.applyCustomMoveStatus(attacker, target, meta.status, p.color, p.damage);
+      this.spawnExplosion(p.x, p.y, p.color, p.accentColor, 12);
+      if (meta.shake) this.shakeAmount = Math.max(this.shakeAmount, meta.shake * 0.7);
+      if (meta.hitstop && meta.hitsRemaining <= 0) {
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.08);
+      }
+      if (meta.hitsRemaining <= 0) return true;
+    }
+
+    if (p.x < STAGE_LEFT - 120 || p.x > STAGE_RIGHT + 120 || p.life <= 0) {
+      return true;
+    }
+    return false;
+  }
+
+  private executeCustomSureHit(
+    owner: FighterState,
+    foe: FighterState,
+    cDom: CustomDomainDef
+  ) {
+    const sh = cDom.sureHit!;
+    const dmg = Math.max(1, Math.min(35, cDom.sureHitDamage || 6));
+    const col = sh.color || cDom.color || '#38BDF8';
+    const acc = sh.accentColor || '#FFFFFF';
+    const callout = sh.callout?.trim() || cDom.sureHitCallout?.trim() || 'SURE-HIT!';
+    const hits = Math.max(1, Math.min(5, Math.round(sh.hitsPerTick || 1)));
+    const sz = Math.max(30, Math.min(150, sh.size || 68));
+    const statuses: CustomSureHitStatus[] = Array.isArray(sh.statuses) ? sh.statuses : [];
+
+    // Self-heal status applies even if opponent has invulnerability
+    if (statuses.includes('auto-heal-caster')) {
+      const healAmt = Math.max(2, Math.round(dmg * 0.7));
+      owner.hp = Math.min(owner.maxHp, owner.hp + healAmt);
+      this.spawnRing(owner.x, owner.y - 48, '#10B981', 72);
+      this.spawnFloatingText(owner.x, owner.y - 104, `+${healAmt} HP`, '#10B981');
+    }
+
+    if (foe.invulnTimer > 0) return;
+
+    // Visual attack form
+    if (sh.form === 'slashes') {
+      soundEngine.playSlash();
+      for (let i = 0; i < Math.max(3, hits * 2); i++) {
+        this.particles.push({
+          x: foe.x + (Math.random() - 0.5) * sz,
+          y: foe.y - 48 + (Math.random() - 0.5) * (sz * 0.75),
+          vx: 0,
+          vy: 0,
+          size: sz * 1.15,
+          life: 0.24,
+          maxLife: 0.24,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'slash',
+          angle: (Math.random() - 0.5) * 3.0,
+        });
+      }
+    } else if (sh.form === 'bolts') {
+      for (let i = 0; i < hits; i++) {
+        const bx = foe.x + (Math.random() - 0.5) * sz * 0.9;
+        this.particles.push({
+          x: bx,
+          y: 0,
+          endX: bx,
+          endY: foe.y - 18,
+          vx: 0,
+          vy: 0,
+          size: 6 + sz * 0.05,
+          life: 0.26,
+          maxLife: 0.26,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'lightning',
+        });
+      }
+      this.shakeAmount = Math.max(this.shakeAmount, 7);
+    } else if (sh.form === 'beams') {
+      this.particles.push({
+        x: foe.x,
+        y: 0,
+        endX: foe.x,
+        endY: GROUND_Y,
+        vx: 0,
+        vy: 0,
+        size: sz * 0.7,
+        life: 0.34,
+        maxLife: 0.34,
+        color: col,
+        shape: 'pillar',
+      });
+      this.spawnRing(foe.x, foe.y - 48, acc, sz * 1.25);
+    } else if (sh.form === 'pillars') {
+      for (let i = 0; i < hits; i++) {
+        const px = foe.x + (hits === 1 ? 0 : (i - (hits - 1) / 2) * sz * 0.8);
+        this.particles.push({
+          x: px,
+          y: GROUND_Y - sz * 2.2,
+          endX: px,
+          endY: GROUND_Y,
+          vx: 0,
+          vy: 0,
+          size: sz * 0.62,
+          life: 0.36,
+          maxLife: 0.36,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'pillar',
+        });
+      }
+      this.shakeAmount = Math.max(this.shakeAmount, 8);
+    } else if (sh.form === 'orbs') {
+      this.spawnExplosion(foe.x, foe.y - 48, col, acc, 8 + hits * 4);
+      this.spawnRing(foe.x, foe.y - 48, col, sz * 1.15);
+    } else if (sh.form === 'rings') {
+      for (let i = 0; i < Math.min(3, hits); i++) {
+        this.spawnRing(foe.x, foe.y - 48, i % 2 === 0 ? col : acc, sz * (0.8 + i * 0.45));
+      }
+    } else if (sh.form === 'spikes') {
+      for (let i = 0; i < Math.min(5, hits + 2); i++) {
+        const sx = foe.x + (i - 1.5) * 28;
+        this.particles.push({
+          x: sx,
+          y: GROUND_Y,
+          endX: sx + (Math.random() - 0.5) * 16,
+          endY: foe.y - sz * 1.3,
+          vx: 0,
+          vy: 0,
+          size: 8,
+          life: 0.28,
+          maxLife: 0.28,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'cut-line',
+        });
+      }
+    } else if (sh.form === 'bursts') {
+      this.spawnExplosion(foe.x, foe.y - 40, col, acc, 14 + hits * 3);
+      this.shakeAmount = Math.max(this.shakeAmount, 9);
+    } else if (sh.form === 'drain-tether') {
+      this.particles.push({
+        x: owner.x,
+        y: owner.y - 48,
+        endX: foe.x,
+        endY: foe.y - 48,
+        vx: 0,
+        vy: 0,
+        size: 6,
+        life: 0.28,
+        maxLife: 0.28,
+        color: col,
+        shape: 'lightning',
+      });
+      this.spawnRing(owner.x, owner.y - 48, acc, 60);
+    }
+
+    // Apply all selected sure-hit statuses
+    let kbX = 0;
+    let kbY = 0;
+    let hitstun = 0.22;
+    let guardBreak = false;
+
+    if (statuses.includes('freeze')) {
+      foe.framedTimer = Math.max(foe.framedTimer, 0.55);
+      foe.frozenBy = 'naoya';
+      hitstun = Math.max(hitstun, 0.42);
+    }
+    if (statuses.includes('burn')) foe.burnTimer = Math.max(foe.burnTimer ?? 0, 2.8);
+    if (statuses.includes('poison')) foe.poisonTimer = Math.max(foe.poisonTimer, 3.0);
+    if (statuses.includes('pull')) kbX = Math.sign(owner.x - foe.x || 1) * 160;
+    if (statuses.includes('gravity')) {
+      foe.vy = Math.max(foe.vy, 620);
+      kbY = 200;
+    }
+    if (statuses.includes('lift')) kbY = -260;
+    if (statuses.includes('drain')) {
+      owner.hp = Math.min(owner.maxHp, owner.hp + dmg * 0.75);
+    }
+    if (statuses.includes('invert')) {
+      this.blackFlashInvertTimer = Math.max(this.blackFlashInvertTimer, 0.12);
+      foe.facing = (foe.facing === 1 ? -1 : 1) as 1 | -1;
+    }
+    if (statuses.includes('guard-break')) {
+      guardBreak = true;
+      foe.blocking = false;
+    }
+
+    this.applyHit(owner, foe, {
+      damage: dmg,
+      hitstun,
+      knockbackX: kbX,
+      knockbackY: kbY,
+      guardBreak,
+      unblockable: true,
+      heavy: sh.form === 'bursts' || sh.form === 'beams' || sh.form === 'pillars',
+      color: col,
+      label: callout,
+    });
+  }
+
+
   private updateProjectiles(dt: number) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
@@ -4010,6 +4800,12 @@ export class GameEngine {
 
       const attacker = p.ownerSlot === 'p1' ? this.p1 : this.p2;
       const target = p.ownerSlot === 'p1' ? this.p2 : this.p1;
+
+      if (p.customMeta) {
+        const remove = this.updateCustomProjectile(p, attacker, target, dt);
+        if (remove) this.projectiles.splice(i, 1);
+        continue;
+      }
 
       if (p.kind === 'beam-ray') {
         const ox = p.originX ?? p.x;
@@ -4756,13 +5552,18 @@ export class GameEngine {
       return;
     }
 
-    // Custom Domain Sure-Hit execution (8 selectable mechanics!)
+    // Custom Domain Sure-Hit execution: composable from-scratch recipe first, legacy fallback second
     if (dom.customSureHit) {
       const cDom = dom.customSureHit;
       this.domainTickTimer = Math.max(0.32, Math.min(2.4, cDom.sureHitInterval || 0.75));
       const dmg = Math.max(1, Math.min(35, cDom.sureHitDamage || 6));
       const col = cDom.color || dom.color;
       const callout = cDom.sureHitCallout?.trim() || 'SURE-HIT!';
+
+      if (cDom.sureHit) {
+        this.executeCustomSureHit(owner, foe, cDom);
+        return;
+      }
 
       if (cDom.sureHitType === 'heal-aura') {
         owner.hp = Math.min(owner.maxHp, owner.hp + dmg * 1.4);
@@ -5278,6 +6079,13 @@ export class GameEngine {
     let finalDamage = opts.damage;
     if (attacker.buffTimer > 0) finalDamage *= 1.15;
     if (attacker.characterId === 'ryu' && attacker.awakened) finalDamage *= 1.18;
+    if (
+      this.domainActive?.customSureHit?.world &&
+      this.domainActive.owner === attacker.slot &&
+      this.domainActive.customSureHit.world.damageBuff > 1
+    ) {
+      finalDamage *= Math.min(2.2, this.domainActive.customSureHit.world.damageBuff);
+    }
     if (target.critMarkedTimer > 0) {
       finalDamage *= 1.35;
       const src = target.critSource ?? (attacker.characterId === 'charles' ? 'charles' : attacker.characterId === 'nobara' ? 'nobara' : 'nanami');

@@ -270,6 +270,18 @@ export interface Projectile {
   accentColor: string;
   multiHitTick: number;
   hitTargets: Set<string>;
+  customMeta?: {
+    shape: string;
+    status: string;
+    hitsRemaining: number;
+    hitInterval: number;
+    callout?: string;
+    isZone?: boolean;
+    isBeam?: boolean;
+    isSkyDrop?: boolean;
+    shake?: number;
+    hitstop?: boolean;
+  };
 }
 
 export interface Particle {

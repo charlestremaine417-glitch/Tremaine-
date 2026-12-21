@@ -3,22 +3,42 @@ import { X, Plus, Trash2, Copy, Save, Play, MapPin, Check } from 'lucide-react';
 import {
   BASE_TEMPLATE_OPTIONS,
   CustomCharacterDef,
+  CustomDomainAmbient,
+  CustomDomainBarrier,
+  CustomDomainPattern,
+  CustomDomainWorld,
   CustomMapDef,
   CustomMapProp,
   CustomMapPropShape,
   CustomMoveDef,
-  DOMAIN_VISUAL_OPTIONS,
+  CustomMoveDelivery,
+  CustomMoveRecipe,
+  CustomMoveShape,
+  CustomMoveStatus,
+  CustomSureHitForm,
+  CustomSureHitRecipe,
+  CustomSureHitStatus,
+  DOMAIN_AMBIENT_OPTIONS,
+  DOMAIN_BARRIER_OPTIONS,
+  DOMAIN_PATTERN_OPTIONS,
   MAP_PROP_STYLE_OPTIONS,
   MAP_WEATHER_OPTIONS,
-  MOVE_KIND_OPTIONS,
+  MOVE_DELIVERY_OPTIONS,
+  MOVE_SHAPE_OPTIONS,
+  MOVE_STATUS_OPTIONS,
   SUPER_ULT_STYLE_OPTIONS,
-  SURE_HIT_OPTIONS,
+  SURE_HIT_FORM_OPTIONS,
+  SURE_HIT_STATUS_OPTIONS,
   buildCustomCharacterConfig,
+  defaultDomainWorld,
+  defaultMoveRecipe,
+  defaultSureHitRecipe,
   getPresetCharacters,
   getPresetMaps,
   makeDefaultCustomCharacter,
   makeDefaultCustomMap,
 } from '../game/customStore';
+import { CustomDomainPreviewCanvas, CustomMovePreviewCanvas } from './CustomStudioPreviews';
 import { FighterPortrait } from './FighterPortrait';
 
 type StudioTab = 'character' | 'moves' | 'ult' | 'domain' | 'maps';
@@ -118,6 +138,69 @@ export function CreatorStudioModal({
     });
   };
 
+  const updateMoveRecipe = (
+    group: 'baseMoves' | 'awakenedMoves' | 'superAwakenedMoves',
+    idx: 0 | 1 | 2 | 3,
+    patch: Partial<CustomMoveRecipe>
+  ) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const nextGroup = [...prev[group]] as [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef];
+      const current = nextGroup[idx];
+      nextGroup[idx] = {
+        ...current,
+        recipe: { ...defaultMoveRecipe(current.recipe), ...patch, enabled: true },
+      };
+      return { ...prev, [group]: nextGroup };
+    });
+  };
+
+  const getDomainWorld = (d: CustomCharacterDef): CustomDomainWorld =>
+    d.domain.world ?? defaultDomainWorld(d.domain.color);
+
+  const getDomainSureHit = (d: CustomCharacterDef): CustomSureHitRecipe =>
+    d.domain.sureHit ?? defaultSureHitRecipe(d.domain.color);
+
+  const updateDomainWorld = (patch: Partial<CustomDomainWorld>) => {
+    setFighterDirty(true);
+    setDraft((prev) => ({
+      ...prev,
+      domain: {
+        ...prev.domain,
+        world: { ...getDomainWorld(prev), ...patch },
+      },
+    }));
+  };
+
+  const updateDomainSureHit = (patch: Partial<CustomSureHitRecipe>) => {
+    setFighterDirty(true);
+    setDraft((prev) => ({
+      ...prev,
+      domain: {
+        ...prev.domain,
+        sureHit: { ...getDomainSureHit(prev), ...patch },
+      },
+    }));
+  };
+
+  const toggleSureHitStatus = (status: CustomSureHitStatus) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const sh = getDomainSureHit(prev);
+      const exists = sh.statuses.includes(status);
+      const nextStatuses = exists
+        ? sh.statuses.filter((s) => s !== status)
+        : [...sh.statuses, status];
+      return {
+        ...prev,
+        domain: {
+          ...prev.domain,
+          sureHit: { ...sh, statuses: nextStatuses },
+        },
+      };
+    });
+  };
+
   const handleSaveFighter = (equipP1 = false): CustomCharacterDef => {
     const clean: CustomCharacterDef = {
       ...draft,
@@ -176,23 +259,41 @@ export function CreatorStudioModal({
     group: 'baseMoves' | 'awakenedMoves' | 'superAwakenedMoves',
     label: string
   ) => (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       {draft[group].map((move, i) => {
         const idx = i as 0 | 1 | 2 | 3;
+        const recipe = move.recipe ?? defaultMoveRecipe();
         return (
-          <div key={`${group}-${idx}`} className="flex flex-col gap-2.5 rounded-xl border border-slate-800 bg-slate-950/80 p-3.5">
+          <div key={`${group}-${idx}`} className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/85 p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-300">
+              <span className="text-xs font-semibold text-white">
                 {label} · Key {idx + 1}
               </span>
-              <input
-                type="color"
-                value={move.color}
-                onChange={(e) => updateMove(group, idx, { color: e.target.value })}
-                className="h-6 w-9 cursor-pointer rounded border border-slate-700 bg-transparent"
-                aria-label={`Color for ${label} move ${idx + 1}`}
-              />
+              <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                <label className="flex items-center gap-1">
+                  Main
+                  <input
+                    type="color"
+                    value={move.color}
+                    onChange={(e) => updateMove(group, idx, { color: e.target.value })}
+                    className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
+                    aria-label={`Primary color for ${label} move ${idx + 1}`}
+                  />
+                </label>
+                <label className="flex items-center gap-1">
+                  Glow
+                  <input
+                    type="color"
+                    value={move.accentColor}
+                    onChange={(e) => updateMove(group, idx, { accentColor: e.target.value })}
+                    className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
+                    aria-label={`Accent color for ${label} move ${idx + 1}`}
+                  />
+                </label>
+              </div>
             </div>
+
+            <CustomMovePreviewCanvas move={move} />
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
@@ -202,17 +303,48 @@ export function CreatorStudioModal({
                 placeholder="Move name"
                 className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
               />
-              <select
-                value={move.kind}
-                onChange={(e) => updateMove(group, idx, { kind: e.target.value as CustomMoveDef['kind'] })}
-                className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
-              >
-                {MOVE_KIND_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <input
+                type="text"
+                value={recipe.callout}
+                onChange={(e) => updateMoveRecipe(group, idx, { callout: e.target.value })}
+                placeholder="Callout text (e.g. VOID SLASH!)"
+                className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <label className="flex flex-col gap-1 text-slate-400">
+                How It Fires (Delivery)
+                <select
+                  value={recipe.delivery}
+                  onChange={(e) =>
+                    updateMoveRecipe(group, idx, { delivery: e.target.value as CustomMoveDelivery })
+                  }
+                  className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
+                >
+                  {MOVE_DELIVERY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-slate-400">
+                Visual Shape
+                <select
+                  value={recipe.shape}
+                  onChange={(e) =>
+                    updateMoveRecipe(group, idx, { shape: e.target.value as CustomMoveShape })
+                  }
+                  className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
+                >
+                  {MOVE_SHAPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-xs">
@@ -243,23 +375,149 @@ export function CreatorStudioModal({
                 <input
                   type="number"
                   min={80}
-                  max={720}
+                  max={960}
                   value={move.range}
-                  onChange={(e) => updateMove(group, idx, { range: Number(e.target.value) || 120 })}
+                  onChange={(e) => updateMove(group, idx, { range: Number(e.target.value) || 180 })}
                   className="font-mono-tabular rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-white outline-none focus:border-sky-400"
                 />
               </label>
             </div>
 
-            <input
-              type="text"
-              value={move.summary}
-              onChange={(e) => updateMove(group, idx, { summary: e.target.value })}
-              placeholder="Short move description"
-              className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-sky-400"
-            />
+            <div className="grid grid-cols-3 gap-2.5 text-[11px] text-slate-300">
+              <label className="flex flex-col gap-1">
+                <span className="flex justify-between">
+                  <span>Hits</span>
+                  <span className="font-mono-tabular text-sky-300">{recipe.hitCount}x</span>
+                </span>
+                <input
+                  type="range"
+                  min={1}
+                  max={8}
+                  value={recipe.hitCount}
+                  onChange={(e) => updateMoveRecipe(group, idx, { hitCount: Number(e.target.value) })}
+                  className="accent-sky-400"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="flex justify-between">
+                  <span>Speed</span>
+                  <span className="font-mono-tabular text-sky-300">{recipe.speed}</span>
+                </span>
+                <input
+                  type="range"
+                  min={200}
+                  max={1400}
+                  step={20}
+                  value={recipe.speed}
+                  onChange={(e) => updateMoveRecipe(group, idx, { speed: Number(e.target.value) })}
+                  className="accent-sky-400"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="flex justify-between">
+                  <span>Size</span>
+                  <span className="font-mono-tabular text-sky-300">{recipe.size}</span>
+                </span>
+                <input
+                  type="range"
+                  min={18}
+                  max={145}
+                  value={recipe.size}
+                  onChange={(e) => updateMoveRecipe(group, idx, { size: Number(e.target.value) })}
+                  className="accent-sky-400"
+                />
+              </label>
+            </div>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+            <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-slate-400">
+                On-Hit Effect
+                <select
+                  value={recipe.status}
+                  onChange={(e) =>
+                    updateMoveRecipe(group, idx, { status: e.target.value as CustomMoveStatus })
+                  }
+                  className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
+                >
+                  {MOVE_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-slate-400">
+                <span className="flex justify-between">
+                  <span>Screen Shake</span>
+                  <span className="font-mono-tabular text-sky-300">{recipe.shake}</span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={30}
+                  value={recipe.shake}
+                  onChange={(e) => updateMoveRecipe(group, idx, { shake: Number(e.target.value) })}
+                  className="mt-1.5 accent-sky-400"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-[11px] text-slate-300">
+              <label className="flex flex-col gap-1">
+                <span className="flex justify-between">
+                  <span>Pull / Push</span>
+                  <span className="font-mono-tabular text-sky-300">{recipe.knockbackX}</span>
+                </span>
+                <input
+                  type="range"
+                  min={-450}
+                  max={750}
+                  step={25}
+                  value={recipe.knockbackX}
+                  onChange={(e) =>
+                    updateMoveRecipe(group, idx, { knockbackX: Number(e.target.value) })
+                  }
+                  className="accent-sky-400"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="flex justify-between">
+                  <span>Lift / Slam</span>
+                  <span className="font-mono-tabular text-sky-300">{recipe.knockbackY}</span>
+                </span>
+                <input
+                  type="range"
+                  min={-650}
+                  max={500}
+                  step={25}
+                  value={recipe.knockbackY}
+                  onChange={(e) =>
+                    updateMoveRecipe(group, idx, { knockbackY: Number(e.target.value) })
+                  }
+                  className="accent-sky-400"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3.5 text-xs text-slate-300">
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={recipe.homing}
+                  onChange={(e) => updateMoveRecipe(group, idx, { homing: e.target.checked })}
+                  className="accent-cyan-400"
+                />
+                Homing
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={recipe.hitstop}
+                  onChange={(e) => updateMoveRecipe(group, idx, { hitstop: e.target.checked })}
+                  className="accent-amber-400"
+                />
+                Impact flash
+              </label>
               <label className="flex cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"
@@ -277,15 +535,6 @@ export function CreatorStudioModal({
                   className="accent-rose-400"
                 />
                 Unblockable
-              </label>
-              <label className="flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={Boolean(move.holdable)}
-                  onChange={(e) => updateMove(group, idx, { holdable: e.target.checked })}
-                  className="accent-amber-400"
-                />
-                Holdable
               </label>
             </div>
           </div>
@@ -686,7 +935,7 @@ export function CreatorStudioModal({
           {tab === 'moves' && (
             <div className="flex flex-col gap-4">
               <div className="text-xs text-slate-400">
-                Customize all 4 base hotbar attacks (keys 1–4). Pick Black Flash Strike to enable chained follow-up Black Flashes!
+                Build all 4 base moves from scratch — pick delivery, visual shape, hit count, homing, knockback, and on-hit effects (including 4x Black Flash chain!).
               </div>
               {renderMoveEditor('baseMoves', 'Base Move')}
             </div>
@@ -852,185 +1101,374 @@ export function CreatorStudioModal({
             </div>
           )}
 
-          {tab === 'domain' && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <div className="flex flex-col gap-4 lg:col-span-7">
-                <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3">
-                  <div>
-                    <div className="text-sm font-semibold text-white">Enable Custom Domain Expansion</div>
-                    <div className="text-xs text-slate-400">
-                      Press G when your Awakening meter is full to expand this domain and activate its sure-hit.
+          {tab === 'domain' && (() => {
+            const world = getDomainWorld(draft);
+            const sureHit = getDomainSureHit(draft);
+            return (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="flex flex-col gap-4 lg:col-span-7">
+                  <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3">
+                    <div>
+                      <div className="text-sm font-semibold text-white">Enable Custom Domain Expansion</div>
+                      <div className="text-xs text-slate-400">
+                        Design your own domain sky, pattern, barrier, caster buffs, and sure-hit attack from scratch.
+                      </div>
                     </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={draft.domain.enabled}
-                    onChange={(e) =>
-                      setDraft({ ...draft, domain: { ...draft.domain, enabled: e.target.checked } })
-                    }
-                    className="h-5 w-5 cursor-pointer accent-sky-400"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                  <label className="flex flex-col gap-1 text-xs text-slate-400 sm:col-span-7">
-                    Domain Name
-                    <input
-                      type="text"
-                      value={draft.domain.name}
-                      onChange={(e) =>
-                        setDraft({ ...draft, domain: { ...draft.domain, name: e.target.value } })
-                      }
-                      className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-sky-400"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-400 sm:col-span-3">
-                    Visual Backdrop
-                    <select
-                      value={draft.domain.visual}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          domain: { ...draft.domain, visual: e.target.value as CustomCharacterDef['domain']['visual'] },
-                        })
-                      }
-                      className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-xs text-white outline-none focus:border-sky-400"
-                    >
-                      {DOMAIN_VISUAL_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-400 sm:col-span-2">
-                    Color
-                    <input
-                      type="color"
-                      value={draft.domain.color}
-                      onChange={(e) =>
-                        setDraft({ ...draft, domain: { ...draft.domain, color: e.target.value } })
-                      }
-                      className="h-9 w-full cursor-pointer rounded-lg border border-slate-700 bg-transparent"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2 text-xs font-semibold text-white">Custom Sure-Hit Effect</div>
-                  <div className="grid grid-cols-1 gap-2 sm:col-span-2 sm:grid-cols-2">
-                    {SURE_HIT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() =>
-                          setDraft({ ...draft, domain: { ...draft.domain, sureHitType: opt.value } })
-                        }
-                        className={`rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer ${
-                          draft.domain.sureHitType === opt.value
-                            ? 'border-sky-400 bg-slate-900'
-                            : 'border-slate-800 bg-slate-950 hover:border-slate-700'
-                        }`}
-                      >
-                        <div className="text-xs font-semibold text-white">{opt.label}</div>
-                        <div className="text-[11px] text-slate-400">{opt.desc}</div>
-                      </button>
-                    ))}
-                  </div>
-
-                  <label className="flex flex-col gap-1 text-xs text-slate-400">
-                    Sure-Hit Damage per Tick
-                    <input
-                      type="number"
-                      min={1}
-                      max={35}
-                      value={draft.domain.sureHitDamage}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          domain: { ...draft.domain, sureHitDamage: Number(e.target.value) || 5 },
-                        })
-                      }
-                      className="font-mono-tabular rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-1 text-xs text-slate-400">
-                    Tick Interval ({draft.domain.sureHitInterval.toFixed(2)}s)
-                    <input
-                      type="range"
-                      min={0.35}
-                      max={2.0}
-                      step={0.05}
-                      value={draft.domain.sureHitInterval}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          domain: { ...draft.domain, sureHitInterval: Number(e.target.value) },
-                        })
-                      }
-                      className="accent-sky-400 mt-1.5"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-1 text-xs text-slate-400 sm:col-span-2">
-                    Sure-Hit Callout Text
-                    <input
-                      type="text"
-                      value={draft.domain.sureHitCallout}
-                      onChange={(e) =>
-                        setDraft({ ...draft, domain: { ...draft.domain, sureHitCallout: e.target.value } })
-                      }
-                      className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
-                    />
-                  </label>
-
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300 sm:col-span-2">
                     <input
                       type="checkbox"
-                      checked={draft.domain.hasBarrier}
+                      checked={draft.domain.enabled}
                       onChange={(e) =>
-                        setDraft({ ...draft, domain: { ...draft.domain, hasBarrier: e.target.checked } })
+                        updateDraft({ ...draft, domain: { ...draft.domain, enabled: e.target.checked } })
                       }
-                      className="accent-sky-400"
+                      className="h-5 w-5 cursor-pointer accent-sky-400"
                     />
-                    Closed outer barrier dome (uncheck for open-barrier domain like Sukuna/Kenjaku)
-                  </label>
-                </div>
-              </div>
+                  </div>
 
-              {/* Domain Live Preview */}
-              <div className="flex flex-col gap-3 lg:col-span-5">
-                <div className="text-xs font-semibold text-slate-400">Domain Preview</div>
-                <div
-                  className="relative flex aspect-[16/10] w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-slate-800 p-4 text-center"
-                  style={{
-                    background: `radial-gradient(circle at 50% 65%, ${draft.domain.color}55, #090b10 78%)`,
-                  }}
-                >
-                  {draft.domain.hasBarrier && (
-                    <div
-                      className="pointer-events-none absolute inset-x-6 bottom-0 h-[85%] rounded-t-full border-t-4 border-x-2 opacity-65"
-                      style={{ borderColor: draft.domain.color }}
+                  {/* Domain World Builder */}
+                  <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                    <div className="text-xs font-semibold text-white">Domain World & Visuals</div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-xs text-slate-400">
+                        Domain Name
+                        <input
+                          type="text"
+                          value={draft.domain.name}
+                          onChange={(e) =>
+                            updateDraft({ ...draft, domain: { ...draft.domain, name: e.target.value } })
+                          }
+                          className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-xs text-slate-400">
+                        Barrier Style
+                        <select
+                          value={world.barrierStyle}
+                          onChange={(e) => {
+                            const barrierStyle = e.target.value as CustomDomainBarrier;
+                            updateDomainWorld({ barrierStyle });
+                            updateDraft((prev) => ({
+                              ...prev,
+                              domain: { ...prev.domain, hasBarrier: barrierStyle !== 'open-domain' },
+                            }));
+                          }}
+                          className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-400"
+                        >
+                          {DOMAIN_BARRIER_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-2">
+                      {([
+                        ['skyTop', 'Sky Top'],
+                        ['skyBottom', 'Sky Low'],
+                        ['horizonGlow', 'Horizon'],
+                        ['floorColor', 'Floor'],
+                        ['accentColor', 'Accent'],
+                      ] as const).map(([key, label]) => (
+                        <label key={key} className="flex flex-col items-center gap-1 text-[11px] text-slate-400">
+                          <input
+                            type="color"
+                            value={world[key]}
+                            onChange={(e) => {
+                              updateDomainWorld({ [key]: e.target.value });
+                              if (key === 'accentColor') {
+                                updateDraft((prev) => ({
+                                  ...prev,
+                                  domain: { ...prev.domain, color: e.target.value },
+                                }));
+                              }
+                            }}
+                            className="h-8 w-full cursor-pointer rounded-md border border-slate-700 bg-transparent"
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-xs text-slate-400">
+                        Sky Geometry Pattern
+                        <select
+                          value={world.pattern}
+                          onChange={(e) =>
+                            updateDomainWorld({ pattern: e.target.value as CustomDomainPattern })
+                          }
+                          className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-400"
+                        >
+                          {DOMAIN_PATTERN_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1 text-xs text-slate-400">
+                        Ambient Effect
+                        <select
+                          value={world.ambient}
+                          onChange={(e) =>
+                            updateDomainWorld({ ambient: e.target.value as CustomDomainAmbient })
+                          }
+                          className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-400"
+                        >
+                          {DOMAIN_AMBIENT_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3 text-[11px] text-slate-300">
+                      <label className="flex flex-col gap-1">
+                        <span className="flex justify-between">
+                          <span>Speed Buff</span>
+                          <span className="font-mono-tabular text-sky-300">{world.speedBuff.toFixed(2)}x</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={1.6}
+                          step={0.05}
+                          value={world.speedBuff}
+                          onChange={(e) => updateDomainWorld({ speedBuff: Number(e.target.value) })}
+                          className="accent-sky-400"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="flex justify-between">
+                          <span>DMG Buff</span>
+                          <span className="font-mono-tabular text-sky-300">{world.damageBuff.toFixed(2)}x</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={1.8}
+                          step={0.05}
+                          value={world.damageBuff}
+                          onChange={(e) => updateDomainWorld({ damageBuff: Number(e.target.value) })}
+                          className="accent-sky-400"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="flex justify-between">
+                          <span>Cooldown Rate</span>
+                          <span className="font-mono-tabular text-sky-300">{world.cooldownBuff.toFixed(2)}x</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={2.0}
+                          step={0.05}
+                          value={world.cooldownBuff}
+                          onChange={(e) => updateDomainWorld({ cooldownBuff: Number(e.target.value) })}
+                          className="accent-sky-400"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Composable Sure-Hit Builder */}
+                  <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-semibold text-white">Custom Sure-Hit Attack Builder</div>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                        <label className="flex items-center gap-1">
+                          Main
+                          <input
+                            type="color"
+                            value={sureHit.color}
+                            onChange={(e) => updateDomainSureHit({ color: e.target.value })}
+                            className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1">
+                          Glow
+                          <input
+                            type="color"
+                            value={sureHit.accentColor}
+                            onChange={(e) => updateDomainSureHit({ accentColor: e.target.value })}
+                            className="h-6 w-8 cursor-pointer rounded border border-slate-700 bg-transparent"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-xs text-slate-400">
+                        Attack Form
+                        <select
+                          value={sureHit.form}
+                          onChange={(e) =>
+                            updateDomainSureHit({ form: e.target.value as CustomSureHitForm })
+                          }
+                          className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-400"
+                        >
+                          {SURE_HIT_FORM_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1 text-xs text-slate-400">
+                        Callout Text
+                        <input
+                          type="text"
+                          value={sureHit.callout}
+                          onChange={(e) => {
+                            updateDomainSureHit({ callout: e.target.value });
+                            updateDraft((prev) => ({
+                              ...prev,
+                              domain: { ...prev.domain, sureHitCallout: e.target.value },
+                            }));
+                          }}
+                          className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-[11px] text-slate-300">
+                      <label className="flex flex-col gap-1">
+                        <span>DMG / Tick</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={35}
+                          value={draft.domain.sureHitDamage}
+                          onChange={(e) =>
+                            updateDraft({
+                              ...draft,
+                              domain: { ...draft.domain, sureHitDamage: Number(e.target.value) || 5 },
+                            })
+                          }
+                          className="font-mono-tabular rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-white outline-none focus:border-sky-400"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="flex justify-between">
+                          <span>Interval</span>
+                          <span className="font-mono-tabular text-sky-300">
+                            {draft.domain.sureHitInterval.toFixed(2)}s
+                          </span>
+                        </span>
+                        <input
+                          type="range"
+                          min={0.35}
+                          max={2.0}
+                          step={0.05}
+                          value={draft.domain.sureHitInterval}
+                          onChange={(e) =>
+                            updateDraft({
+                              ...draft,
+                              domain: { ...draft.domain, sureHitInterval: Number(e.target.value) },
+                            })
+                          }
+                          className="mt-1 accent-sky-400"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="flex justify-between">
+                          <span>Hits/Tick</span>
+                          <span className="font-mono-tabular text-sky-300">{sureHit.hitsPerTick}x</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={5}
+                          value={sureHit.hitsPerTick}
+                          onChange={(e) =>
+                            updateDomainSureHit({ hitsPerTick: Number(e.target.value) })
+                          }
+                          className="mt-1 accent-sky-400"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="flex justify-between">
+                          <span>Size</span>
+                          <span className="font-mono-tabular text-sky-300">{sureHit.size}</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={30}
+                          max={150}
+                          value={sureHit.size}
+                          onChange={(e) => updateDomainSureHit({ size: Number(e.target.value) })}
+                          className="mt-1 accent-sky-400"
+                        />
+                      </label>
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 text-xs text-slate-400">
+                        Stackable Sure-Hit Effects (toggle any combination)
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                        {SURE_HIT_STATUS_OPTIONS.map((opt) => {
+                          const active = sureHit.statuses.includes(opt.value);
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => toggleSureHitStatus(opt.value)}
+                              className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+                                active
+                                  ? 'border-sky-400 bg-sky-500/20 text-white'
+                                  : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Animated Domain Preview */}
+                <div className="flex flex-col gap-3 lg:col-span-5">
+                  <div className="sticky top-0 flex flex-col gap-3">
+                    <div className="text-xs font-semibold text-slate-400">Live Domain Preview</div>
+                    <CustomDomainPreviewCanvas
+                      name={draft.domain.name}
+                      world={world}
+                      sureHit={sureHit}
                     />
-                  )}
-                  <div className="relative z-10 text-[11px] uppercase tracking-widest text-slate-300">
-                    Domain Expansion
-                  </div>
-                  <div
-                    className="relative z-10 mt-1 font-display text-2xl font-extrabold tracking-wide text-white"
-                    style={{ textShadow: `0 0 22px ${draft.domain.color}` }}
-                  >
-                    {draft.domain.name || 'CUSTOM DOMAIN'}
-                  </div>
-                  <div className="relative z-10 mt-3 text-xs text-slate-200">
-                    {SURE_HIT_OPTIONS.find((s) => s.value === draft.domain.sureHitType)?.label} ·{' '}
-                    {draft.domain.sureHitDamage} DMG every {draft.domain.sureHitInterval.toFixed(2)}s
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs text-slate-300 space-y-1.5">
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Attack</span>
+                        <span className="font-semibold text-white">
+                          {SURE_HIT_FORM_OPTIONS.find((f) => f.value === sureHit.form)?.label} ·{' '}
+                          {sureHit.hitsPerTick}x
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Damage</span>
+                        <span className="font-mono-tabular text-sky-300">
+                          {draft.domain.sureHitDamage} DMG / {draft.domain.sureHitInterval.toFixed(2)}s
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Effects</span>
+                        <span className="text-right text-slate-200">
+                          {sureHit.statuses.length === 0
+                            ? 'Pure Damage'
+                            : `${sureHit.statuses.length} stacked`}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {tab === 'maps' && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
