@@ -193,7 +193,16 @@ export class VfxManager3D {
     if (ev.moveKind === 'meteor-drop') {
       const tx = ev.targetPos ? ev.targetPos[0] : ox + dx * 7;
       const tz = ev.targetPos ? ev.targetPos[2] : oz + dz * 7;
-      this.spawnMeteorDrop3D(tx, tz, color, accent, ev.moveId.startsWith('super-'));
+      const isBajrang =
+        ev.characterId === 'luffy' ||
+        ev.moveId === 'bajrang-gun' ||
+        ev.moveId === 'su-luffy-bajrang-max' ||
+        ev.moveId === 'super-luffy';
+      if (isBajrang) {
+        this.spawnBajrangFist3D(tx, tz, ev.moveId.startsWith('super-'));
+      } else {
+        this.spawnMeteorDrop3D(tx, tz, color, accent, ev.moveId.startsWith('super-'));
+      }
       return;
     }
 
@@ -1379,6 +1388,109 @@ export class VfxManager3D {
         g.scale.setScalar(1 + (t - 0.68) * 1.65);
         (halo.material as THREE.MeshBasicMaterial).opacity = 0.52 * fade;
         (trail.material as THREE.MeshBasicMaterial).opacity = 0.58 * fade;
+      }
+    });
+  }
+
+  private spawnBajrangFist3D(tx: number, tz: number, isSuper = false) {
+    const g = new THREE.Group();
+    const s = isSuper ? 1.55 : 1.25;
+    const hakiMat = new THREE.MeshStandardMaterial({
+      color: 0x0b0b12,
+      emissive: 0x991b1b,
+      emissiveIntensity: 0.45,
+      metalness: 0.72,
+      roughness: 0.22,
+    });
+    const ryuoMat = makeAdditiveMat(0xef4444, 0.9, THREE.DoubleSide);
+    const goldMat = makeAdditiveMat(0xfde047, 0.92, THREE.DoubleSide);
+    const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+
+    // Colossal dark-obsidian Armament Haki forearm reaching into the clouds
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(2.3 * s, 2.75 * s, 14 * s, 14), hakiMat);
+    arm.position.y = 9.5 * s;
+    g.add(arm);
+
+    // Glowing crimson & gold Ryuo bands encircling the forearm
+    for (let r = 0; r < 3; r++) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(2.72 * s, 0.16 * s, 8, 28), r % 2 === 0 ? ryuoMat : goldMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = (5.0 + r * 3.0) * s;
+      g.add(band);
+    }
+
+    // Billowing white Gear 5 steam cloud collar around the wrist
+    const steamGroup = new THREE.Group();
+    steamGroup.position.y = 3.2 * s;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(1.35 * s, 10, 8), steamMat);
+      puff.position.set(Math.cos(a) * 2.55 * s, Math.sin(i * 1.3) * 0.35 * s, Math.sin(a) * 2.55 * s);
+      steamGroup.add(puff);
+    }
+    g.add(steamGroup);
+
+    // Sculpted colossal clenched fist (palm + 4 curled fingers + clamped thumb)
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(5.6 * s, 3.8 * s, 4.4 * s), hakiMat);
+    palm.position.y = 1.0 * s;
+    g.add(palm);
+
+    for (let f = 0; f < 4; f++) {
+      const fx = (-1.95 + f * 1.3) * s;
+      const finger = new THREE.Mesh(new THREE.BoxGeometry(1.12 * s, 2.6 * s, 1.8 * s), hakiMat);
+      finger.position.set(fx, -0.4 * s, 1.95 * s);
+      g.add(finger);
+      const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.9 * s, 0.52 * s, 0.4 * s), goldMat);
+      knuckle.position.set(fx, -1.25 * s, 2.8 * s);
+      g.add(knuckle);
+    }
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(2.6 * s, 1.25 * s, 1.45 * s), hakiMat);
+    thumb.position.set(-1.35 * s, -1.05 * s, -1.25 * s);
+    thumb.rotation.z = 0.25;
+    g.add(thumb);
+
+    // Ground lock-on target rings
+    this.spawnShockRing3D(tx, 0.16, tz, 9.5 * s, new THREE.Color(0xef4444), 0.72);
+    this.spawnShockRing3D(tx, 0.2, tz, 6.2 * s, new THREE.Color(0xfde047), 0.58);
+
+    // Crackling black/red Conqueror's Haki lightning bolts orbiting fist
+    const bolts: THREE.Mesh[] = [];
+    for (let i = 0; i < 6; i++) {
+      const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.24 * s, 5.2 * s, 0.24 * s), i % 2 === 0 ? ryuoMat : new THREE.MeshBasicMaterial({ color: 0x050507 }));
+      const a = (i / 6) * Math.PI * 2;
+      bolt.position.set(Math.cos(a) * 4.1 * s, 1.8 * s, Math.sin(a) * 4.1 * s);
+      bolt.rotation.z = Math.cos(a) * 0.45;
+      bolt.rotation.x = Math.sin(a) * 0.45;
+      g.add(bolt);
+      bolts.push(bolt);
+    }
+
+    g.position.set(tx, 34, tz);
+    let impacted = false;
+    this.addEffect(g, 1.9, (dt, t) => {
+      steamGroup.rotation.y += dt * 4.2;
+      for (let i = 0; i < bolts.length; i++) {
+        bolts[i].rotation.y += dt * 11;
+      }
+      if (t < 0.52) {
+        const p = t / 0.52;
+        g.position.y = THREE.MathUtils.lerp(34, 24, p);
+        g.scale.setScalar(0.85 + p * 0.35);
+      } else if (t < 0.72) {
+        const p = (t - 0.52) / 0.2;
+        g.position.y = THREE.MathUtils.lerp(24, 2.2 * s, p * p);
+        g.scale.setScalar(1.2);
+      } else if (!impacted) {
+        impacted = true;
+        this.spawnShockRing3D(tx, 0.2, tz, 16 * s, new THREE.Color(0xef4444), 0.95);
+        this.spawnShockRing3D(tx, 0.38, tz, 11.5 * s, new THREE.Color(0xffffff), 0.85);
+        this.spawnShockRing3D(tx, 0.54, tz, 8 * s, new THREE.Color(0xfde047), 0.75);
+        this.spawnImpactBurst(tx, 1.8, tz, new THREE.Color(0xef4444), new THREE.Color(0xfde047), 36);
+      } else {
+        const fade = Math.max(0, 1 - (t - 0.72) / 0.28);
+        g.position.y = 2.2 * s - (1 - fade) * 1.4;
+        g.scale.setScalar(1.2 + (1 - fade) * 0.2);
+        steamMat.opacity = 0.92 * fade;
       }
     });
   }

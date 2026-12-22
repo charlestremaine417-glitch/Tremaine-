@@ -161,7 +161,7 @@ interface FloatingNum {
   y: number;
 }
 
-type ModalKind = null | 'dealer' | 'inventory' | 'stats' | 'race' | 'boats' | 'guide' | 'quest' | 'swords' | 'styles' | 'shop' | 'awakening';
+type ModalKind = null | 'dealer' | 'inventory' | 'stats' | 'race' | 'boats' | 'guide' | 'quest' | 'swords' | 'styles' | 'shop' | 'awakening' | 'beasts';
 
 const _camTarget = new THREE.Vector3();
 const _camDesired = new THREE.Vector3();
@@ -1960,6 +1960,15 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
 
             <button
               type="button"
+              onClick={() => setModal('beasts')}
+              className="flex h-11 flex-col items-center justify-center rounded-xl border border-amber-400/70 bg-amber-950/75 px-2.5 text-[9px] font-extrabold text-amber-200 hover:bg-amber-800/80 cursor-pointer"
+              title="Browse & Transform into All 12 Beast Fruit Forms"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+              Beasts (12)
+            </button>
+            <button
+              type="button"
               onClick={() => setModal('awakening')}
               className={`flex h-11 flex-col items-center justify-center rounded-xl border px-2.5 text-[9px] font-extrabold cursor-pointer ${
                 hasAffordableAwakening
@@ -2401,6 +2410,53 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
                       </div>
                     ))}
                   </div>
+                </div>
+              </div>
+            )}
+
+            {modal === 'beasts' && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="font-display text-2xl font-extrabold text-amber-300">ALL 12 BEAST TRANSFORMATIONS</h2>
+                  <p className="text-xs text-slate-400">Pick any Beast Fruit below to equip it and immediately trigger its 3D transformation (press <strong className="text-white">B</strong> or <strong className="text-white">V</strong> anytime to toggle).</p>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {BLOX_FRUITS.filter((f) => f.type === 'Beast' && BEAST_FORM_INFO[f.id]).map((f) => {
+                    const info = BEAST_FORM_INFO[f.id];
+                    const isActive = activeBeastId === f.id && transformTimer > 0;
+                    const isEquipped = save.equippedFruit === f.id;
+                    return (
+                      <div
+                        key={f.id}
+                        className="flex items-center gap-3 rounded-xl border bg-slate-900/90 p-2.5"
+                        style={{ borderColor: isActive ? '#ffffff' : isEquipped ? info.color : '#334155' }}
+                      >
+                        <FruitArtwork fruit={f} size={48} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-extrabold text-sm text-white">{info.label}</div>
+                          <div className="truncate text-[10px] font-bold" style={{ color: info.accent }}>{f.name} · {f.rarity}</div>
+                          <div className="truncate text-[10px] text-slate-400">{info.powerText}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateSave((p) => ({
+                              ...p,
+                              equippedFruit: f.id,
+                              storedFruits: p.storedFruits.includes(f.id) ? p.storedFruits : p.storedFruits,
+                            }));
+                            actionsRef.current?.syncFruitPedestals();
+                            window.setTimeout(() => actionsRef.current?.toggleBeastForm(true), 20);
+                            setModal(null);
+                          }}
+                          className="shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 hover:brightness-110 cursor-pointer"
+                          style={{ backgroundColor: info.color }}
+                        >
+                          {isActive ? 'Active' : 'Transform'}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

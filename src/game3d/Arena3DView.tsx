@@ -944,6 +944,20 @@ export function Arena3DView({
           color: '#F59E0B',
           accent: '#FFFFFF',
         });
+      } else if (
+        move.id === 'bajrang-gun' ||
+        move.id === 'su-luffy-bajrang-max' ||
+        (move.kind === 'meteor-drop' && charIdRef.current === 'luffy')
+      ) {
+        triggerCinematic({
+          kind: 'awaken',
+          eyebrow: "GEAR 5 · CONQUEROR'S HAKI",
+          title: 'GOMU GOMU NO... BAJRANG GUN!',
+          casterName: playerName,
+          characterId: charIdRef.current,
+          color: '#EF4444',
+          accent: '#FDE047',
+        });
       }
 
       const targetOrigin: [number, number, number] =
@@ -1344,6 +1358,18 @@ export function Arena3DView({
           : (isVerticalBeam || isMeteor || isComedy)
           ? [loc.x + dx * 8, loc.y + 1.4, loc.z + dz * 8]
           : [loc.x, loc.y + 1.5, loc.z];
+
+      if (isMeteor && cfg.id === 'luffy') {
+        triggerCinematic({
+          kind: 'awaken',
+          eyebrow: "GEAR 5 · CONQUEROR'S HAKI",
+          title: 'GOMU GOMU NO... BAJRANG GUN!',
+          casterName: playerName,
+          characterId: cfg.id,
+          color: '#EF4444',
+          accent: '#FDE047',
+        });
+      }
 
       sendCastMove({
         moveId: `super-${cfg.id}`,
