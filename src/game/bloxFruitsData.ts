@@ -289,6 +289,267 @@ export interface BloxFruitsSave {
   totalDefeated: number;
   chestsOpened: number;
   seaBeastsSlain: number;
+  awakenedNodes: Record<string, string[]>;
+}
+
+export type AwakeningNodeId =
+  | 'core'
+  | 'dmg-1'
+  | 'dmg-2'
+  | 'dmg-3'
+  | 'flow-1'
+  | 'flow-2'
+  | 'flow-3'
+  | 'vit-1'
+  | 'vit-2'
+  | 'vit-3'
+  | 'apex';
+
+export type AwakeningBranch = 'core' | 'destruction' | 'mastery' | 'vitality' | 'apex';
+
+export interface AwakeningBoosts {
+  fruitDmgMult: number;
+  m1DmgMult: number;
+  cooldownMult: number;
+  energyCostMult: number;
+  energyRegenMult: number;
+  hpBonus: number;
+  energyBonus: number;
+  speedMult: number;
+  radiusMult: number;
+  masteryMult: number;
+  lifesteal: number;
+  hpRegenBonus: number;
+  isFullyAwakened: boolean;
+}
+
+export interface AwakeningNodeDef {
+  id: AwakeningNodeId;
+  name: string;
+  shortLabel: string;
+  branch: AwakeningBranch;
+  tier: 0 | 1 | 2 | 3 | 4;
+  costFragments: number;
+  requires: AwakeningNodeId[];
+  minAnyRequires?: number;
+  // Normalized coordinates (0..100%) inside the tree canvas
+  x: number;
+  y: number;
+  boostLines: string[];
+  summary: string;
+}
+
+export const AWAKENING_SKILL_TREE: AwakeningNodeDef[] = [
+  {
+    id: 'core',
+    name: 'Awakened Core',
+    shortLabel: 'Core',
+    branch: 'core',
+    tier: 0,
+    costFragments: 60,
+    requires: [],
+    x: 50,
+    y: 12,
+    boostLines: ['+10% Fruit Damage', '+40 Max HP'],
+    summary: 'Unlocks the hidden resonance inside your equipped Blox Fruit and opens all three mastery paths.',
+  },
+  {
+    id: 'dmg-1',
+    name: 'Overcharged Output',
+    shortLabel: 'Output',
+    branch: 'destruction',
+    tier: 1,
+    costFragments: 80,
+    requires: ['core'],
+    x: 20,
+    y: 33,
+    boostLines: ['+15% Fruit Damage'],
+    summary: 'Channels raw fruit energy into every Z, X, C, and V technique for harder-hitting combos.',
+  },
+  {
+    id: 'flow-1',
+    name: 'Rapid Recharge',
+    shortLabel: 'Recharge',
+    branch: 'mastery',
+    tier: 1,
+    costFragments: 80,
+    requires: ['core'],
+    x: 50,
+    y: 33,
+    boostLines: ['-12% Skill Cooldowns', '+35 Max Energy'],
+    summary: 'Shortens recovery windows between fruit skills and expands your stamina reserve.',
+  },
+  {
+    id: 'vit-1',
+    name: 'Fortified Vessel',
+    shortLabel: 'Vessel',
+    branch: 'vitality',
+    tier: 1,
+    costFragments: 80,
+    requires: ['core'],
+    x: 80,
+    y: 33,
+    boostLines: ['+120 Max HP', '+2.5 HP/s Regen'],
+    summary: 'Tempers your body against boss hits and restores health steadily during island battles.',
+  },
+  {
+    id: 'dmg-2',
+    name: 'Shatter Force',
+    shortLabel: 'Shatter',
+    branch: 'destruction',
+    tier: 2,
+    costFragments: 140,
+    requires: ['dmg-1'],
+    x: 18,
+    y: 54,
+    boostLines: ['+22% Fruit Damage', '+12% M1 & Sword Damage'],
+    summary: 'Fuses fruit power directly into your basic attacks, swords, and fighting styles.',
+  },
+  {
+    id: 'flow-2',
+    name: 'Energy Conduit',
+    shortLabel: 'Conduit',
+    branch: 'mastery',
+    tier: 2,
+    costFragments: 140,
+    requires: ['flow-1'],
+    x: 50,
+    y: 54,
+    boostLines: ['-18% Energy Cost', '+25% Energy Regen'],
+    summary: 'Reduces energy drain per cast so you can chain aerial and AoE skills relentlessly.',
+  },
+  {
+    id: 'vit-2',
+    name: 'Sky Stride',
+    shortLabel: 'Stride',
+    branch: 'vitality',
+    tier: 2,
+    costFragments: 140,
+    requires: ['vit-1'],
+    x: 82,
+    y: 54,
+    boostLines: ['+16% Move Speed', '+20 Max Energy'],
+    summary: 'Lightens your footing across large islands and tightens your dodge speed.',
+  },
+  {
+    id: 'dmg-3',
+    name: 'Cataclysm Nova',
+    shortLabel: 'Nova',
+    branch: 'destruction',
+    tier: 3,
+    costFragments: 210,
+    requires: ['dmg-2'],
+    x: 20,
+    y: 74,
+    boostLines: ['+30% Skill Blast Radius', '+15% Fruit Damage'],
+    summary: 'Expands projectiles, beams, domes, and meteors to sweep entire island camps at once.',
+  },
+  {
+    id: 'flow-3',
+    name: 'Mastery Resonance',
+    shortLabel: 'Resonance',
+    branch: 'mastery',
+    tier: 3,
+    costFragments: 210,
+    requires: ['flow-2'],
+    x: 50,
+    y: 74,
+    boostLines: ['+50% Fruit Mastery XP', '-14% Skill Cooldowns'],
+    summary: 'Accelerates fruit mastery growth and pushes skill rotation speed to peak efficiency.',
+  },
+  {
+    id: 'vit-3',
+    name: 'Soul Siphon',
+    shortLabel: 'Siphon',
+    branch: 'vitality',
+    tier: 3,
+    costFragments: 210,
+    requires: ['vit-2'],
+    x: 80,
+    y: 74,
+    boostLines: ['+10% Fruit Lifesteal', '+150 Max HP'],
+    summary: 'Converts a portion of every fruit hit into healing, ideal for Sea Beast and boss soloing.',
+  },
+  {
+    id: 'apex',
+    name: 'Full V2 Awakening',
+    shortLabel: 'V2 Apex',
+    branch: 'apex',
+    tier: 4,
+    costFragments: 320,
+    requires: ['dmg-3', 'flow-3', 'vit-3'],
+    minAnyRequires: 2,
+    x: 50,
+    y: 91,
+    boostLines: ['+40% Fruit Damage', '+200 Max HP', '-16% Cooldowns', '+15% Blast Radius'],
+    summary: 'Unlocks true V2 Awakening for this fruit with massive power, survivability, and radiant aura energy. Requires any 2 Tier-3 nodes.',
+  },
+];
+
+export const AWAKENING_NODE_BY_ID: Record<AwakeningNodeId, AwakeningNodeDef> = Object.fromEntries(
+  AWAKENING_SKILL_TREE.map((n) => [n.id, n])
+) as Record<AwakeningNodeId, AwakeningNodeDef>;
+
+export function isAwakeningNodeUnlocked(unlocked: string[], id: AwakeningNodeId): boolean {
+  return unlocked.includes(id);
+}
+
+export function canUnlockAwakeningNode(unlocked: string[], node: AwakeningNodeDef): boolean {
+  if (unlocked.includes(node.id)) return false;
+  if (node.requires.length === 0) return true;
+  const met = node.requires.filter((req) => unlocked.includes(req)).length;
+  return met >= (node.minAnyRequires ?? node.requires.length);
+}
+
+export function computeAwakeningBoosts(unlocked: string[]): AwakeningBoosts {
+  const has = (id: AwakeningNodeId) => unlocked.includes(id);
+  let fruitDmgMult = 1;
+  let m1DmgMult = 1;
+  let cooldownMult = 1;
+  let energyCostMult = 1;
+  let energyRegenMult = 1;
+  let hpBonus = 0;
+  let energyBonus = 0;
+  let speedMult = 1;
+  let radiusMult = 1;
+  let masteryMult = 1;
+  let lifesteal = 0;
+  let hpRegenBonus = 0;
+
+  if (has('core')) { fruitDmgMult += 0.10; hpBonus += 40; }
+  if (has('dmg-1')) { fruitDmgMult += 0.15; }
+  if (has('dmg-2')) { fruitDmgMult += 0.22; m1DmgMult += 0.12; }
+  if (has('dmg-3')) { fruitDmgMult += 0.15; radiusMult += 0.30; }
+  if (has('flow-1')) { cooldownMult *= 0.88; energyBonus += 35; }
+  if (has('flow-2')) { energyCostMult *= 0.82; energyRegenMult += 0.25; }
+  if (has('flow-3')) { masteryMult += 0.50; cooldownMult *= 0.86; }
+  if (has('vit-1')) { hpBonus += 120; hpRegenBonus += 2.5; }
+  if (has('vit-2')) { speedMult += 0.16; energyBonus += 20; }
+  if (has('vit-3')) { lifesteal += 0.10; hpBonus += 150; }
+  if (has('apex')) { fruitDmgMult += 0.40; hpBonus += 200; cooldownMult *= 0.84; radiusMult += 0.15; }
+
+  return {
+    fruitDmgMult,
+    m1DmgMult,
+    cooldownMult,
+    energyCostMult,
+    energyRegenMult,
+    hpBonus,
+    energyBonus,
+    speedMult,
+    radiusMult,
+    masteryMult,
+    lifesteal,
+    hpRegenBonus,
+    isFullyAwakened: has('apex'),
+  };
+}
+
+export function getFruitAwakeningSpentFragments(unlocked: string[]): number {
+  return unlocked.reduce((sum, id) => {
+    const node = AWAKENING_NODE_BY_ID[id as AwakeningNodeId];
+    return sum + (node?.costFragments ?? 0);
+  }, 0);
 }
 
 export const FRUIT_SHEET_URL = '/assets/aistudio/IMG_0710_052ea21e.jpeg';
@@ -1078,6 +1339,7 @@ export function createDefaultBloxSave(): BloxFruitsSave {
     totalDefeated: 0,
     chestsOpened: 0,
     seaBeastsSlain: 0,
+    awakenedNodes: {},
   };
 }
 
@@ -1114,6 +1376,10 @@ export function loadBloxSave(): BloxFruitsSave {
       equippedAccessory: parsed.equippedAccessory && ACCESSORY_BY_ID[parsed.equippedAccessory] ? parsed.equippedAccessory : null,
       race: parsed.race && RACE_BY_ID[parsed.race] ? parsed.race : 'human',
       spawnIsland: parsed.spawnIsland && ISLAND_BY_ID[parsed.spawnIsland] ? parsed.spawnIsland : 'starter',
+      awakenedNodes:
+        parsed.awakenedNodes && typeof parsed.awakenedNodes === 'object' && !Array.isArray(parsed.awakenedNodes)
+          ? (parsed.awakenedNodes as Record<string, string[]>)
+          : {},
     };
   } catch {
     return createDefaultBloxSave();

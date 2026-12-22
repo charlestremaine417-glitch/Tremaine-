@@ -29,6 +29,8 @@ import {
 import {
   ACCESSORIES,
   ACCESSORY_BY_ID,
+  AWAKENING_SKILL_TREE,
+  AwakeningNodeDef,
   BLOX_CODES,
   BLOX_FRUITS,
   BOAT_BY_ID,
@@ -53,6 +55,8 @@ import {
   STYLE_BY_ID,
   SWORD_BY_ID,
   SWORDS,
+  canUnlockAwakeningNode,
+  computeAwakeningBoosts,
   getBountyTitle,
   getDealerStock,
   loadBloxSave,
@@ -62,6 +66,7 @@ import {
   saveBloxSave,
   xpNeededForLevel,
 } from '../game/bloxFruitsData';
+import { FruitAwakeningModal } from '../components/FruitAwakeningModal';
 import { soundEngine } from '../game/audio';
 import {
   AvatarRig,
@@ -153,7 +158,7 @@ interface FloatingNum {
   y: number;
 }
 
-type ModalKind = null | 'dealer' | 'inventory' | 'stats' | 'race' | 'boats' | 'guide' | 'quest' | 'swords' | 'styles' | 'shop';
+type ModalKind = null | 'dealer' | 'inventory' | 'stats' | 'race' | 'boats' | 'guide' | 'quest' | 'swords' | 'styles' | 'shop' | 'awakening';
 
 const _camTarget = new THREE.Vector3();
 const _camDesired = new THREE.Vector3();
@@ -304,11 +309,13 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       let statPoints = prev.statPoints;
       const totalDefeated = prev.totalDefeated + (fromEnemyDef ? 1 : 0);
 
-      // Increment Fruit Mastery!
+      // Increment Fruit Mastery (boosted by Awakening Tree Resonance!)
       const fruitMastery = { ...prev.fruitMastery };
       if (prev.equippedFruit && fromEnemyDef) {
         const curM = fruitMastery[prev.equippedFruit] ?? 1;
-        fruitMastery[prev.equippedFruit] = Math.min(600, curM + (fromEnemyDef.isBoss ? 8 : 2));
+        const wkBoosts = computeAwakeningBoosts(prev.awakenedNodes[prev.equippedFruit] ?? []);
+        const gain = Math.round((fromEnemyDef.isBoss ? 8 : 2) * wkBoosts.masteryMult);
+        fruitMastery[prev.equippedFruit] = Math.min(600, curM + gain);
       }
 
       let activeQuest = prev.activeQuest ? { ...prev.activeQuest } : null;
@@ -733,7 +740,9 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       const [sx, sy] = projectToScreen(enemy.x, enemy.y + 4.3, enemy.z);
       spawnDamagePopup(`${finalDmg}`, auraOnRef.current ? '#c084fc' : color, sx, sy);
 
-      if (race.lifesteal > 0) player.hp = Math.min(player.maxHp, player.hp + Math.round(finalDmg * race.lifesteal));
+      const wkBoosts = cur.equippedFruit ? computeAwakeningBoosts(cur.awakenedNodes[cur.equippedFruit] ?? []) : null;
+      const totalLifesteal = race.lifesteal + (wkBoosts?.lifesteal ?? 0);
+      if (totalLifesteal > 0) player.hp = Math.min(player.maxHp, player.hp + Math.round(finalDmg * totalLifesteal));
       if (enemy.hp <= 0) {
         enemy.hp = 0; enemy.alive = false;
         enemy.respawnTimer = enemy.def.isBoss ? 22 : 9;
@@ -786,11 +795,12 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       }
     };
 
-    const spawnSkillVfx = (skill: BloxFruitSkill, baseDmg: number) => {
+    const spawnSkillVfx = (skill: BloxFruitSkill, baseDmg: number, radiusMult = 1) => {
       const fxColor = new THREE.Color(skill.color);
       const accentColor = new THREE.Color(skill.accent);
       const dirX = Math.sin(player.yaw);
       const dirZ = Math.cos(player.yaw);
+      const scaledRadius = skill.radius * radiusMult;
 
       const checkSeaBeastHit = (px: number, pz: number, r: number) => {
         if (seaBeast.alive && Math.hypot(seaBeast.x - px, seaBeast.z - pz) <= r + 8.5) {
@@ -800,16 +810,16 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
 
       if (skill.kind === 'projectile') {
         const mesh = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(skill.radius * 0.4, 1),
+          new THREE.IcosahedronGeometry(scaledRadius * 0.4, 1),
           new THREE.MeshStandardMaterial({ color: fxColor, emissive: fxColor, emissiveIntensity: 1.4, roughness: 0.16 })
         );
         mesh.position.set(player.x + dirX * 2, player.y + 2.2, player.z + dirZ * 2);
         scene.add(mesh);
-        vfxList.push({ mesh, kind: 'projectile', vx: dirX * 56, vy: 0, vz: dirZ * 56, radius: skill.radius, damage: baseDmg, life: 1.2, maxLife: 1.2, hitIds: new Set(), tickTimer: 0 });
+        vfxList.push({ mesh, kind: 'projectile', vx: dirX * 56, vy: 0, vz: dirZ * 56, radius: scaledRadius, damage: baseDmg, life: 1.2, maxLife: 1.2, hitIds: new Set(), tickTimer: 0 });
       } else if (skill.kind === 'beam') {
         const len = skill.range;
         const mesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(skill.radius * 0.28, skill.radius * 0.42, len, 14),
+          new THREE.CylinderGeometry(scaledRadius * 0.28, scaledRadius * 0.42, len, 14),
           new THREE.MeshBasicMaterial({ color: fxColor, transparent: true, opacity: 0.9 })
         );
         mesh.rotation.x = Math.PI / 2;
@@ -819,28 +829,28 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         mesh.position.set(0, 0, len * 0.5);
         holder.add(mesh);
         scene.add(holder);
-        vfxList.push({ mesh: holder, kind: 'beam', vx: 0, vy: 0, vz: 0, radius: skill.radius + 2.5, damage: baseDmg, life: 0.52, maxLife: 0.52, hitIds: new Set(), tickTimer: 0 });
+        vfxList.push({ mesh: holder, kind: 'beam', vx: 0, vy: 0, vz: 0, radius: scaledRadius + 2.5, damage: baseDmg, life: 0.52, maxLife: 0.52, hitIds: new Set(), tickTimer: 0 });
         for (const en of enemies) {
           if (!en.alive) continue;
           const dx = en.x - player.x;
           const dz = en.z - player.z;
           const along = dx * dirX + dz * dirZ;
           const perp = Math.abs(-dx * dirZ + dz * dirX);
-          if (along >= -2 && along <= len && perp <= skill.radius + 3.0) damageEnemy(en, baseDmg, skill.accent);
+          if (along >= -2 && along <= len && perp <= scaledRadius + 3.0) damageEnemy(en, baseDmg, skill.accent);
         }
         checkSeaBeastHit(player.x + dirX * 18, player.z + dirZ * 18, 14);
         shakeAmt = Math.max(shakeAmt, 0.35);
       } else if (skill.kind === 'nova' || skill.kind === 'freeze-dome') {
         const geo = skill.kind === 'freeze-dome'
-          ? new THREE.SphereGeometry(skill.radius * 0.68, 22, 16)
-          : new THREE.TorusGeometry(skill.radius * 0.58, 0.9, 10, 36);
+          ? new THREE.SphereGeometry(scaledRadius * 0.68, 22, 16)
+          : new THREE.TorusGeometry(scaledRadius * 0.58, 0.9, 10, 36);
         const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: fxColor, transparent: true, opacity: skill.kind === 'freeze-dome' ? 0.44 : 0.86, wireframe: skill.kind === 'freeze-dome', depthWrite: false }));
         if (skill.kind === 'nova') mesh.rotation.x = Math.PI / 2;
         mesh.position.set(player.x, player.y + 1.8, player.z);
         scene.add(mesh);
-        vfxList.push({ mesh, kind: skill.kind === 'freeze-dome' ? 'dome' : 'nova', vx: 0, vy: 0, vz: 0, radius: skill.radius + 3, damage: baseDmg, life: skill.kind === 'freeze-dome' ? 1.4 : 0.6, maxLife: skill.kind === 'freeze-dome' ? 1.4 : 0.6, hitIds: new Set(), tickTimer: 0 });
-        for (const en of enemies) if (en.alive && Math.hypot(en.x - player.x, en.z - player.z) <= skill.radius + 3.5) damageEnemy(en, baseDmg, skill.accent);
-        checkSeaBeastHit(player.x, player.z, skill.radius + 4);
+        vfxList.push({ mesh, kind: skill.kind === 'freeze-dome' ? 'dome' : 'nova', vx: 0, vy: 0, vz: 0, radius: scaledRadius + 3, damage: baseDmg, life: skill.kind === 'freeze-dome' ? 1.4 : 0.6, maxLife: skill.kind === 'freeze-dome' ? 1.4 : 0.6, hitIds: new Set(), tickTimer: 0 });
+        for (const en of enemies) if (en.alive && Math.hypot(en.x - player.x, en.z - player.z) <= scaledRadius + 3.5) damageEnemy(en, baseDmg, skill.accent);
+        checkSeaBeastHit(player.x, player.z, scaledRadius + 4);
         shakeAmt = Math.max(shakeAmt, 0.42);
       } else if (skill.kind === 'meteor-rain' || skill.kind === 'sky-drop') {
         const count = skill.kind === 'meteor-rain' ? 5 : 1;
@@ -848,20 +858,20 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           const ox = i === 0 ? dirX * 12 : dirX * 14 + (Math.random() - 0.5) * 16;
           const oz = i === 0 ? dirZ * 12 : dirZ * 14 + (Math.random() - 0.5) * 16;
           const mesh = new THREE.Mesh(
-            new THREE.DodecahedronGeometry(count === 1 ? skill.radius * 0.5 : 2.2, 0),
+            new THREE.DodecahedronGeometry(count === 1 ? scaledRadius * 0.5 : 2.2, 0),
             new THREE.MeshStandardMaterial({ color: accentColor, emissive: fxColor, emissiveIntensity: 1.5 })
           );
           mesh.position.set(player.x + ox, player.y + 24 + i * 5, player.z + oz);
           scene.add(mesh);
-          vfxList.push({ mesh, kind: 'meteor', vx: 0, vy: -46, vz: 0, radius: skill.radius * (count === 1 ? 1.15 : 0.72), damage: Math.round(baseDmg / (count === 1 ? 1 : 2.1)), life: 1.2, maxLife: 1.2, hitIds: new Set(), tickTimer: 0 });
+          vfxList.push({ mesh, kind: 'meteor', vx: 0, vy: -46, vz: 0, radius: scaledRadius * (count === 1 ? 1.15 : 0.72), damage: Math.round(baseDmg / (count === 1 ? 1 : 2.1)), life: 1.2, maxLife: 1.2, hitIds: new Set(), tickTimer: 0 });
         }
         shakeAmt = Math.max(shakeAmt, 0.46);
       } else if (skill.kind === 'tornado') {
-        const mesh = new THREE.Mesh(new THREE.ConeGeometry(skill.radius * 0.58, 12, 16, 1, true), new THREE.MeshBasicMaterial({ color: fxColor, transparent: true, opacity: 0.76, side: THREE.DoubleSide, wireframe: true }));
+        const mesh = new THREE.Mesh(new THREE.ConeGeometry(scaledRadius * 0.58, 12, 16, 1, true), new THREE.MeshBasicMaterial({ color: fxColor, transparent: true, opacity: 0.76, side: THREE.DoubleSide, wireframe: true }));
         mesh.rotation.x = Math.PI;
         mesh.position.set(player.x + dirX * 6, player.y + 6, player.z + dirZ * 6);
         scene.add(mesh);
-        vfxList.push({ mesh, kind: 'tornado', vx: dirX * 22, vy: 0, vz: dirZ * 22, radius: skill.radius + 1.5, damage: Math.round(baseDmg * 0.48), life: 1.65, maxLife: 1.65, hitIds: new Set(), tickTimer: 0 });
+        vfxList.push({ mesh, kind: 'tornado', vx: dirX * 22, vy: 0, vz: dirZ * 22, radius: scaledRadius + 1.5, damage: Math.round(baseDmg * 0.48), life: 1.65, maxLife: 1.65, hitIds: new Set(), tickTimer: 0 });
       } else if (skill.kind === 'dash-strike' || skill.kind === 'teleport-strike') {
         let tx = player.x + dirX * skill.range * 0.65;
         let tz = player.z + dirZ * skill.range * 0.65;
@@ -878,11 +888,11 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         const g = getGroundHeightAt(tx, tz);
         player.x = tx; player.z = tz; player.y = Math.max(player.y, g.y);
         player.swingTimer = 0.25;
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(skill.radius * 0.7, 0.55, 8, 24), new THREE.MeshBasicMaterial({ color: accentColor, transparent: true, opacity: 0.88 }));
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(scaledRadius * 0.7, 0.55, 8, 24), new THREE.MeshBasicMaterial({ color: accentColor, transparent: true, opacity: 0.88 }));
         ring.rotation.x = Math.PI / 2;
         ring.position.set(player.x, player.y + 1.6, player.z);
         scene.add(ring);
-        vfxList.push({ mesh: ring, kind: 'nova', vx: 0, vy: 0, vz: 0, radius: skill.radius, damage: 0, life: 0.4, maxLife: 0.4, hitIds: new Set(), tickTimer: 0 });
+        vfxList.push({ mesh: ring, kind: 'nova', vx: 0, vy: 0, vz: 0, radius: scaledRadius, damage: 0, life: 0.4, maxLife: 0.4, hitIds: new Set(), tickTimer: 0 });
         for (const en of enemies) if (en.alive && Math.hypot(en.x - player.x, en.z - player.z) <= skill.radius + 3.5) damageEnemy(en, baseDmg, skill.accent);
       } else if (skill.kind === 'transform') {
         player.transformTimer = 15;
@@ -904,27 +914,30 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         const fruit = cur.equippedFruit ? FRUIT_BY_ID[cur.equippedFruit] : null;
         if (!fruit) { pushToast('Eat a Blox Fruit from Dealer or Bag first!', '#fb7185'); return; }
         const skill = fruit.skills[idx];
+        const wk = computeAwakeningBoosts(cur.awakenedNodes[fruit.id] ?? []);
+        const energyCost = Math.max(4, Math.round(skill.energy * wk.energyCostMult));
         if (player.cds[idx] > 0) return;
-        if (player.energy < skill.energy) { pushToast('Not enough Energy!', '#38bdf8'); return; }
-        player.energy -= skill.energy;
-        player.cds[idx] = skill.cooldown;
+        if (player.energy < energyCost) { pushToast('Not enough Energy!', '#38bdf8'); return; }
+        player.energy -= energyCost;
+        player.cds[idx] = Math.max(0.5, skill.cooldown * wk.cooldownMult);
         player.swingTimer = 0.25;
         const mastery = cur.fruitMastery[fruit.id] ?? 1;
-        const dmg = Math.round(skill.damage * (1 + (cur.stats.fruit - 1) * 0.14 + (mastery - 1) * 0.01));
+        const dmg = Math.round(skill.damage * (1 + (cur.stats.fruit - 1) * 0.14 + (mastery - 1) * 0.01) * wk.fruitDmgMult);
         soundEngine.playBlackFlash();
-        spawnSkillVfx(skill, dmg);
+        spawnSkillVfx(skill, dmg, wk.radiusMult);
       },
       triggerM1: () => {
         if (player.m1Cd > 0 || player.inBoat) return;
         const cur = saveRef.current;
         const sword = SWORD_BY_ID[cur.equippedSword] ?? SWORDS[0];
         const style = STYLE_BY_ID[cur.equippedStyle] ?? FIGHTING_STYLES[0];
+        const wk = cur.equippedFruit ? computeAwakeningBoosts(cur.awakenedNodes[cur.equippedFruit] ?? []) : null;
         player.m1Cd = 0.28 / style.speedMult;
         player.swingTimer = 0.22;
         soundEngine.playSlash();
         const dirX = Math.sin(player.yaw);
         const dirZ = Math.cos(player.yaw);
-        const dmg = Math.round(((16 + sword.damageBonus + cur.level * 1.4) * style.damageMult) * (1 + (cur.stats.sword - 1) * 0.12 + (cur.stats.melee - 1) * 0.08));
+        const dmg = Math.round(((16 + sword.damageBonus + cur.level * 1.4) * style.damageMult) * (1 + (cur.stats.sword - 1) * 0.12 + (cur.stats.melee - 1) * 0.08) * (wk?.m1DmgMult ?? 1));
         const reach = 8.2 + sword.rangeBonus;
         for (const en of enemies) {
           if (!en.alive) continue;
@@ -1081,8 +1094,9 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       healFull: () => {
         const cur = saveRef.current;
         const acc = cur.equippedAccessory ? ACCESSORY_BY_ID[cur.equippedAccessory] : null;
-        player.maxHp = 140 + (cur.stats.defense - 1) * 20 + (cur.level - 1) * 8 + (acc?.hpBonus ?? 0);
-        player.maxEnergy = 120 + (cur.stats.melee - 1) * 14 + (cur.level - 1) * 5;
+        const wk = cur.equippedFruit ? computeAwakeningBoosts(cur.awakenedNodes[cur.equippedFruit] ?? []) : null;
+        player.maxHp = 140 + (cur.stats.defense - 1) * 20 + (cur.level - 1) * 8 + (acc?.hpBonus ?? 0) + (wk?.hpBonus ?? 0);
+        player.maxEnergy = 120 + (cur.stats.melee - 1) * 14 + (cur.level - 1) * 5 + (wk?.energyBonus ?? 0);
         player.hp = player.maxHp;
         player.energy = player.maxEnergy;
       },
@@ -1155,10 +1169,11 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       const curSave = saveRef.current;
       const race = RACE_BY_ID[curSave.race];
       const acc = curSave.equippedAccessory ? ACCESSORY_BY_ID[curSave.equippedAccessory] : null;
-      player.maxHp = 140 + (curSave.stats.defense - 1) * 20 + (curSave.level - 1) * 8 + (acc?.hpBonus ?? 0);
-      player.maxEnergy = 120 + (curSave.stats.melee - 1) * 14 + (curSave.level - 1) * 5;
-      player.energy = Math.min(player.maxEnergy, player.energy + dt * 12 * race.energyRegenMult);
-      player.hp = Math.min(player.maxHp, player.hp + dt * 1.5);
+      const wkBoosts = curSave.equippedFruit ? computeAwakeningBoosts(curSave.awakenedNodes[curSave.equippedFruit] ?? []) : null;
+      player.maxHp = 140 + (curSave.stats.defense - 1) * 20 + (curSave.level - 1) * 8 + (acc?.hpBonus ?? 0) + (wkBoosts?.hpBonus ?? 0);
+      player.maxEnergy = 120 + (curSave.stats.melee - 1) * 14 + (curSave.level - 1) * 5 + (wkBoosts?.energyBonus ?? 0);
+      player.energy = Math.min(player.maxEnergy, player.energy + dt * 12 * race.energyRegenMult * (wkBoosts?.energyRegenMult ?? 1));
+      player.hp = Math.min(player.maxHp, player.hp + dt * (1.5 + (wkBoosts?.hpRegenBonus ?? 0)));
 
       if (player.dashCd > 0) player.dashCd = Math.max(0, player.dashCd - dt);
       if (player.dashTimer > 0) player.dashTimer = Math.max(0, player.dashTimer - dt);
@@ -1207,7 +1222,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           mz += _right.z * (keys.has('KeyD') ? 1 : 0) - _right.z * (keys.has('KeyA') ? 1 : 0);
         }
         const mLen = Math.hypot(mx, mz);
-        const speedMult = race.speedMult * (acc?.speedMult ?? 1) * (player.dashTimer > 0 ? 3.2 : 1.0) * (player.transformTimer > 0 ? 1.28 : 1.0);
+        const speedMult = race.speedMult * (acc?.speedMult ?? 1) * (wkBoosts?.speedMult ?? 1) * (player.dashTimer > 0 ? 3.2 : 1.0) * (player.transformTimer > 0 ? 1.28 : 1.0);
         const moveSpeed = 16.5 * speedMult;
         if (mLen > 0.01) {
           mx /= mLen; mz /= mLen;
@@ -1469,6 +1484,47 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
   const rollCost = rollFruitCostForLevel(save.level);
   const neededXp = xpNeededForLevel(save.level);
   const fruitMastery = equippedFruit ? save.fruitMastery[equippedFruit.id] ?? 1 : 0;
+  const equippedAwakenedIds = equippedFruit ? save.awakenedNodes[equippedFruit.id] ?? [] : [];
+  const equippedAwakeningBoosts = computeAwakeningBoosts(equippedAwakenedIds);
+  const hasAffordableAwakening = equippedFruit
+    ? AWAKENING_SKILL_TREE.some(
+        (n) => canUnlockAwakeningNode(equippedAwakenedIds, n) && save.fragments >= n.costFragments
+      )
+    : false;
+
+  const handleUnlockAwakeningNode = (fruitId: string, node: AwakeningNodeDef) => {
+    const curUnlocked = save.awakenedNodes[fruitId] ?? [];
+    if (curUnlocked.includes(node.id) || save.fragments < node.costFragments) return;
+    if (!canUnlockAwakeningNode(curUnlocked, node)) return;
+    updateSave((prev) => {
+      const prevList = prev.awakenedNodes[fruitId] ?? [];
+      if (prevList.includes(node.id) || prev.fragments < node.costFragments) return prev;
+      return {
+        ...prev,
+        fragments: prev.fragments - node.costFragments,
+        awakenedNodes: {
+          ...prev.awakenedNodes,
+          [fruitId]: [...prevList, node.id],
+        },
+      };
+    });
+    soundEngine.playAwaken(node.tier >= 3);
+    pushToast(`Awakened: ${node.name}!`, FRUIT_BY_ID[fruitId]?.glow ?? '#c084fc');
+    actionsRef.current?.healFull();
+  };
+
+  const handleResetFruitAwakening = (fruitId: string, refund: number) => {
+    updateSave((prev) => ({
+      ...prev,
+      fragments: prev.fragments + refund,
+      awakenedNodes: {
+        ...prev.awakenedNodes,
+        [fruitId]: [],
+      },
+    }));
+    soundEngine.playDash();
+    pushToast(`Reset Awakening — Refunded ƒ ${refund.toLocaleString()}!`, '#38bdf8');
+  };
 
   const handleRollFruit = () => {
     if (rolling) return;
@@ -1757,7 +1813,9 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
                 <>
                   <FruitArtwork fruit={equippedFruit} size={36} />
                   <div className="text-left leading-tight">
-                    <div className="text-[11px] font-extrabold text-white">{equippedFruit.name}</div>
+                    <div className="text-[11px] font-extrabold text-white">
+                      {equippedFruit.name}{equippedAwakeningBoosts.isFullyAwakened ? ' V2' : ''}
+                    </div>
                     <div className="text-[9px] font-bold" style={{ color: RARITY_COLORS[equippedFruit.rarity].text }}>
                       {equippedFruit.rarity} · M.{fruitMastery}
                     </div>
@@ -1793,6 +1851,19 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
 
             <div className="h-7 w-px bg-slate-700/80" />
 
+            <button
+              type="button"
+              onClick={() => setModal('awakening')}
+              className={`flex h-11 flex-col items-center justify-center rounded-xl border px-2.5 text-[9px] font-extrabold cursor-pointer ${
+                hasAffordableAwakening
+                  ? 'border-fuchsia-300 bg-fuchsia-600/80 text-white shadow-[0_0_16px_rgba(217,70,239,0.55)]'
+                  : 'border-fuchsia-500/50 bg-fuchsia-950/60 text-fuchsia-200 hover:bg-fuchsia-900/70'
+              }`}
+              title="Open Fruit Awakening Skill Tree"
+            >
+              <Crown className="h-3.5 w-3.5" />
+              Awaken
+            </button>
             <button type="button" onClick={() => setModal('dealer')} className="flex h-11 flex-col items-center justify-center rounded-xl border border-purple-500/60 bg-purple-950/70 px-2.5 text-[9px] font-bold text-purple-200 hover:bg-purple-800/80 cursor-pointer"><Sparkles className="h-3.5 w-3.5" />Fruits</button>
             <button type="button" onClick={() => setModal('swords')} className="flex h-11 flex-col items-center justify-center rounded-xl border border-slate-600 bg-slate-800 px-2 text-[9px] font-bold text-slate-200 hover:bg-slate-700 cursor-pointer"><Sword className="h-3.5 w-3.5" />Swords</button>
             <button type="button" onClick={() => setModal('styles')} className="flex h-11 flex-col items-center justify-center rounded-xl border border-orange-500/50 bg-orange-950/60 px-2 text-[9px] font-bold text-orange-200 hover:bg-orange-900/70 cursor-pointer"><Flame className="h-3.5 w-3.5" />Styles</button>
@@ -1806,7 +1877,19 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       </div>
 
       {/* ── MODALS ── */}
-      {modal && (
+      {modal === 'awakening' && (
+        <FruitAwakeningModal
+          equippedFruitId={save.equippedFruit}
+          storedFruitIds={save.storedFruits}
+          fragments={save.fragments}
+          awakenedNodes={save.awakenedNodes}
+          onUnlockNode={handleUnlockAwakeningNode}
+          onResetFruit={handleResetFruitAwakening}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal && modal !== 'awakening' && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
           <div className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-[#0d1424] p-5 shadow-2xl">
             <button type="button" onClick={() => { setModal(null); setRolledFruit(null); }} className="absolute top-3 right-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"><X className="h-5 w-5" /></button>
@@ -1884,10 +1967,17 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
                   <div className="flex items-center gap-3 rounded-xl border border-amber-400/50 bg-slate-900 p-3">
                     <FruitArtwork fruit={equippedFruit} size={64} />
                     <div className="flex-1">
-                      <div className="text-xs font-bold text-amber-300">EQUIPPED · MASTERY {fruitMastery}</div>
+                      <div className="text-xs font-bold text-amber-300">EQUIPPED · MASTERY {fruitMastery} · {equippedAwakenedIds.length}/{AWAKENING_SKILL_TREE.length} AWAKENED</div>
                       <div className="font-display text-xl font-extrabold text-white">{equippedFruit.name}</div>
                       <div className="text-[11px] text-slate-300">{equippedFruit.skills.map((s) => `[${s.key}] ${s.name}`).join(' · ')}</div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setModal('awakening')}
+                      className="rounded-lg bg-fuchsia-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-fuchsia-400 cursor-pointer"
+                    >
+                      Skill Tree
+                    </button>
                   </div>
                 )}
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
