@@ -35,6 +35,7 @@ import {
   defaultSureHitRecipe,
   getPresetCharacters,
   getPresetMaps,
+  makeBlankCustomMove,
   makeDefaultCustomCharacter,
   makeDefaultCustomMap,
   normalizeCustomCharacter,
@@ -919,12 +920,30 @@ export function CreatorStudioModal({
                       className="font-mono-tabular rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
                     />
                   </label>
-                  <label className="flex flex-col gap-1 text-xs text-slate-400 sm:col-span-6">
+                  <label className="flex flex-col gap-1 text-xs text-slate-400 sm:col-span-3">
+                    Special Behavior (R Key)
+                    <select
+                      value={draft.specialKind ?? 'blink-ambush'}
+                      onChange={(e) =>
+                        updateDraft({
+                          ...draft,
+                          specialKind: e.target.value as CustomCharacterDef['specialKind'],
+                        })
+                      }
+                      className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                    >
+                      <option value="blink-ambush">Blink Ambush</option>
+                      <option value="energy-blast">Homing Blast</option>
+                      <option value="heal-burst">Heal Burst</option>
+                      <option value="speed-surge">Speed Surge</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs text-slate-400 sm:col-span-3">
                     Special Description
                     <input
                       type="text"
                       value={draft.specialSummary}
-                      onChange={(e) => setDraft({ ...draft, specialSummary: e.target.value })}
+                      onChange={(e) => updateDraft({ ...draft, specialSummary: e.target.value })}
                       className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
                     />
                   </label>
@@ -935,8 +954,28 @@ export function CreatorStudioModal({
 
           {tab === 'moves' && (
             <div className="flex flex-col gap-4">
-              <div className="text-xs text-slate-400">
-                Build all 4 base moves from scratch — pick delivery, visual shape, hit count, homing, knockback, and on-hit effects (including 4x Black Flash chain!).
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-slate-400">
+                  Build all 4 base moves completely from scratch — custom name, delivery, shape, hits, homing, knockback, and effects.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateDraft((prev) => ({
+                      ...prev,
+                      baseMoves: [
+                        makeBlankCustomMove(1),
+                        makeBlankCustomMove(2),
+                        makeBlankCustomMove(3),
+                        makeBlankCustomMove(4),
+                      ],
+                    }));
+                    flashNotice('Cleared all 4 moves to blank custom templates!');
+                  }}
+                  className="rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+                >
+                  Start All 4 Moves From Blank
+                </button>
               </div>
               {renderMoveEditor('baseMoves', 'Base Move')}
             </div>

@@ -12,6 +12,7 @@ import {
   buildCustomCharacterConfig,
   buildCustomSuperUltConfig,
 } from './customStore';
+import { CharacterFormDef, getCharacterForms } from './characterForms';
 import {
   AIDifficulty,
   CharacterConfig,
@@ -22,6 +23,7 @@ import {
   MoveDefinition,
   Particle,
   Projectile,
+  ShadowClone,
 } from './types';
 
 export const ARENA_WIDTH = 1280;
@@ -59,6 +61,11 @@ export class GameEngine {
   public p1: FighterState;
   public p2: FighterState;
   public projectiles: Projectile[] = [];
+  public shadowClones: ShadowClone[] = [];
+  private nextCloneId = 1;
+  private customCfgCache: { p1: CharacterConfig | null; p2: CharacterConfig | null } = { p1: null, p2: null };
+  private customSuperUltCache: { p1: ReturnType<typeof buildCustomSuperUltConfig> | null; p2: ReturnType<typeof buildCustomSuperUltConfig> | null } = { p1: null, p2: null };
+  private formCfgCache: { p1Key: string; p1: CharacterConfig | null; p2Key: string; p2: CharacterConfig | null } = { p1Key: '', p1: null, p2Key: '', p2: null };
   public particles: Particle[] = [];
   public debris: Array<{
     x: number;
@@ -156,20 +163,165 @@ export class GameEngine {
       p1: options?.customP1 ?? null,
       p2: options?.customP2 ?? null,
     };
+    this.customCfgCache = {
+      p1: options?.customP1 ? buildCustomCharacterConfig(options.customP1) : null,
+      p2: options?.customP2 ? buildCustomCharacterConfig(options.customP2) : null,
+    };
+    this.customSuperUltCache = {
+      p1: options?.customP1 ? buildCustomSuperUltConfig(options.customP1) : null,
+      p2: options?.customP2 ? buildCustomSuperUltConfig(options.customP2) : null,
+    };
     this.customMap = options?.customMap ?? null;
     this.p1 = this.createFighter('p1', p1Char, 320, 1);
     this.p2 = this.createFighter('p2', p2Char, ARENA_WIDTH - 320, -1);
   }
 
+  public getActiveForm(f: FighterState): CharacterFormDef | null {
+    if (this.customFighters[f.slot]) return null;
+    const forms = getCharacterForms(f.characterId);
+    if (!forms || forms.length === 0) return null;
+    const found = f.activeFormId ? forms.find((fm) => fm.id === f.activeFormId) : null;
+    return found ?? forms[0];
+  }
+
+  public selectForm(slot: 'p1' | 'p2', formId: string) {
+    const f = slot === 'p1' ? this.p1 : this.p2;
+    if (this.customFighters[slot]) return;
+    const forms = getCharacterForms(f.characterId);
+    if (!forms) return;
+    const next = forms.find((fm) => fm.id === formId);
+    if (!next || f.activeFormId === next.id) return;
+    f.activeFormId = next.id;
+    f.cooldowns = [0, 0, 0, 0];
+    this.formCfgCache[slot === 'p1' ? 'p1Key' : 'p2Key'] = '';
+    soundEngine.playAwaken(false);
+    this.shakeAmount = Math.max(this.shakeAmount, 12);
+    this.spawnRing(f.x, f.y - 52, next.color, 135);
+    this.spawnRing(f.x, f.y - 52, next.secondaryColor, 95);
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      this.particles.push({
+        x: f.x,
+        y: f.y - 52,
+        vx: Math.cos(ang) * (160 + Math.random() * 140),
+        vy: Math.sin(ang) * (160 + Math.random() * 140) - 40,
+        size: 6 + Math.random() * 4,
+        life: 0.42,
+        maxLife: 0.42,
+        color: i % 2 === 0 ? next.color : next.secondaryColor,
+        shape: 'spark',
+      });
+    }
+    this.triggerCallout(next.callout, next.color, 1.35);
+    this.spawnFloatingText(f.x, f.y - 108, next.powerNote.toUpperCase(), next.color);
+  }
+
+  public cycleForm(slot: 'p1' | 'p2') {
+    const f = slot === 'p1' ? this.p1 : this.p2;
+    if (this.customFighters[slot]) return;
+    const forms = getCharacterForms(f.characterId);
+    if (!forms || forms.length === 0) return;
+    const curIdx = forms.findIndex((fm) => fm.id === (f.activeFormId ?? forms[0].id));
+    const next = forms[(curIdx + 1) % forms.length];
+    this.selectForm(slot, next.id);
+  }
+
+  public spawnNarutoClones(slot: 'p1' | 'p2') {
+    const f = slot === 'p1' ? this.p1 : this.p2;
+    if (f.characterId !== 'naruto') return;
+    if ((f.cloneCooldown ?? 0) > 0.05) return;
+    f.cloneCooldown = f.awakened ? 3.5 : 4.8;
+    const existing = this.shadowClones.filter((c) => c.ownerSlot === slot);
+    const maxClones = f.awakened ? 4 : 3;
+    const toRemove = existing.length + 2 - maxClones;
+    if (toRemove > 0) {
+      let removed = 0;
+      this.shadowClones = this.shadowClones.filter((c) => {
+        if (c.ownerSlot === slot && removed < toRemove) {
+          removed++;
+          return false;
+        }
+        return true;
+      });
+    }
+    const spawnOffsets = [-76, 76];
+    for (const off of spawnOffsets) {
+      const cx = Math.max(STAGE_LEFT + 32, Math.min(STAGE_RIGHT - 32, f.x + off));
+      this.shadowClones.push({
+        id: this.nextCloneId++,
+        ownerSlot: slot,
+        characterId: 'naruto',
+        x: cx,
+        y: f.y,
+        vx: off > 0 ? 110 : -110,
+        vy: -140,
+        facing: f.facing,
+        hp: f.awakened ? 70 : 42,
+        maxHp: f.awakened ? 70 : 42,
+        life: f.awakened ? 11 : 9,
+        maxLife: f.awakened ? 11 : 9,
+        attackCd: 0.45 + Math.random() * 0.35,
+        animTime: Math.random() * 4,
+        kurama: Boolean(f.awakened || f.superAwakened),
+      });
+      this.spawnRing(cx, f.y - 45, f.awakened ? '#FACC15' : '#E2E8F0', 78);
+      for (let i = 0; i < 6; i++) {
+        this.particles.push({
+          x: cx + (Math.random() - 0.5) * 32,
+          y: f.y - 38 + (Math.random() - 0.5) * 38,
+          vx: (Math.random() - 0.5) * 140,
+          vy: -40 - Math.random() * 80,
+          size: 16 + Math.random() * 12,
+          life: 0.38,
+          maxLife: 0.38,
+          color: f.awakened ? '#FEF08A' : '#F1F5F9',
+          shape: 'circle',
+        });
+      }
+    }
+    soundEngine.playDash();
+    this.triggerCallout(
+      f.awakened ? 'KURAMA SHADOW CLONE JUTSU!' : 'SHADOW CLONE JUTSU!',
+      f.awakened ? '#F59E0B' : '#FDE047',
+      1.3
+    );
+  }
+
   public getFighterConfig(f: FighterState): CharacterConfig {
-    const custom = this.customFighters[f.slot];
-    if (custom) return buildCustomCharacterConfig(custom);
-    return CHARACTERS[f.characterId];
+    const cachedCustom = this.customCfgCache[f.slot];
+    if (cachedCustom) return cachedCustom;
+    const base = CHARACTERS[f.characterId];
+    const form = this.getActiveForm(f);
+    if (!form || f.activeFormId == null || f.activeFormId === getCharacterForms(f.characterId)?.[0].id) {
+      return base;
+    }
+    const keyField = f.slot === 'p1' ? 'p1Key' : 'p2Key';
+    const valField = f.slot === 'p1' ? 'p1' : 'p2';
+    const cacheKey = `${f.characterId}:${form.id}`;
+    if (this.formCfgCache[keyField] === cacheKey && this.formCfgCache[valField]) {
+      return this.formCfgCache[valField]!;
+    }
+    const merged: CharacterConfig = {
+      ...base,
+      primaryColor: form.color,
+      secondaryColor: form.secondaryColor,
+      glowColor: form.glowColor,
+      hairColor: form.hairColor,
+      outfitColor: form.outfitColor ?? base.outfitColor,
+      accentOutfitColor: form.accentOutfitColor ?? base.accentOutfitColor,
+      moveSpeed: Math.round(base.moveSpeed * form.speedMult),
+      jumpForce: Math.round(base.jumpForce * (form.jumpMult ?? 1)),
+      baseMoves: form.moves,
+      awakenedMoves: form.moves,
+    };
+    this.formCfgCache[keyField] = cacheKey;
+    this.formCfgCache[valField] = merged;
+    return merged;
   }
 
   public getSuperUltConfig(f: FighterState) {
-    const custom = this.customFighters[f.slot];
-    if (custom) return buildCustomSuperUltConfig(custom);
+    const cached = this.customSuperUltCache[f.slot];
+    if (cached) return cached;
     return SUPER_ULTIMATES[f.characterId];
   }
 
@@ -242,6 +394,13 @@ export class GameEngine {
   private getActiveMoves(f: FighterState): [MoveDefinition, MoveDefinition, MoveDefinition, MoveDefinition] {
     if (f.mahoragaActive) return MAHORAGA_MOVES;
     const cfg = this.getFighterConfig(f);
+    if (!this.customFighters[f.slot]) {
+      const form = this.getActiveForm(f);
+      const firstId = getCharacterForms(f.characterId)?.[0].id;
+      if (form && f.activeFormId && f.activeFormId !== firstId) {
+        return form.moves;
+      }
+    }
     if (f.superAwakened) return getSuperAwakenedMoves(cfg);
     return f.awakened ? cfg.awakenedMoves : cfg.baseMoves;
   }
@@ -347,9 +506,21 @@ export class GameEngine {
 
     this.updateFighter(this.p1, this.p2, p1Input, dt);
     this.updateFighter(this.p2, this.p1, p2Input, dt);
+    this.updateShadowClones(dt);
     this.updateProjectiles(dt);
     this.updateDomainClash(dt, p1Input, p2Input);
     this.updateDomainEffects(dt);
+
+    // Tick form regen & clone cooldowns
+    for (const fighter of [this.p1, this.p2]) {
+      if ((fighter.cloneCooldown ?? 0) > 0) {
+        fighter.cloneCooldown = Math.max(0, (fighter.cloneCooldown ?? 0) - dt);
+      }
+      const fm = this.getActiveForm(fighter);
+      if (fm?.regenPerSec && fighter.hp > 0 && fighter.hp < fighter.maxHp) {
+        fighter.hp = Math.min(fighter.maxHp, fighter.hp + fm.regenPerSec * dt);
+      }
+    }
 
     if (
       this.mode === 'training' &&
@@ -1464,11 +1635,11 @@ export class GameEngine {
       this.transformCinematic = {
         owner: f.slot,
         kind: 'super-sonic',
-        timer: 1.35,
-        maxTimer: 1.35,
+        timer: 1.85,
+        maxTimer: 1.85,
       };
-      this.shakeAmount = 22;
-      this.chromaticAmount = Math.max(this.chromaticAmount, 1.1);
+      this.shakeAmount = 26;
+      this.chromaticAmount = Math.max(this.chromaticAmount, 1.2);
       for (let e = 0; e < 7; e++) {
         this.spawnRing(f.x, f.y - 50, e % 2 === 0 ? '#FACC15' : '#10B981', 90 + e * 30);
       }
@@ -1581,6 +1752,69 @@ export class GameEngine {
   }
 
   private startSpecial(f: FighterState, foe: FighterState) {
+    const customDef = this.customFighters[f.slot];
+    if (customDef) {
+      const kind = customDef.specialKind ?? 'blink-ambush';
+      const col = customDef.primaryColor || '#38BDF8';
+      const acc = customDef.secondaryColor || '#FFFFFF';
+      f.specialCooldown = Math.max(2, Math.min(18, customDef.specialCooldown || 6));
+      soundEngine.playDash();
+      this.spawnFloatingText(f.x, f.y - 102, (customDef.specialName || 'SPECIAL!').toUpperCase(), col);
+      if (kind === 'blink-ambush') {
+        f.afterimages.push({ x: f.x, y: f.y, facing: f.facing, alpha: 0.9, color: col });
+        this.spawnRing(f.x, f.y - 45, col, 72);
+        f.x = Math.max(STAGE_LEFT + 32, Math.min(STAGE_RIGHT - 32, foe.x + (foe.facing === 1 ? -68 : 68)));
+        f.y = Math.min(GROUND_Y, foe.y);
+        f.facing = foe.x >= f.x ? 1 : -1;
+        this.spawnRing(f.x, f.y - 45, acc, 88);
+        this.applyHit(f, foe, {
+          damage: Math.max(12, Math.round((customDef.m1Damage || 12) * 1.9)),
+          hitstun: 0.48,
+          knockbackX: f.facing * 260,
+          knockbackY: -180,
+          guardBreak: true,
+          heavy: true,
+          color: col,
+        });
+      } else if (kind === 'energy-blast') {
+        this.projectiles.push({
+          id: this.nextProjId++,
+          ownerSlot: f.slot,
+          kind: 'slash-wave',
+          x: f.x + f.facing * 42,
+          y: f.y - 52,
+          vx: f.facing * 920,
+          vy: 0,
+          homing: true,
+          radius: 42,
+          damage: Math.max(18, Math.round((customDef.m1Damage || 12) * 2.4)),
+          guardBreak: true,
+          hitstun: 0.42,
+          knockbackX: f.facing * 360,
+          knockbackY: -180,
+          life: 1.5,
+          maxLife: 1.5,
+          color: col,
+          accentColor: acc,
+          multiHitTick: 0,
+          hitTargets: new Set<string>(),
+          customMeta: { shape: 'star', status: 'none', hitsRemaining: 1, hitInterval: 0.14, shake: 12 },
+        });
+        this.spawnRing(f.x + f.facing * 28, f.y - 52, col, 72);
+      } else if (kind === 'heal-burst') {
+        const heal = Math.round(f.maxHp * 0.16);
+        f.hp = Math.min(f.maxHp, f.hp + heal);
+        this.spawnRing(f.x, f.y - 50, '#10B981', 120);
+        this.spawnFloatingText(f.x, f.y - 122, `+${heal} HP`, '#10B981');
+      } else {
+        f.buffTimer = Math.max(f.buffTimer, 4.5);
+        f.invulnTimer = Math.max(f.invulnTimer, 0.45);
+        this.spawnRing(f.x, f.y - 48, col, 96);
+        this.spawnFloatingText(f.x, f.y - 122, 'SPEED SURGE!', acc);
+      }
+      return;
+    }
+
     const cfg = CHARACTERS[f.characterId];
     const todoInfSwap = f.characterId === 'todo' && (f.awakened || Boolean(f.superAwakened));
     f.specialCooldown = todoInfSwap ? 0 : cfg.specialCooldown;
@@ -6038,6 +6272,12 @@ export class GameEngine {
   ) {
     if (target.invulnTimer > 0 || target.hInvulnActive) return;
 
+    // Apply active Form/Emerald damage multiplier
+    const activeForm = this.getActiveForm(attacker);
+    if (activeForm && activeForm.damageMult !== 1) {
+      opts = { ...opts, damage: opts.damage * activeForm.damageMult };
+    }
+
     if (target.activeAction?.counterActive) {
       const counterMoveId = target.activeAction.moveId;
       const isHeadSplitter = counterMoveId === 'head-splitter';
@@ -6655,9 +6895,54 @@ export class GameEngine {
     });
   }
 
+  private updateShadowClones(dt: number) {
+    for (let i = this.shadowClones.length - 1; i >= 0; i--) {
+      const c = this.shadowClones[i];
+      c.life -= dt;
+      c.animTime += dt * 11;
+      if (c.attackCd > 0) c.attackCd -= dt;
+      if (c.life <= 0 || c.hp <= 0) {
+        this.spawnRing(c.x, c.y - 44, c.kurama ? '#FACC15' : '#E2E8F0', 58);
+        this.shadowClones.splice(i, 1);
+        continue;
+      }
+      const foe = c.ownerSlot === 'p1' ? this.p2 : this.p1;
+      const dx = foe.x - c.x;
+      c.facing = dx >= 0 ? 1 : -1;
+      if (Math.abs(dx) > 68) {
+        const moveSpd = c.kurama ? 340 : 285;
+        c.vx += (c.facing * moveSpd - c.vx) * Math.min(1, dt * 12);
+      } else {
+        c.vx *= 0.8;
+        if (c.attackCd <= 0 && foe.invulnTimer <= 0 && !foe.hInvulnActive) {
+          c.attackCd = c.kurama ? 0.55 : 0.78;
+          const owner = c.ownerSlot === 'p1' ? this.p1 : this.p2;
+          const dmg = c.kurama ? 14 : 9;
+          foe.hp = Math.max(0, foe.hp - dmg);
+          foe.hitstunTimer = Math.max(foe.hitstunTimer, 0.18);
+          foe.vx = c.facing * (c.kurama ? 160 : 105);
+          owner.ult = Math.min(100, owner.ult + 2.5);
+          soundEngine.playHit(c.kurama);
+          this.spawnExplosion(foe.x, foe.y - 48, c.kurama ? '#F59E0B' : '#38BDF8', '#FFFFFF', 5);
+          this.spawnFloatingText(foe.x + (Math.random() - 0.5) * 20, foe.y - 84, `CLONE -${dmg}`, c.kurama ? '#FDE047' : '#CBD5E1');
+        }
+      }
+      c.vy += GRAVITY * dt;
+      c.x = Math.max(STAGE_LEFT + 20, Math.min(STAGE_RIGHT - 20, c.x + c.vx * dt));
+      c.y += c.vy * dt;
+      if (c.y >= GROUND_Y) {
+        c.y = GROUND_Y;
+        c.vy = 0;
+        if (foe.y < GROUND_Y - 120 && Math.abs(dx) < 160 && Math.random() < dt * 2.5) {
+          c.vy = -590;
+        }
+      }
+    }
+  }
+
   private updateParticles(dt: number) {
-    if (this.particles.length > 150) {
-      this.particles.splice(0, this.particles.length - 150);
+    if (this.particles.length > 95) {
+      this.particles.splice(0, this.particles.length - 95);
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -6851,6 +7136,9 @@ export class GameEngine {
         buffActive: this.p1.buffTimer > 0,
         airComboHits: this.p1.airComboHits,
         mahoragaActive: Boolean(this.p1.mahoragaActive),
+        activeFormId: this.p1.activeFormId ?? null,
+        cloneCooldown: this.p1.cloneCooldown ?? 0,
+        activeClones: this.shadowClones.filter((c) => c.ownerSlot === 'p1').length,
       },
       p2: {
         hp: this.p2.hp,

@@ -240,6 +240,8 @@ export default function App() {
         if (code === 'KeyR') q1.specialPressed = true;
         if (code === 'KeyG') q1.awakenPressed = true;
         if (code === 'KeyT') q1.emotePressed = true;
+        if (code === 'KeyC') engineRef.current?.spawnNarutoClones('p1');
+        if (code === 'KeyV') engineRef.current?.cycleForm('p1');
         if (code === 'Digit1') q1.movePressed[0] = true;
         if (code === 'Digit2') q1.movePressed[1] = true;
         if (code === 'Digit3') q1.movePressed[2] = true;
@@ -378,7 +380,7 @@ export default function App() {
         }
 
         hudSyncAccum += dt;
-        if (hudSyncAccum >= 0.04) {
+        if (hudSyncAccum >= 0.075) {
           hudSyncAccum = 0;
           setHud(engine.getHudSnapshot());
         }
@@ -860,6 +862,9 @@ export default function App() {
             p1BlackHoleHeldRef.current = held;
             if (held) p1HGuardUntilRef.current = performance.now() + 450;
           }}
+          isCustom={Boolean(activeCustomP1)}
+          onSelectForm={(formId) => engineRef.current?.selectForm('p1', formId)}
+          onSpawnClones={() => engineRef.current?.spawnNarutoClones('p1')}
         />
       )}
 

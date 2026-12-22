@@ -34,7 +34,7 @@ function getChromaBuffers() {
 }
 
 function applyChromaticAberration2D(ctx: CanvasRenderingContext2D, amount: number, time: number) {
-  if (amount <= 0.03) return;
+  if (amount <= 0.16) return;
   const bufs = getChromaBuffers();
   if (!bufs) return;
   const cw = bufs.base.width;
@@ -61,9 +61,9 @@ function applyChromaticAberration2D(ctx: CanvasRenderingContext2D, amount: numbe
   cyanCtx.fillStyle = '#00E5FF';
   cyanCtx.fillRect(0, 0, cw, ch);
 
-  const shiftX = Math.min(26, amount * 14.5) * (1 + Math.sin(time * 42) * 0.14);
-  const shiftY = Math.min(10, amount * 4.2) * Math.cos(time * 36);
-  const radialScale = 1 + Math.min(0.045, amount * 0.022);
+  const shiftX = Math.min(24, amount * 13.5) * (1 + Math.sin(time * 38) * 0.1);
+  const shiftY = Math.min(8, amount * 3.5);
+  const radialScale = 1 + Math.min(0.035, amount * 0.018);
   const sw = ARENA_WIDTH * radialScale;
   const sh = ARENA_HEIGHT * radialScale;
   const ox = (ARENA_WIDTH - sw) * 0.5;
@@ -71,26 +71,9 @@ function applyChromaticAberration2D(ctx: CanvasRenderingContext2D, amount: numbe
 
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  ctx.globalAlpha = Math.min(0.56, 0.16 + amount * 0.34);
+  ctx.globalAlpha = Math.min(0.5, 0.12 + amount * 0.3);
   ctx.drawImage(bufs.red, ox - shiftX, oy - shiftY, sw, sh);
   ctx.drawImage(bufs.cyan, ox + shiftX, oy + shiftY, sw, sh);
-
-  if (amount > 0.35) {
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = Math.min(0.45, (amount - 0.35) * 0.35);
-    const vig = ctx.createRadialGradient(
-      ARENA_WIDTH * 0.5,
-      ARENA_HEIGHT * 0.5,
-      ARENA_HEIGHT * 0.28,
-      ARENA_WIDTH * 0.5,
-      ARENA_HEIGHT * 0.5,
-      ARENA_WIDTH * 0.72
-    );
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(0,0,0,0.85)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
-  }
   ctx.restore();
 }
 
@@ -161,6 +144,38 @@ export function renderArena(ctx: CanvasRenderingContext2D, engine: GameEngine, b
     !engine.domainClash;
   drawFighter(ctx, engine.p2, p2InVoid, engine.getFighterConfig(engine.p2));
   drawFighter(ctx, engine.p1, p1InVoid, engine.getFighterConfig(engine.p1));
+
+  // Render active Naruto Shadow Clones!
+  if (engine.shadowClones.length > 0) {
+    const narutoBaseCfg = CHARACTERS.naruto;
+    for (const c of engine.shadowClones) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.92, Math.max(0.25, c.life / 2));
+      const fakeFighter: FighterState = {
+        ...engine.p1,
+        slot: c.ownerSlot,
+        characterId: 'naruto',
+        x: c.x,
+        y: c.y,
+        vx: c.vx,
+        vy: c.vy,
+        facing: c.facing,
+        awakened: c.kurama,
+        superAwakened: false,
+        activeAction: c.attackCd > 0.55 ? { type: 'm1', elapsed: 0.08, windup: 0.04, duration: 0.2, hasHit: true, multiHitCount: 0 } : null,
+        afterimages: [],
+        animTime: c.animTime,
+      };
+      drawFighter(ctx, fakeFighter, false, narutoBaseCfg);
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = c.kurama ? '#FDE047' : '#CBD5E1';
+      ctx.font = 'bold 11px ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.kurama ? 'KURAMA CLONE' : 'CLONE', c.x, c.y - 108);
+      ctx.restore();
+    }
+  }
 
   for (const p of engine.projectiles) {
     drawProjectileJJS(ctx, engine, p);
@@ -498,12 +513,19 @@ function drawTransformCinematic(ctx: CanvasRenderingContext2D, engine: GameEngin
     ctx.fill();
     ctx.stroke();
 
-    // Glowing Crimson Kurama Slit Eyes
+    // Glowing Crimson Kurama Slit Eyes (fast layered glow, zero shadowBlur lag)
     ctx.globalAlpha = fade;
-    ctx.fillStyle = '#EF4444';
-    ctx.shadowColor = '#EF4444';
-    ctx.shadowBlur = 24;
     for (const side of [-1, 1]) {
+      ctx.fillStyle = 'rgba(239,68,68,0.4)';
+      ctx.beginPath();
+      ctx.moveTo(side * 22, -32);
+      ctx.lineTo(side * 104, -60);
+      ctx.lineTo(side * 92, -8);
+      ctx.lineTo(side * 28, 2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#EF4444';
       ctx.beginPath();
       ctx.moveTo(side * 28, -28);
       ctx.lineTo(side * 96, -54);
@@ -516,9 +538,7 @@ function drawTransformCinematic(ctx: CanvasRenderingContext2D, engine: GameEngin
       ctx.beginPath();
       ctx.ellipse(side * 62, -26, 4.5, 19, side * 0.22, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#EF4444';
     }
-    ctx.shadowBlur = 0;
     ctx.restore();
 
     // Expanding Seal Ring
@@ -531,72 +551,211 @@ function drawTransformCinematic(ctx: CanvasRenderingContext2D, engine: GameEngin
     // Bold Anime Title Banner
     ctx.font = '900 54px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 8;
+    ctx.strokeText(isBaryon ? 'BARYON MODE!' : 'NINE-TAILS UNLEASHED!', cx, ARENA_HEIGHT - 120);
     ctx.fillStyle = '#FFFFFF';
-    ctx.shadowColor = primary;
-    ctx.shadowBlur = 28;
     ctx.fillText(isBaryon ? 'BARYON MODE!' : 'NINE-TAILS UNLEASHED!', cx, ARENA_HEIGHT - 120);
     ctx.font = '700 22px ui-sans-serif, system-ui, sans-serif';
     ctx.fillStyle = glow;
     ctx.fillText(isBaryon ? 'KURAMA FINAL FORM' : 'KURAMA CHAKRA AWAKENING', cx, ARENA_HEIGHT - 84);
-    ctx.shadowBlur = 0;
   } else {
-    // Super Sonic / Hyper Sonic Chaos Emerald Transformation Cutscene
+    // Super Sonic / Hyper Sonic Chaos Emerald Transformation Cutscene (3-phase anime burst)
     const isHyper = cin.kind === 'hyper-sonic';
-    const emeraldColors = ['#10B981', '#EF4444', '#38BDF8', '#FACC15', '#A855F7', '#F97316', '#E2E8F0'];
-    const mainCol = isHyper ? emeraldColors[Math.floor(t * 14) % emeraldColors.length] : '#FACC15';
+    const emeraldColors = ['#10B981', '#EF4444', '#38BDF8', '#FACC15', '#A855F7', '#F97316', '#F8FAFC'];
+    const mainCol = isHyper ? emeraldColors[Math.floor(t * 16) % emeraldColors.length] : '#FACC15';
+    const glowCol = isHyper ? '#38BDF8' : '#FEF08A';
+    const flash = p > 0.36 && p < 0.54 ? 1 - Math.abs(p - 0.45) / 0.09 : 0;
 
-    const bg = ctx.createRadialGradient(cx, cy, 16, cx, cy, 760);
-    bg.addColorStop(0, `${mainCol}88`);
-    bg.addColorStop(0.55, 'rgba(10,16,32,0.82)');
-    bg.addColorStop(1, 'rgba(5,7,16,0.92)');
+    // Dramatic dark storm backdrop warming to golden radiance
+    const bg = ctx.createRadialGradient(cx, cy - 30, 12, cx, cy, 820);
+    bg.addColorStop(0, p > 0.38 ? `${mainCol}CC` : 'rgba(14,165,233,0.42)');
+    bg.addColorStop(0.45, p > 0.38 ? 'rgba(120,53,15,0.68)' : 'rgba(15,23,42,0.88)');
+    bg.addColorStop(1, 'rgba(3,5,12,0.96)');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
-    // Radiating speed lines
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 20; i++) {
-      const a = (i * Math.PI * 2) / 20 + t * 2.5;
-      ctx.globalAlpha = 0.25 * fade;
+    // Rising vertical energy pillar after Chaos Emerald convergence
+    if (p > 0.35) {
+      const pillarW = (1 - Math.min(1, (p - 0.35) * 1.4)) * 220 + 180;
+      const pilGrad = ctx.createLinearGradient(cx - pillarW, 0, cx + pillarW, 0);
+      pilGrad.addColorStop(0, 'rgba(255,255,255,0)');
+      pilGrad.addColorStop(0.32, `${mainCol}88`);
+      pilGrad.addColorStop(0.5, '#FFFFFF');
+      pilGrad.addColorStop(0.68, `${mainCol}88`);
+      pilGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.globalAlpha = 0.72 * fade;
+      ctx.fillStyle = pilGrad;
+      ctx.fillRect(cx - pillarW, 0, pillarW * 2, ARENA_HEIGHT);
+      ctx.globalAlpha = fade;
+    }
+
+    // Radiating anime speed lines
+    ctx.strokeStyle = p > 0.38 ? glowCol : '#7DD3FC';
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI * 2) / 24 + t * (p > 0.38 ? 3.8 : 1.6);
+      const inner = 95 + (i % 3) * 48;
+      ctx.lineWidth = i % 3 === 0 ? 4.5 : 2;
+      ctx.globalAlpha = (i % 3 === 0 ? 0.55 : 0.25) * fade;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 140, cy + Math.sin(a) * 140);
-      ctx.lineTo(cx + Math.cos(a) * 680, cy + Math.sin(a) * 680);
+      ctx.moveTo(cx + Math.cos(a) * inner, cy - 25 + Math.sin(a) * inner * 0.72);
+      ctx.lineTo(cx + Math.cos(a) * 760, cy - 25 + Math.sin(a) * 760);
       ctx.stroke();
     }
     ctx.globalAlpha = fade;
 
-    // 7 Orbiting Chaos Emeralds
-    const orbitR = 120 + (1 - Math.min(1, p * 1.4)) * 180;
+    // Crackling Chaos Lightning Arcs (layered stroke, zero shadowBlur lag)
+    for (let b = 0; b < 6; b++) {
+      const baseA = (b * Math.PI * 2) / 6 + Math.floor(t * 20) * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 30);
+      let lx = cx;
+      let ly = cy - 30;
+      for (let s = 1; s <= 5; s++) {
+        lx += Math.cos(baseA + (Math.random() - 0.5) * 0.7) * 58;
+        ly += Math.sin(baseA + (Math.random() - 0.5) * 0.7) * 44;
+        ctx.lineTo(lx, ly);
+      }
+      ctx.strokeStyle = mainCol;
+      ctx.lineWidth = 7;
+      ctx.globalAlpha = 0.4 * fade;
+      ctx.stroke();
+      ctx.strokeStyle = isHyper ? '#FFFFFF' : '#FEF08A';
+      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = fade;
+      ctx.stroke();
+    }
+
+    // Heroic Center Silhouette with UPWARD Swept Super Sonic Quills!
+    ctx.save();
+    ctx.translate(cx, cy - 18 + Math.sin(t * 14) * 6);
+    const transformed = p > 0.36;
+    const auraScale = transformed ? 1.18 + Math.sin(t * 28) * 0.08 : 0.94;
+    ctx.scale(auraScale, auraScale);
+
+    const auraColor = transformed ? mainCol : '#38BDF8';
+    ctx.fillStyle = auraColor;
+    ctx.globalAlpha = (transformed ? 0.42 : 0.25) * fade;
+    ctx.beginPath();
+    ctx.arc(0, -10, 148, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = (transformed ? 0.82 : 0.45) * fade;
+    ctx.beginPath();
+    ctx.moveTo(0, -142);
+    ctx.lineTo(44, -74);
+    ctx.lineTo(94, -108);
+    ctx.lineTo(68, -28);
+    ctx.lineTo(108, -26);
+    ctx.lineTo(60, 26);
+    ctx.lineTo(48, 108);
+    ctx.lineTo(-48, 108);
+    ctx.lineTo(-60, 26);
+    ctx.lineTo(-108, -26);
+    ctx.lineTo(-68, -28);
+    ctx.lineTo(-94, -108);
+    ctx.lineTo(-44, -74);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = transformed ? mainCol : '#2563EB';
+    ctx.beginPath();
+    ctx.arc(0, -28, 38, 0, Math.PI * 2);
+    ctx.moveTo(-22, -52);
+    ctx.lineTo(0, transformed ? -128 : -88);
+    ctx.lineTo(22, -52);
+    ctx.moveTo(-26, -34);
+    ctx.lineTo(-82, transformed ? -88 : -16);
+    ctx.lineTo(-22, -8);
+    ctx.moveTo(26, -34);
+    ctx.lineTo(82, transformed ? -88 : -16);
+    ctx.lineTo(22, -8);
+    ctx.fill();
+
+    // Glowing Crimson Super Sonic Eyes!
+    ctx.fillStyle = transformed ? '#EF4444' : '#34D399';
+    ctx.beginPath();
+    ctx.moveTo(-22, -34);
+    ctx.lineTo(-5, -24);
+    ctx.lineTo(-20, -18);
+    ctx.closePath();
+    ctx.moveTo(22, -34);
+    ctx.lineTo(5, -24);
+    ctx.lineTo(20, -18);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = transformed ? mainCol : '#1D4ED8';
+    ctx.beginPath();
+    ctx.roundRect(-24, 14, 48, 66, 16);
+    ctx.fill();
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath();
+    ctx.ellipse(0, 42, 13, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 7 Orbiting Beveled Chaos Emeralds spiraling IN then bursting OUT
+    const orbitR = p < 0.36
+      ? 280 - (p / 0.36) * 230
+      : 120 + ((p - 0.36) / 0.64) * 190;
     for (let i = 0; i < 7; i++) {
-      const a = (i * Math.PI * 2) / 7 + t * 7.5;
+      const a = (i * Math.PI * 2) / 7 + t * 8.5;
       const ex = cx + Math.cos(a) * orbitR;
-      const ey = cy + Math.sin(a) * orbitR * 0.55;
+      const ey = cy - 20 + Math.sin(a) * orbitR * 0.48;
       ctx.save();
       ctx.translate(ex, ey);
       ctx.fillStyle = emeraldColors[i];
-      ctx.shadowColor = emeraldColors[i];
-      ctx.shadowBlur = 18;
+      ctx.globalAlpha = 0.35 * fade;
       ctx.beginPath();
-      ctx.moveTo(0, -18);
-      ctx.lineTo(14, -4);
-      ctx.lineTo(9, 16);
-      ctx.lineTo(-9, 16);
-      ctx.lineTo(-14, -4);
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = fade;
+      ctx.beginPath();
+      ctx.moveTo(0, -22);
+      ctx.lineTo(17, -5);
+      ctx.lineTo(11, 18);
+      ctx.lineTo(-11, 18);
+      ctx.lineTo(-17, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath();
+      ctx.moveTo(0, -17);
+      ctx.lineTo(8, -5);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(-8, -5);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
 
-    ctx.font = '900 58px ui-sans-serif, system-ui, sans-serif';
+    if (p > 0.35) {
+      const rp = (p - 0.35) / 0.65;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = Math.max(2, (1 - rp) * 16);
+      ctx.globalAlpha = (1 - rp) * 0.9 * fade;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 10, 80 + rp * 540, 45 + rp * 250, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = fade;
+    }
+
+    if (flash > 0) {
+      ctx.fillStyle = `rgba(255,255,240,${flash * 0.78})`;
+      ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+    }
+
+    ctx.font = '900 64px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
+    ctx.strokeStyle = mainCol;
+    ctx.lineWidth = 10;
+    ctx.strokeText(isHyper ? 'HYPER SONIC!' : 'SUPER SONIC!', cx, ARENA_HEIGHT - 122);
     ctx.fillStyle = '#FFFFFF';
-    ctx.shadowColor = mainCol;
-    ctx.shadowBlur = 28;
-    ctx.fillText(isHyper ? 'HYPER SONIC!' : 'SUPER SONIC!', cx, ARENA_HEIGHT - 120);
-    ctx.font = '700 22px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(isHyper ? 'HYPER SONIC!' : 'SUPER SONIC!', cx, ARENA_HEIGHT - 122);
+    ctx.font = '800 22px ui-sans-serif, system-ui, sans-serif';
     ctx.fillStyle = mainCol;
-    ctx.fillText(isHyper ? 'PRISM OVERDRIVE' : 'CHAOS EMERALDS UNLEASHED', cx, ARENA_HEIGHT - 84);
-    ctx.shadowBlur = 0;
+    ctx.fillText(isHyper ? 'SEVEN SUPER EMERALDS · PRISM OVERDRIVE' : 'SEVEN CHAOS EMERALDS UNLEASHED', cx, ARENA_HEIGHT - 84);
   }
 
   ctx.restore();

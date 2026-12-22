@@ -232,6 +232,7 @@ export interface CustomCharacterDef {
   specialName: string;
   specialCooldown: number;
   specialSummary: string;
+  specialKind?: 'blink-ambush' | 'energy-blast' | 'heal-burst' | 'speed-surge';
   awakeningName: string;
   awakeningTitle: string;
   awakeningDuration: number;
@@ -458,6 +459,30 @@ export function defaultMoveRecipe(partial?: Partial<CustomMoveRecipe>): CustomMo
     hitstop: false,
     callout: '',
     ...partial,
+  };
+}
+
+export function makeBlankCustomMove(num: number): CustomMoveDef {
+  return {
+    name: `My Move ${num}`,
+    kind: 'slash-wave',
+    damage: 28,
+    cooldown: 5.5,
+    range: 420,
+    guardBreak: false,
+    unblockable: false,
+    color: '#38BDF8',
+    accentColor: '#FFFFFF',
+    summary: 'Built completely from scratch.',
+    recipe: defaultMoveRecipe({
+      enabled: true,
+      delivery: 'projectile',
+      shape: 'orb',
+      hitCount: 1,
+      speed: 820,
+      size: 48,
+      callout: `MY MOVE ${num}!`,
+    }),
   };
 }
 

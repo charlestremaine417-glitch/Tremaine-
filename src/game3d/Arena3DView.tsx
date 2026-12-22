@@ -1872,7 +1872,7 @@ export function Arena3DView({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.22;
-    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5);
+    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.25);
     let lastDomainPixelState = false;
     renderer.setPixelRatio(basePixelRatio);
     renderer.shadowMap.enabled = !isSoftwareGl;

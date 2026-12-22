@@ -1,5 +1,7 @@
-import { Shield, ChevronLeft, ChevronRight, ArrowUp } from 'lucide-react';
+import { useState } from 'react';
+import { Shield, ChevronLeft, ChevronRight, ArrowUp, Sparkles, Users } from 'lucide-react';
 import { MAHORAGA_MOVES } from '../game/characters';
+import { getCharacterForms, getFormLabelTitle } from '../game/characterForms';
 import { SUPER_ULTIMATES, SuperUltConfig, getSuperAwakenedMoves } from '../game/superUltimates';
 import { CharacterConfig, HudSnapshot } from '../game/types';
 
@@ -21,6 +23,9 @@ interface HotbarHUDProps {
   onTouchJump: () => void;
   onPushClash: () => void;
   onBlackHoleHoldChange?: (held: boolean) => void;
+  isCustom?: boolean;
+  onSelectForm?: (formId: string) => void;
+  onSpawnClones?: () => void;
 }
 
 export function HotbarHUD({
@@ -41,11 +46,22 @@ export function HotbarHUD({
   onTouchJump,
   onPushClash,
   onBlackHoleHoldChange,
+  isCustom = false,
+  onSelectForm,
+  onSpawnClones,
 }: HotbarHUDProps) {
+  const [formsOpen, setFormsOpen] = useState(false);
   const { p1 } = hud;
   const su = superUltOverride ?? SUPER_ULTIMATES[character.id];
+  const charForms = isCustom ? null : getCharacterForms(character.id);
+  const activeForm = charForms
+    ? charForms.find((fm) => fm.id === p1.activeFormId) ?? charForms[0]
+    : null;
+  const nonDefaultForm = Boolean(charForms && activeForm && activeForm.id !== charForms[0].id);
   const moves = p1.mahoragaActive
     ? MAHORAGA_MOVES
+    : nonDefaultForm && activeForm
+    ? activeForm.moves
     : p1.superAwakened
     ? getSuperAwakenedMoves(character)
     : p1.awakened
@@ -193,6 +209,116 @@ export function HotbarHUD({
                 : 'HOLD BUTTON (OR HOLD H) · USES ALL HP'}
             </span>
           </button>
+        )}
+
+        {/* Naruto Shadow Clone Button */}
+        {!isCustom && character.id === 'naruto' && onSpawnClones && (
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onSpawnClones}
+              disabled={(p1.cloneCooldown ?? 0) > 0.05}
+              className={`flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-extrabold tracking-wide shadow-lg transition-transform active:scale-95 cursor-pointer ${
+                (p1.cloneCooldown ?? 0) > 0.05
+                  ? 'border-slate-700 bg-slate-900/80 text-slate-400 cursor-not-allowed'
+                  : 'border-amber-300 bg-amber-500 text-slate-950 hover:bg-amber-400'
+              }`}
+              title="Spawn Shadow Clones to fight beside you (Click or press C)"
+            >
+              <Users className="h-3.5 w-3.5" />
+              {(p1.cloneCooldown ?? 0) > 0.05
+                ? `CLONE (${(p1.cloneCooldown ?? 0).toFixed(1)}s)`
+                : `SPAWN CLONES [C]${(p1.activeClones ?? 0) > 0 ? ` · ${p1.activeClones} ACTIVE` : ''}`}
+            </button>
+          </div>
+        )}
+
+        {/* Sonic 7 Chaos Emeralds Bar */}
+        {!isCustom && character.id === 'sonic' && charForms && onSelectForm && (
+          <div className="pointer-events-auto flex flex-col items-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-700/80 bg-[#080d18]/90 px-2 py-1 shadow-xl">
+              <span className="mr-1 text-[10px] font-extrabold tracking-wider text-sky-300">
+                EMERALDS [V]
+              </span>
+              {charForms.map((em) => {
+                const active = activeForm?.id === em.id;
+                return (
+                  <button
+                    key={em.id}
+                    type="button"
+                    onClick={() => onSelectForm(em.id)}
+                    title={`${em.label}: ${em.powerNote}`}
+                    className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-extrabold transition-all cursor-pointer ${
+                      active
+                        ? 'scale-105 border-white text-slate-950 shadow-md'
+                        : 'border-white/15 bg-black/50 text-slate-200 hover:border-white/50'
+                    }`}
+                    style={
+                      active
+                        ? { backgroundColor: em.color }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="inline-block h-2.5 w-2.5 rotate-45 rounded-[1px] border border-white/60"
+                      style={{ backgroundColor: em.color }}
+                    />
+                    <span className="hidden sm:inline">{em.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {activeForm && (
+              <span className="text-[10px] font-bold drop-shadow" style={{ color: activeForm.color }}>
+                {activeForm.label.toUpperCase()} · {activeForm.powerNote}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Goku & Tanjiro Forms Switcher Button + Expandable Bar */}
+        {!isCustom && (character.id === 'goku' || character.id === 'tanjiro') && charForms && onSelectForm && (
+          <div className="pointer-events-auto flex flex-col items-center gap-1">
+            {formsOpen && (
+              <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-700/80 bg-[#080d18]/95 px-2 py-1.5 shadow-xl">
+                {charForms.map((fm) => {
+                  const active = activeForm?.id === fm.id;
+                  return (
+                    <button
+                      key={fm.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectForm(fm.id);
+                        setFormsOpen(false);
+                      }}
+                      title={`${fm.label}: ${fm.powerNote}`}
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-extrabold transition-all cursor-pointer ${
+                        active
+                          ? 'border-white text-slate-950 shadow-md'
+                          : 'border-white/15 bg-black/50 text-slate-200 hover:border-white/50'
+                      }`}
+                      style={active ? { backgroundColor: fm.color } : undefined}
+                    >
+                      {fm.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setFormsOpen((v) => !v)}
+              className="flex items-center gap-1.5 rounded-lg border px-3.5 py-1 text-xs font-extrabold tracking-wide text-slate-950 shadow-lg transition-transform active:scale-95 cursor-pointer"
+              style={{
+                backgroundColor: activeForm?.color ?? character.primaryColor,
+                borderColor: '#ffffff',
+              }}
+              title="Open Forms menu or press V to cycle forms"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {getFormLabelTitle(character.id)}: {(activeForm?.label ?? 'Base').toUpperCase()} [V]
+            </button>
+          </div>
         )}
 
         {/* JJS Awakening Title + Gauge + Twin JJS Sub-Bars (Dash & Passive/Projection) */}

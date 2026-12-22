@@ -238,6 +238,26 @@ export interface FighterState {
     chainCount?: number;
     chainMax?: number;
   } | null;
+  activeFormId?: string | null;
+  cloneCooldown?: number;
+}
+
+export interface ShadowClone {
+  id: number;
+  ownerSlot: 'p1' | 'p2';
+  characterId: CharacterId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  hp: number;
+  maxHp: number;
+  life: number;
+  maxLife: number;
+  attackCd: number;
+  animTime: number;
+  kurama: boolean;
 }
 
 export interface Projectile {
@@ -362,6 +382,9 @@ export interface HudSnapshot {
     superUlt?: number;
     blackHoleCharge?: number;
     blackHoleUsed?: boolean;
+    activeFormId?: string | null;
+    cloneCooldown?: number;
+    activeClones?: number;
   };
   p2: {
     hp: number;
