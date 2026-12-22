@@ -20,6 +20,7 @@ import { SUPER_ULTIMATES, getSuperAwakenedMoves } from './game/superUltimates';
 import { ARENA_HEIGHT, ARENA_WIDTH, GameEngine, InputFlags } from './game/engine';
 import { renderArena } from './game/renderer';
 import { Arena3DView } from './game3d/Arena3DView';
+import { BloxFruitsView } from './game3d/BloxFruitsView';
 import { ServerKind } from './game3d/netTypes';
 import { AIDifficulty, CharacterId, GameMode, GameScreenState, HudSnapshot } from './game/types';
 
@@ -396,6 +397,16 @@ export default function App() {
     setMuted(next);
   };
 
+  if (screen === 'PLAYING_BLOX_FRUITS') {
+    return (
+      <BloxFruitsView
+        onLeave={() => {
+          setScreen('TITLE_MENU');
+        }}
+      />
+    );
+  }
+
   if (screen === 'PLAYING_3D' && server3D) {
     return (
       <Arena3DView
@@ -505,6 +516,7 @@ export default function App() {
             setServer3D({ kind: 'private', roomCode: code, createPrivate: false });
             setScreen('PLAYING_3D');
           }}
+          onEnterBloxFruits={() => setScreen('PLAYING_BLOX_FRUITS')}
         />
         {creatorState.open && (
           <CreatorStudioModal

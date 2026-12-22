@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -38,6 +38,7 @@ interface CharacterSelectProps {
   onEnter3DPublic: (roomCode?: string) => void;
   onCreate3DPrivate: () => void;
   onJoin3DPrivate: (code: string) => void;
+  onEnterBloxFruits: () => void;
 }
 
 export function CharacterSelect({
@@ -66,6 +67,7 @@ export function CharacterSelect({
   onEnter3DPublic,
   onCreate3DPrivate,
   onJoin3DPrivate,
+  onEnterBloxFruits,
 }: CharacterSelectProps) {
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
   const [rosterFilter, setRosterFilter] = useState<'all' | 'jjk' | 'crossover'>('all');
@@ -136,6 +138,14 @@ export function CharacterSelect({
             <span className="font-mono-tabular">
               Best Combo: <strong className="text-slate-100">{bestCombo} Hits</strong>
             </span>
+            <button
+              type="button"
+              onClick={onEnterBloxFruits}
+              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition-all hover:brightness-110 cursor-pointer shadow-lg shadow-amber-500/20"
+            >
+              <Anchor className="h-3.5 w-3.5" />
+              Blox Fruits 3D
+            </button>
             <button
               type="button"
               onClick={() => onOpenCreator('character', null)}

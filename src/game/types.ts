@@ -39,11 +39,18 @@ export type CharacterId =
   | 'luffy'
   | 'ichigo'
   | 'tanjiro'
-  | 'deku';
+  | 'deku'
+  | 'sonic';
 
 export type GameMode = 'vs-ai' | 'training' | 'local-2p';
 export type AIDifficulty = 'casual' | 'sorcerer' | 'special-grade' | 'extreme';
-export type GameScreenState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER' | 'PLAYING_3D';
+export type GameScreenState =
+  | 'TITLE_MENU'
+  | 'PLAYING'
+  | 'PAUSED'
+  | 'GAME_OVER'
+  | 'PLAYING_3D'
+  | 'PLAYING_BLOX_FRUITS';
 
 export type MoveTag = 'USE TWICE' | 'USE THRICE' | 'USE 4X' | 'TARGET' | 'HOLD' | 'SPECIAL' | 'DIRECTION' | 'HIT' | 'DOMAIN';
 

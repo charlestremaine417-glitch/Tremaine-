@@ -83,6 +83,12 @@ export class GameEngine {
   public shakeDirY = 0;
   public shakeTime = 0;
   public blackFlashInvertTimer = 0;
+  public transformCinematic: {
+    owner: 'p1' | 'p2';
+    kind: 'kurama' | 'baryon' | 'super-sonic' | 'hyper-sonic';
+    timer: number;
+    maxTimer: number;
+  } | null = null;
   public domainActive: {
     owner: 'p1' | 'p2';
     title: string;
@@ -299,6 +305,12 @@ export class GameEngine {
 
     if (this.blackFlashInvertTimer > 0) {
       this.blackFlashInvertTimer -= dt;
+    }
+    if (this.transformCinematic) {
+      this.transformCinematic.timer -= dt;
+      if (this.transformCinematic.timer <= 0) {
+        this.transformCinematic = null;
+      }
     }
 
     if (this.shakeAmount > 0) {
@@ -1162,6 +1174,22 @@ export class GameEngine {
       this.spawnExplosion(f.x, f.y - 56, su.color, su.accentColor, 20);
       this.triggerCallout(`SUPER ULTIMATE: ${su.title}!`, su.color, 2.7);
 
+      if (f.characterId === 'naruto') {
+        this.transformCinematic = {
+          owner: f.slot,
+          kind: 'baryon',
+          timer: 1.45,
+          maxTimer: 1.45,
+        };
+      } else if (f.characterId === 'sonic') {
+        this.transformCinematic = {
+          owner: f.slot,
+          kind: 'hyper-sonic',
+          timer: 1.35,
+          maxTimer: 1.35,
+        };
+      }
+
       const targetX = Math.max(STAGE_LEFT + 40, Math.min(STAGE_RIGHT - 40, foe.x));
       if (f.characterId === 'yuki') {
         f.blackHoleCharge = 0;
@@ -1417,6 +1445,35 @@ export class GameEngine {
     this.spawnRing(f.x, f.y - 45, cfg.awakeningColor, 340);
     this.spawnExplosion(f.x, f.y - 52, cfg.primaryColor, '#FFFFFF', 22);
     this.triggerCallout(cfg.awakeningTitle, cfg.primaryColor, 2.4);
+
+    if (f.characterId === 'naruto') {
+      this.transformCinematic = {
+        owner: f.slot,
+        kind: 'kurama',
+        timer: 1.55,
+        maxTimer: 1.55,
+      };
+      this.blackFlashInvertTimer = 0.14;
+      this.shakeAmount = 26;
+      this.chromaticAmount = Math.max(this.chromaticAmount, 1.35);
+      for (let t = 0; t < 9; t++) {
+        this.spawnRing(f.x, f.y - 50, t % 2 === 0 ? '#F97316' : '#EF4444', 110 + t * 28);
+      }
+      this.spawnFloatingText(f.x, f.y - 122, 'NINE-TAILS UNLEASHED!', '#F97316');
+    } else if (f.characterId === 'sonic') {
+      this.transformCinematic = {
+        owner: f.slot,
+        kind: 'super-sonic',
+        timer: 1.35,
+        maxTimer: 1.35,
+      };
+      this.shakeAmount = 22;
+      this.chromaticAmount = Math.max(this.chromaticAmount, 1.1);
+      for (let e = 0; e < 7; e++) {
+        this.spawnRing(f.x, f.y - 50, e % 2 === 0 ? '#FACC15' : '#10B981', 90 + e * 30);
+      }
+      this.spawnFloatingText(f.x, f.y - 122, 'SUPER SONIC!', '#FACC15');
+    }
 
     if (f.characterId === 'hakari') {
       f.jackpotSpinTimer = 2.4;

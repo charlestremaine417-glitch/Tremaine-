@@ -6532,6 +6532,7 @@ export const CHARACTER_LIST: CharacterConfig[] = [
   CHARACTERS.ichigo,
   CHARACTERS.tanjiro,
   CHARACTERS.deku,
+  CHARACTERS.sonic,
 ];
 
 export const MAHORAGA_MOVES: [MoveDefinition, MoveDefinition, MoveDefinition, MoveDefinition] = [

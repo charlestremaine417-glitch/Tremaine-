@@ -411,9 +411,195 @@ export function renderArena(ctx: CanvasRenderingContext2D, engine: GameEngine, b
     ctx.restore();
   }
 
+  if (engine.transformCinematic) {
+    drawTransformCinematic(ctx, engine);
+  }
+
   ctx.restore();
 
   applyChromaticAberration2D(ctx, engine.chromaticAmount, engine.shakeTime);
+}
+
+function drawTransformCinematic(ctx: CanvasRenderingContext2D, engine: GameEngine) {
+  const cin = engine.transformCinematic!;
+  const p = 1 - Math.max(0, cin.timer / Math.max(0.01, cin.maxTimer));
+  const fade = p < 0.15 ? p / 0.15 : p > 0.78 ? (1 - p) / 0.22 : 1;
+  const cx = ARENA_WIDTH / 2;
+  const cy = ARENA_HEIGHT / 2;
+  const t = engine.matchTimer;
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+
+  if (cin.kind === 'kurama' || cin.kind === 'baryon') {
+    const isBaryon = cin.kind === 'baryon';
+    const primary = isBaryon ? '#EF4444' : '#F97316';
+    const core = isBaryon ? '#09090B' : '#FEF08A';
+    const glow = isBaryon ? '#F97316' : '#FACC15';
+
+    // Fiery dramatic backdrop
+    const bg = ctx.createRadialGradient(cx, cy + 40, 20, cx, cy, 760);
+    bg.addColorStop(0, isBaryon ? 'rgba(220,38,38,0.68)' : 'rgba(249,115,22,0.64)');
+    bg.addColorStop(0.55, 'rgba(30,6,6,0.78)');
+    bg.addColorStop(1, 'rgba(5,3,6,0.92)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+    // 9 Giant Erupting Fiery Fox Tails fanning across the whole screen
+    const flare = Math.min(1, p * 2.2);
+    for (let i = 0; i < 9; i++) {
+      const ang = -Math.PI * 0.88 + (i / 8) * Math.PI * 0.76 + Math.sin(t * 9 + i * 0.9) * 0.05;
+      const len = (240 + (i % 2 === 0 ? 110 : 70)) * flare;
+      const tx = cx + Math.cos(ang) * len;
+      const ty = cy + 120 + Math.sin(ang) * len;
+      const ctrlX = cx + Math.cos(ang - 0.14) * len * 0.58;
+      const ctrlY = cy + 120 + Math.sin(ang + Math.sin(t * 7 + i) * 0.18) * len * 0.58;
+
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = 44 * (1 - p * 0.12);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 125);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tx, ty);
+      ctx.stroke();
+
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 125);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, tx, ty);
+      ctx.stroke();
+    }
+
+    // Colossal Kurama Fox Head silhouette
+    ctx.save();
+    ctx.translate(cx, cy - 10);
+    ctx.scale(0.85 + flare * 0.25, 0.85 + flare * 0.25);
+    ctx.fillStyle = core;
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    // Left fox ear
+    ctx.moveTo(-125, -40);
+    ctx.lineTo(-165, -205);
+    ctx.lineTo(-55, -105);
+    // Top brow
+    ctx.lineTo(55, -105);
+    // Right fox ear
+    ctx.lineTo(165, -205);
+    ctx.lineTo(125, -40);
+    // Snout cheeks
+    ctx.lineTo(150, 28);
+    ctx.lineTo(48, 125);
+    ctx.lineTo(-48, 125);
+    ctx.lineTo(-150, 28);
+    ctx.closePath();
+    ctx.globalAlpha = 0.72 * fade;
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing Crimson Kurama Slit Eyes
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = '#EF4444';
+    ctx.shadowColor = '#EF4444';
+    ctx.shadowBlur = 24;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * 28, -28);
+      ctx.lineTo(side * 96, -54);
+      ctx.lineTo(side * 86, -12);
+      ctx.lineTo(side * 34, -4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#09090B';
+      ctx.beginPath();
+      ctx.ellipse(side * 62, -26, 4.5, 19, side * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#EF4444';
+    }
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    // Expanding Seal Ring
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 110 + p * 360, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Bold Anime Title Banner
+    ctx.font = '900 54px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = primary;
+    ctx.shadowBlur = 28;
+    ctx.fillText(isBaryon ? 'BARYON MODE!' : 'NINE-TAILS UNLEASHED!', cx, ARENA_HEIGHT - 120);
+    ctx.font = '700 22px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = glow;
+    ctx.fillText(isBaryon ? 'KURAMA FINAL FORM' : 'KURAMA CHAKRA AWAKENING', cx, ARENA_HEIGHT - 84);
+    ctx.shadowBlur = 0;
+  } else {
+    // Super Sonic / Hyper Sonic Chaos Emerald Transformation Cutscene
+    const isHyper = cin.kind === 'hyper-sonic';
+    const emeraldColors = ['#10B981', '#EF4444', '#38BDF8', '#FACC15', '#A855F7', '#F97316', '#E2E8F0'];
+    const mainCol = isHyper ? emeraldColors[Math.floor(t * 14) % emeraldColors.length] : '#FACC15';
+
+    const bg = ctx.createRadialGradient(cx, cy, 16, cx, cy, 760);
+    bg.addColorStop(0, `${mainCol}88`);
+    bg.addColorStop(0.55, 'rgba(10,16,32,0.82)');
+    bg.addColorStop(1, 'rgba(5,7,16,0.92)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+    // Radiating speed lines
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 20; i++) {
+      const a = (i * Math.PI * 2) / 20 + t * 2.5;
+      ctx.globalAlpha = 0.25 * fade;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 140, cy + Math.sin(a) * 140);
+      ctx.lineTo(cx + Math.cos(a) * 680, cy + Math.sin(a) * 680);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = fade;
+
+    // 7 Orbiting Chaos Emeralds
+    const orbitR = 120 + (1 - Math.min(1, p * 1.4)) * 180;
+    for (let i = 0; i < 7; i++) {
+      const a = (i * Math.PI * 2) / 7 + t * 7.5;
+      const ex = cx + Math.cos(a) * orbitR;
+      const ey = cy + Math.sin(a) * orbitR * 0.55;
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.fillStyle = emeraldColors[i];
+      ctx.shadowColor = emeraldColors[i];
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(14, -4);
+      ctx.lineTo(9, 16);
+      ctx.lineTo(-9, 16);
+      ctx.lineTo(-14, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.font = '900 58px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = mainCol;
+    ctx.shadowBlur = 28;
+    ctx.fillText(isHyper ? 'HYPER SONIC!' : 'SUPER SONIC!', cx, ARENA_HEIGHT - 120);
+    ctx.font = '700 22px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = mainCol;
+    ctx.fillText(isHyper ? 'PRISM OVERDRIVE' : 'CHAOS EMERALDS UNLEASHED', cx, ARENA_HEIGHT - 84);
+    ctx.shadowBlur = 0;
+  }
+
+  ctx.restore();
 }
 
 function drawDomainClash(ctx: CanvasRenderingContext2D, engine: GameEngine) {
@@ -1540,6 +1726,72 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     // Unique Archetype Aura Silhouettes around every fighter
     const t = f.animTime;
     const s = isGiantScale ? 1.85 : 1.0;
+
+    // Naruto Nine-Tails / Kurama Transformation: 9 Animated Swaying Fiery Fox Tails + Cloak!
+    if (f.characterId === 'naruto' && f.awakened) {
+      const isBaryon = Boolean(f.superAwakened);
+      const tailOuter = isBaryon ? '#DC2626' : '#F97316';
+      const tailCore = isBaryon ? '#09090B' : '#FEF08A';
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      for (let i = 0; i < 9; i++) {
+        const spread = (i - 4) * 0.24;
+        const sway = Math.sin(t * 7.5 + i * 0.85) * 0.14;
+        const side = -f.facing;
+        const ang = (side === -1 ? Math.PI : 0) + spread + sway;
+        const len = (isBaryon ? 96 : 82) + (i % 2 === 0 ? 16 : 0);
+        const endX = Math.cos(ang) * len;
+        const endY = -36 + Math.sin(ang) * len * 0.72 - Math.abs(spread) * 24;
+        const cx1 = Math.cos(ang - 0.16 * side) * len * 0.55;
+        const cy1 = -36 + Math.sin(ang) * len * 0.4 - 18;
+
+        ctx.strokeStyle = tailOuter;
+        ctx.lineWidth = isBaryon ? 15 : 13;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -34);
+        ctx.quadraticCurveTo(cx1, cy1, endX, endY);
+        ctx.stroke();
+
+        ctx.strokeStyle = tailCore;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, -34);
+        ctx.quadraticCurveTo(cx1, cy1, endX, endY);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Sonic Orbiting Golden Rings & 7 Chaos Emeralds when Super / Hyper!
+    if (f.characterId === 'sonic') {
+      const emeraldColors = ['#10B981', '#EF4444', '#38BDF8', '#FACC15', '#A855F7', '#F97316', '#FFFFFF'];
+      ctx.save();
+      const count = f.awakened ? 7 : 3;
+      for (let i = 0; i < count; i++) {
+        const a = t * (f.awakened ? 5.6 : 3.4) + (i * Math.PI * 2) / count;
+        const ox = Math.cos(a) * (f.awakened ? 46 : 34);
+        const oy = -48 + Math.sin(a) * (f.awakened ? 24 : 14);
+        if (f.awakened) {
+          ctx.fillStyle = emeraldColors[i % emeraldColors.length];
+          ctx.beginPath();
+          ctx.moveTo(ox, oy - 7);
+          ctx.lineTo(ox + 6, oy);
+          ctx.lineTo(ox, oy + 7);
+          ctx.lineTo(ox - 6, oy);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(ox, oy, 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     if (auraProf.archetype === 'infinity-void') {
       // Gojo: Tilted rotating Limitless refraction rings & crisp cyan core glints
       ctx.globalAlpha = Math.min(0.9, 0.34 + intensity * 0.42);
@@ -2295,6 +2547,41 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
         ctx.beginPath();
         ctx.arc(-7, -106 + idleBob, 6, 0, Math.PI * 2);
         ctx.fill();
+      } else if (f.characterId === 'naruto' && f.awakened) {
+        // Glowing pointed Kurama Nine-Tails Fox Ears + crimson eye glint!
+        const earCol = f.superAwakened ? '#EF4444' : '#F97316';
+        ctx.fillStyle = earCol;
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 1.6;
+        for (const ex of [-10, 6]) {
+          ctx.beginPath();
+          ctx.moveTo(ex - 5, -104 + idleBob);
+          ctx.lineTo(ex, -124 + idleBob);
+          ctx.lineTo(ex + 6, -104 + idleBob);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (f.characterId === 'sonic') {
+        // Swept-back iconic hedgehog quills (blazing gold in Super Sonic, rainbow prism in Hyper Sonic!)
+        const prism = ['#FACC15', '#38BDF8', '#10B981', '#EC4899', '#FFFFFF'];
+        ctx.fillStyle = f.superAwakened
+          ? prism[Math.floor(f.animTime * 14) % prism.length]
+          : f.awakened
+          ? '#FACC15'
+          : '#1D4ED8';
+        ctx.strokeStyle = f.awakened ? '#FEF08A' : '#09090B';
+        ctx.lineWidth = 2;
+        const lift = f.awakened ? -14 : 0;
+        for (let q = 0; q < 3; q++) {
+          ctx.beginPath();
+          ctx.moveTo(-6, -98 + idleBob + q * 5);
+          ctx.lineTo(-34 - q * 3, -92 + idleBob + lift + q * 11);
+          ctx.lineTo(-10, -82 + idleBob + q * 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
       } else if (f.characterId === 'maki') {
         ctx.fillStyle = '#064E3B';
         ctx.beginPath();

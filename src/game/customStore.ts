@@ -439,6 +439,7 @@ export const BASE_TEMPLATE_OPTIONS: Array<{ id: CharacterId; label: string }> = 
   { id: 'ichigo', label: 'Ichigo (Bleach)' },
   { id: 'tanjiro', label: 'Tanjiro (Demon Slayer)' },
   { id: 'deku', label: 'Deku (My Hero)' },
+  { id: 'sonic', label: 'Sonic (Speed)' },
 ];
 
 export function defaultMoveRecipe(partial?: Partial<CustomMoveRecipe>): CustomMoveRecipe {
@@ -1016,12 +1017,70 @@ export function buildCustomSuperUltConfig(def: CustomCharacterDef): SuperUltConf
   };
 }
 
+function deriveMoveRecipeFromKind(m: CustomMoveDef): CustomMoveRecipe {
+  if (m.recipe) {
+    return defaultMoveRecipe({ ...m.recipe, enabled: true });
+  }
+  const byKind: Partial<Record<MoveKind, Partial<CustomMoveRecipe>>> = {
+    beam: { delivery: 'beam', shape: 'beam', hitCount: 3, size: 42, status: 'guard-shatter', shake: 18, hitstop: true },
+    'hold-beam': { delivery: 'beam', shape: 'beam', hitCount: 4, size: 48, status: 'burn', shake: 20, hitstop: true },
+    'slash-wave': { delivery: 'projectile', shape: 'crescent', hitCount: 1, speed: 880, size: 50 },
+    'world-slash': { delivery: 'beam', shape: 'cross-slash', hitCount: 2, size: 78, status: 'guard-shatter', shake: 24, hitstop: true },
+    'divergent-hit': { delivery: 'dash-strike', shape: 'cross-slash', hitCount: 2, size: 56, status: 'black-flash-chain', shake: 18, hitstop: true },
+    'pull-orb': { delivery: 'trap-zone', shape: 'vortex', hitCount: 3, size: 64, knockbackX: -220, knockbackY: -90, status: 'pull-in' },
+    'target-pull': { delivery: 'trap-zone', shape: 'vortex', hitCount: 3, size: 66, knockbackX: -240, knockbackY: -90, status: 'pull-in' },
+    'repel-blast': { delivery: 'nova', shape: 'ring', hitCount: 1, size: 96, knockbackX: 560, knockbackY: -280, shake: 18, hitstop: true },
+    'combo-rush': { delivery: 'dash-strike', shape: 'cross-slash', hitCount: 4, size: 54, shake: 14 },
+    'rapid-rush': { delivery: 'dash-strike', shape: 'shards', hitCount: 4, size: 50, shake: 12 },
+    'launcher-kick': { delivery: 'dash-strike', shape: 'spike', hitCount: 1, size: 54, knockbackX: 140, knockbackY: -540, shake: 15, hitstop: true },
+    'meteor-drop': { delivery: 'sky-drop', shape: 'star', hitCount: 2, size: 78, status: 'burn', shake: 22, hitstop: true },
+    'sky-break': { delivery: 'sky-drop', shape: 'pillar', hitCount: 3, size: 92, status: 'blind-invert', shake: 24, hitstop: true },
+    'supernova-burst': { delivery: 'nova', shape: 'star', hitCount: 2, size: 112, status: 'blind-invert', shake: 24, hitstop: true },
+    'speech-freeze': { delivery: 'trap-zone', shape: 'shards', hitCount: 3, size: 72, status: 'freeze', shake: 14 },
+    volley: { delivery: 'projectile', shape: 'star', hitCount: 3, speed: 920, size: 40, homing: true },
+    'target-swarm': { delivery: 'projectile', shape: 'shards', hitCount: 4, speed: 940, size: 38, homing: true },
+    'buff-surge': { delivery: 'self-aura', shape: 'ring', hitCount: 2, size: 96, status: 'speed-buff', shake: 12 },
+    'blitz-tackle': { delivery: 'teleport-ambush', shape: 'cross-slash', hitCount: 2, size: 58, status: 'blind-invert', shake: 18, hitstop: true },
+    'ground-slam': { delivery: 'nova', shape: 'pillar', hitCount: 1, size: 88, knockbackX: 280, knockbackY: -360, shake: 20, hitstop: true },
+  };
+  return defaultMoveRecipe({
+    enabled: true,
+    callout: m.name.toUpperCase(),
+    ...(byKind[m.kind] ?? { delivery: 'projectile', shape: 'orb', hitCount: 1, size: 48 }),
+  });
+}
+
+function normalizeMoveTuple(
+  list: [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef]
+): [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef] {
+  return list.map((m) => ({
+    ...m,
+    recipe: deriveMoveRecipeFromKind(m),
+  })) as [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef];
+}
+
+export function normalizeCustomCharacter(def: CustomCharacterDef): CustomCharacterDef {
+  const domColor = def.domain?.world?.horizonGlow || def.domain?.color || def.primaryColor || '#38BDF8';
+  return {
+    ...def,
+    baseMoves: normalizeMoveTuple(def.baseMoves),
+    awakenedMoves: normalizeMoveTuple(def.awakenedMoves),
+    superAwakenedMoves: normalizeMoveTuple(def.superAwakenedMoves),
+    domain: {
+      ...def.domain,
+      world: def.domain.world ?? defaultDomainWorld(domColor),
+      sureHit: def.domain.sureHit ?? defaultSureHitRecipe(domColor),
+    },
+  };
+}
+
 export function loadCustomFighters(): CustomCharacterDef[] {
   try {
     const raw = localStorage.getItem(STORAGE_CUSTOM_FIGHTERS);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => normalizeCustomCharacter(item as CustomCharacterDef));
   } catch {
     return [];
   }
@@ -1029,7 +1088,8 @@ export function loadCustomFighters(): CustomCharacterDef[] {
 
 export function saveCustomFighters(list: CustomCharacterDef[]): void {
   try {
-    localStorage.setItem(STORAGE_CUSTOM_FIGHTERS, JSON.stringify(list));
+    const normalized = list.map((item) => normalizeCustomCharacter(item));
+    localStorage.setItem(STORAGE_CUSTOM_FIGHTERS, JSON.stringify(normalized));
   } catch {
     // ignore storage quota errors
   }

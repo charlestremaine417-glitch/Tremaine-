@@ -37,6 +37,7 @@ import {
   getPresetMaps,
   makeDefaultCustomCharacter,
   makeDefaultCustomMap,
+  normalizeCustomCharacter,
 } from '../game/customStore';
 import { CustomDomainPreviewCanvas, CustomMovePreviewCanvas } from './CustomStudioPreviews';
 import { FighterPortrait } from './FighterPortrait';
@@ -202,14 +203,14 @@ export function CreatorStudioModal({
   };
 
   const handleSaveFighter = (equipP1 = false): CustomCharacterDef => {
-    const clean: CustomCharacterDef = {
+    const clean: CustomCharacterDef = normalizeCustomCharacter({
       ...draft,
       name: draft.name.trim() || 'Custom Sorcerer',
       updatedAt: Date.now(),
-    };
+    });
     onSaveFighter(clean, equipP1);
     setDraft(clean);
-    flashNotice(equipP1 ? `Saved & equipped ${clean.name}` : `Saved ${clean.name}`);
+    flashNotice(equipP1 ? `Saved & equipped ${clean.name} (custom moves active)` : `Saved ${clean.name}`);
     return clean;
   };
 
