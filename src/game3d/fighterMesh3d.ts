@@ -161,6 +161,12 @@ function createRobloxFaceDecal(
         ? '#38bdf8'
         : characterId === 'yuji'
         ? '#b45309'
+        : characterId === 'zoro'
+        ? '#22c55e'
+        : characterId === 'vegeta'
+        ? '#a855f7'
+        : characterId === 'sasuke'
+        ? '#ef4444'
         : primaryHex;
 
     for (const side of [-1, 1]) {
@@ -720,9 +726,9 @@ export function createFighterRig3D(characterId: CharacterId, playerName: string,
     const forearm = new THREE.Mesh(forearmGeo, bareArms ? skinMat : outfitMat);
     forearm.position.y = -0.17;
     forearm.castShadow = true;
-    const wrist = new THREE.Mesh(wristCuffGeo, characterId === 'yuki' ? mat(makeMat('#881337', 0.55)) : accentMat);
+    const wrist = new THREE.Mesh(wristCuffGeo, characterId === 'yuki' ? mat(makeMat('#881337', 0.55)) : characterId === 'saitama' ? mat(makeMat('#dc2626', 0.4)) : accentMat);
     wrist.position.y = -0.34;
-    const fist = new THREE.Mesh(fistGeo, characterId === 'yuki' ? mat(makeMat('#4c1d95', 0.55)) : skinMat);
+    const fist = new THREE.Mesh(fistGeo, characterId === 'yuki' ? mat(makeMat('#4c1d95', 0.55)) : characterId === 'saitama' ? mat(makeMat('#dc2626', 0.42)) : skinMat);
     fist.position.y = -0.44;
     elbow.add(forearm, wrist, fist);
     addInk(forearm, 1.075, elbow);
@@ -1010,6 +1016,14 @@ export function createFighterRig3D(characterId: CharacterId, playerName: string,
     topKnot.position.set(0, 0.52, -0.1);
     head.add(hairCrown, hairTop, topKnotBand, topKnot);
     addInk(topKnot, 1.09, head);
+  } else if (characterId === 'saitama') {
+    // Saitama is authentically bald! Add billowing white hero cape behind torso.
+    const capeGeo = geo(new THREE.BoxGeometry(0.96, 1.48, 0.08));
+    const cape = new THREE.Mesh(capeGeo, mat(makeMat('#f8fafc', 0.55)));
+    cape.position.set(0, -0.1, -0.32);
+    cape.rotation.x = 0.22;
+    torso.add(cape);
+    addInk(cape, 1.05, torso);
   } else if (characterId !== 'hanami') {
     const isLongHair =
       characterId === 'kenjaku' ||
@@ -1046,7 +1060,10 @@ export function createFighterRig3D(characterId: CharacterId, playerName: string,
       characterId === 'sukuna' ||
       characterId === 'hakari' ||
       characterId === 'megumi' ||
-      characterId === 'kusakabe';
+      characterId === 'kusakabe' ||
+      characterId === 'zoro' ||
+      characterId === 'vegeta' ||
+      characterId === 'sasuke';
     const tuftGeo = geo(new THREE.ConeGeometry(0.115, sweptUp ? 0.4 : 0.28, 4));
     for (let b = -3; b <= 3; b++) {
       const tuft = new THREE.Mesh(tuftGeo, hairMat);

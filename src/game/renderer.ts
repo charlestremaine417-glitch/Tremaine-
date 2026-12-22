@@ -3030,6 +3030,85 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
         ctx.stroke();
         ctx.fillStyle = '#F59E0B';
         ctx.fillRect(-13, -104 + idleBob, 10, 2.8);
+      } else if (f.characterId === 'zoro') {
+        // Zoro short spiky moss-green hair + gold ear studs + back sword hilts!
+        ctx.fillStyle = f.awakened ? '#22C55E' : '#16A34A';
+        ctx.strokeStyle = '#09090B';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-14, -92 + idleBob);
+        ctx.lineTo(-16, -108 + idleBob);
+        ctx.lineTo(-8, -116 + idleBob);
+        ctx.lineTo(-2, -110 + idleBob);
+        ctx.lineTo(5, -118 + idleBob);
+        ctx.lineTo(12, -109 + idleBob);
+        ctx.lineTo(17, -102 + idleBob);
+        ctx.lineTo(12, -92 + idleBob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Diagonal red-wrapped scabbards behind hip
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-14, -56 + idleBob);
+        ctx.lineTo(-34, -40 + idleBob);
+        ctx.stroke();
+      } else if (f.characterId === 'vegeta') {
+        // Iconic tall flame-shaped spiky Saiyan hair (turns violet in Ultra Ego!)
+        ctx.fillStyle = f.superAwakened ? '#A855F7' : f.awakened ? '#38BDF8' : '#09090B';
+        ctx.strokeStyle = f.awakened ? '#E9D5FF' : '#09090B';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-14, -92 + idleBob);
+        ctx.lineTo(-20, -116 + idleBob);
+        ctx.lineTo(-11, -114 + idleBob);
+        ctx.lineTo(-3, -134 + idleBob);
+        ctx.lineTo(6, -116 + idleBob);
+        ctx.lineTo(15, -124 + idleBob);
+        ctx.lineTo(17, -96 + idleBob);
+        ctx.lineTo(10, -90 + idleBob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (f.characterId === 'sasuke') {
+        // Sweeping spiky blue-black Uchiha hair + purple collar + red/violet eye glint
+        ctx.fillStyle = '#0F172A';
+        ctx.strokeStyle = '#6366F1';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-15, -90 + idleBob);
+        ctx.lineTo(-28, -98 + idleBob);
+        ctx.lineTo(-19, -108 + idleBob);
+        ctx.lineTo(-25, -118 + idleBob);
+        ctx.lineTo(-6, -114 + idleBob);
+        ctx.lineTo(4, -118 + idleBob);
+        ctx.lineTo(16, -106 + idleBob);
+        ctx.lineTo(15, -88 + idleBob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Sharingan crimson dot glint
+        ctx.fillStyle = f.awakened ? '#A855F7' : '#EF4444';
+        ctx.beginPath();
+        ctx.arc(8, -90 + idleBob, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (f.characterId === 'saitama') {
+        // Smooth shiny bald crown + billowing white cape!
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.ellipse(-4, -106 + idleBob, 5, 3, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F8FAFC';
+        ctx.strokeStyle = '#09090B';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-10, -78 + idleBob);
+        ctx.quadraticCurveTo(-34 - Math.sin(f.animTime * 8) * 6, -54 + idleBob, -40, -18 + idleBob);
+        ctx.lineTo(-16, -24 + idleBob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       } else if (f.characterId === 'kuro') {
         ctx.strokeStyle = '#84CC16';
         ctx.lineWidth = 2;
@@ -3059,7 +3138,9 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     f.characterId === 'kusakabe' ||
     f.characterId === 'yorozu' ||
     f.characterId === 'ichigo' ||
-    f.characterId === 'tanjiro';
+    f.characterId === 'tanjiro' ||
+    f.characterId === 'zoro' ||
+    f.characterId === 'sasuke';
 
   const isAttacking = Boolean(f.activeAction && f.activeAction.type !== 'dash' && !isSigAnim);
   const swingProg = f.activeAction
@@ -3412,6 +3493,45 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     ctx.lineTo(handX + 49, 2.5);
     ctx.lineTo(handX + 7, 2.5);
     ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (f.characterId === 'zoro') {
+    // Zoro Enma Katana (glows green-black King of Hell Haki when awakened!)
+    ctx.fillStyle = '#7C3AED';
+    ctx.fillRect(handX - 6, -3, 14, 6);
+    ctx.fillStyle = f.awakened ? '#09090B' : '#E2E8F0';
+    ctx.strokeStyle = f.awakened ? '#22C55E' : '#10B981';
+    ctx.lineWidth = f.awakened ? 3.2 : 2.2;
+    ctx.beginPath();
+    ctx.moveTo(handX + 8, -2.5);
+    ctx.lineTo(handX + 60, -4);
+    ctx.lineTo(handX + 54, 2.5);
+    ctx.lineTo(handX + 8, 2.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (f.characterId === 'sasuke') {
+    // Sasuke Kusanagi Straight Sword w/ crackling Chidori edge!
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(handX - 5, -2.5, 12, 5);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.strokeStyle = f.awakened ? '#A855F7' : '#38BDF8';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(handX + 7, -2);
+    ctx.lineTo(handX + 58, -1.5);
+    ctx.lineTo(handX + 54, 2.5);
+    ctx.lineTo(handX + 7, 2.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (f.characterId === 'saitama') {
+    // Signature red hero boxing glove!
+    ctx.fillStyle = '#DC2626';
+    ctx.strokeStyle = '#09090B';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(handX + 6, 0, 9, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
