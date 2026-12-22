@@ -513,6 +513,10 @@ export const BASE_TEMPLATE_OPTIONS: Array<{ id: CharacterId; label: string }> = 
   { id: 'tanjiro', label: 'Tanjiro (Demon Slayer)' },
   { id: 'deku', label: 'Deku (My Hero)' },
   { id: 'sonic', label: 'Sonic (Speed)' },
+  { id: 'zoro', label: 'Zoro (Three-Sword)' },
+  { id: 'vegeta', label: 'Vegeta (Dragon Ball)' },
+  { id: 'sasuke', label: 'Sasuke (Sharingan)' },
+  { id: 'saitama', label: 'Saitama (One Punch)' },
 ];
 
 export function defaultMoveRecipe(partial?: Partial<CustomMoveRecipe>): CustomMoveRecipe {

@@ -94,7 +94,7 @@ export class GameEngine {
   public blackFlashInvertTimer = 0;
   public transformCinematic: {
     owner: 'p1' | 'p2';
-    kind: 'kurama' | 'baryon' | 'super-sonic' | 'hyper-sonic';
+    kind: 'kurama' | 'baryon' | 'super-sonic' | 'hyper-sonic' | 'bajrang-gun';
     timer: number;
     maxTimer: number;
   } | null = null;
@@ -1441,24 +1441,36 @@ export class GameEngine {
           hitTargets: new Set(),
         });
       } else if (su.style === 'meteor-hell') {
+        const isBajrangSuper = f.characterId === 'luffy';
+        if (isBajrangSuper) {
+          this.transformCinematic = {
+            owner: f.slot,
+            kind: 'bajrang-gun',
+            timer: 1.75,
+            maxTimer: 1.75,
+          };
+          this.triggerCallout('GOMU GOMU NO... BAJRANG GUN!', '#EF4444', 2.2);
+          this.shakeAmount = Math.max(this.shakeAmount, 18);
+          this.chromaticAmount = Math.max(this.chromaticAmount, 0.9);
+        }
         this.projectiles.push({
           id: this.nextProjId++,
           ownerSlot: f.slot,
           moveId: `super-${f.characterId}`,
           kind: 'meteor-drop',
           x: targetX,
-          y: -90,
+          y: isBajrangSuper ? -380 : -90,
           vx: 0,
-          vy: 860,
-          radius: 120,
+          vy: isBajrangSuper ? 540 : 860,
+          radius: isBajrangSuper ? 132 : 120,
           damage: su.damage,
           guardBreak: true,
           unblockable: true,
           hitstun: 1.15,
           knockbackX: 780 * dir,
           knockbackY: -500,
-          life: 1.8,
-          maxLife: 1.8,
+          life: isBajrangSuper ? 2.6 : 2.0,
+          maxLife: isBajrangSuper ? 2.6 : 2.0,
           color: su.color,
           accentColor: su.accentColor,
           multiHitTick: 0,
@@ -4149,27 +4161,38 @@ export class GameEngine {
         });
       }
     } else if (move.kind === 'meteor-drop') {
-      soundEngine.playAwaken(false);
+      const isBajrang = move.id === 'bajrang-gun' || move.id === 'su-luffy-bajrang-max' || f.characterId === 'luffy';
+      soundEngine.playAwaken(isBajrang);
+      if (isBajrang) {
+        this.transformCinematic = {
+          owner: f.slot,
+          kind: 'bajrang-gun',
+          timer: 1.75,
+          maxTimer: 1.75,
+        };
+        this.shakeAmount = Math.max(this.shakeAmount, 16);
+        this.chromaticAmount = Math.max(this.chromaticAmount, 0.85);
+      }
       const targetX = Math.max(STAGE_LEFT + 70, Math.min(STAGE_RIGHT - 70, foe.x));
-      this.triggerCallout('MAXIMUM: METEOR!', '#F97316', 1.8);
+      this.triggerCallout(isBajrang ? 'GOMU GOMU NO... BAJRANG GUN!' : 'MAXIMUM: METEOR!', isBajrang ? '#EF4444' : '#F97316', 2.2);
       this.projectiles.push({
         id: this.nextProjId++,
         ownerSlot: f.slot,
         moveId: move.id,
         kind: 'meteor-drop',
         x: targetX,
-        y: -70,
+        y: isBajrang ? -360 : -70,
         vx: 0,
-        vy: 760,
-        radius: 92,
+        vy: isBajrang ? 520 : 760,
+        radius: isBajrang ? 122 : 92,
         damage: move.damage,
         guardBreak: true,
         unblockable: true,
         hitstun: move.hitstun,
         knockbackX: move.knockbackX,
         knockbackY: move.knockbackY,
-        life: 1.6,
-        maxLife: 1.6,
+        life: isBajrang ? 2.5 : 1.9,
+        maxLife: isBajrang ? 2.5 : 1.9,
         color: move.color,
         accentColor: move.accentColor,
         multiHitTick: 0,
@@ -5678,31 +5701,42 @@ export class GameEngine {
       const dist = Math.hypot(target.x - p.x, (targetCenterY - p.y) * (isTargetGiant ? 0.55 : 1));
 
       if (p.kind === 'meteor-drop') {
-        if (Math.random() < 0.75) {
+        const isBajrang =
+          p.moveId === 'bajrang-gun' || p.moveId === 'su-luffy-bajrang-max' || p.moveId === 'super-luffy';
+        if (Math.random() < 0.72) {
           this.particles.push({
-            x: p.x + (Math.random() - 0.5) * 90,
-            y: p.y - 30,
-            vx: (Math.random() - 0.5) * 90,
-            vy: -140 - Math.random() * 120,
-            size: 7 + Math.random() * 6,
+            x: p.x + (Math.random() - 0.5) * (isBajrang ? 140 : 90),
+            y: p.y - (isBajrang ? 48 : 30),
+            vx: (Math.random() - 0.5) * (isBajrang ? 160 : 90),
+            vy: -130 - Math.random() * 140,
+            size: isBajrang ? 9 + Math.random() * 8 : 7 + Math.random() * 6,
             life: 0.35,
             maxLife: 0.35,
-            color: Math.random() < 0.5 ? '#F97316' : '#FEF08A',
-            shape: 'circle',
+            color: isBajrang
+              ? Math.random() < 0.45 ? '#FFFFFF' : Math.random() < 0.7 ? '#EF4444' : '#09090B'
+              : Math.random() < 0.5 ? '#F97316' : '#FEF08A',
+            shape: isBajrang && Math.random() < 0.45 ? 'lightning' : 'circle',
+            endX: isBajrang ? p.x + (Math.random() - 0.5) * 190 : undefined,
+            endY: isBajrang ? p.y - 20 + (Math.random() - 0.5) * 120 : undefined,
           });
         }
         if (p.y >= GROUND_Y - 40 || (!p.hitTargets.has(target.slot) && dist < p.radius + 32)) {
           p.hitTargets.add(target.slot);
           p.life = 0;
           soundEngine.playBlackFlash();
-          this.hitstopTimer = 0.14;
-          this.shakeAmount = 28;
-          this.craterMarks.push({ x: p.x, width: 148, alpha: 0.92 });
+          this.hitstopTimer = isBajrang ? 0.17 : 0.14;
+          this.shakeAmount = isBajrang ? 32 : 28;
+          this.blackFlashInvertTimer = isBajrang ? 0.12 : this.blackFlashInvertTimer;
+          this.craterMarks.push({ x: p.x, width: isBajrang ? 210 : 148, alpha: 0.95 });
           if (this.craterMarks.length > 14) this.craterMarks.shift();
-          this.spawnExplosion(p.x, GROUND_Y - 30, '#EA580C', '#FEF08A', 36);
-          this.spawnDebris(p.x, GROUND_Y, 0, 20, '#475569');
-          this.spawnRing(p.x, GROUND_Y - 30, '#F97316', 260);
-          if (Math.abs(target.x - p.x) <= 240 && target.invulnTimer <= 0) {
+          this.spawnExplosion(p.x, GROUND_Y - 30, isBajrang ? '#EF4444' : '#EA580C', isBajrang ? '#FFFFFF' : '#FEF08A', isBajrang ? 38 : 36);
+          this.spawnDebris(p.x, GROUND_Y, 0, isBajrang ? 26 : 20, '#475569');
+          this.spawnRing(p.x, GROUND_Y - 30, isBajrang ? '#EF4444' : '#F97316', isBajrang ? 340 : 260);
+          if (isBajrang) {
+            this.spawnRing(p.x, GROUND_Y - 30, '#FFFFFF', 240);
+            this.spawnRing(p.x, GROUND_Y - 30, '#FDE047', 160);
+          }
+          if (Math.abs(target.x - p.x) <= (isBajrang ? 280 : 240) && target.invulnTimer <= 0) {
             target.burnTimer = Math.max(target.burnTimer || 0, 5.0);
             const kbDir = target.x >= p.x ? 1 : -1;
             this.applyHit(attacker, target, {
@@ -5714,7 +5748,7 @@ export class GameEngine {
               unblockable: true,
               heavy: true,
               color: p.color,
-              label: 'MAXIMUM: METEOR!',
+              label: isBajrang ? 'BAJRANG GUN!' : 'MAXIMUM: METEOR!',
               skipSound: true,
             });
           }

@@ -466,10 +466,17 @@ export interface AvatarRig {
   leftSwordPivot: THREE.Group;
   raceGroup: THREE.Group;
   accessoryGroup: THREE.Group;
+  beastGroup: THREE.Group;
+  activeBeastId: string | null;
+  beastTargetScale: number;
   auraRing: THREE.Mesh;
   hpBarFill?: THREE.Mesh;
   bodyParts: THREE.MeshStandardMaterial[];
   baseColors: THREE.Color[];
+  allBodyMats: THREE.MeshStandardMaterial[];
+  allBaseColors: THREE.Color[];
+  allBaseRoughness: number[];
+  allBaseMetalness: number[];
 }
 
 export function buildAvatarRig(opts: {
@@ -612,6 +619,9 @@ export function buildAvatarRig(opts: {
   bodyPivot.add(accessoryGroup);
   if (opts.accessoryId) applyAccessoryMesh(accessoryGroup, opts.accessoryId);
 
+  const beastGroup = new THREE.Group();
+  bodyPivot.add(beastGroup);
+
   const auraRing = new THREE.Mesh(
     new THREE.RingGeometry(1.25, 1.75, 36),
     new THREE.MeshBasicMaterial({ color: '#facc15', side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false })
@@ -645,10 +655,17 @@ export function buildAvatarRig(opts: {
   root.scale.setScalar(s);
   const bodyParts = [torsoMat, armMat];
   const baseColors = bodyParts.map((m) => m.color.clone());
+  const allBodyMats = [torsoMat, accentMat, skinMat, hairMat, armMat, pantsMat, bootMat];
+  const allBaseColors = allBodyMats.map((m) => m.color.clone());
+  const allBaseRoughness = allBodyMats.map((m) => m.roughness);
+  const allBaseMetalness = allBodyMats.map((m) => m.metalness);
   return {
     root, bodyPivot, leftArm, rightArm, leftLeg, rightLeg,
-    swordPivot, leftSwordPivot, raceGroup, accessoryGroup, auraRing, hpBarFill,
+    swordPivot, leftSwordPivot, raceGroup, accessoryGroup, beastGroup,
+    activeBeastId: null, beastTargetScale: 1.0,
+    auraRing, hpBarFill,
     bodyParts, baseColors,
+    allBodyMats, allBaseColors, allBaseRoughness, allBaseMetalness,
   };
 }
 
@@ -744,6 +761,473 @@ export function applyAuraHaki(rig: AvatarRig, active: boolean, auraLevel: number
       mat.roughness = idx === 0 ? 0.55 : 0.5;
       mat.emissive.set('#000000');
       mat.emissiveIntensity = 0;
+    }
+  });
+}
+
+// ── All 12 Authentic Beast Fruit 3D Transformations ─────────────────────────
+
+export const BEAST_FORM_INFO: Record<string, { label: string; color: string; accent: string; scale: number; powerText: string }> = {
+  'east-dragon':     { label: 'Eastern Dragon',   color: '#22c55e', accent: '#facc15', scale: 1.9,  powerText: '+45% DMG · Serpent Flame Aura' },
+  'west-dragon':     { label: 'Western Dragon',   color: '#10b981', accent: '#f97316', scale: 2.0,  powerText: '+45% DMG · Armored Winged Titan' },
+  'kitsune':         { label: 'Azure Kitsune',    color: '#38bdf8', accent: '#e0f2fe', scale: 1.55, powerText: '+45% DMG · Nine Spirit Tails' },
+  'crimson-kitsune': { label: 'Crimson Kitsune',  color: '#ef4444', accent: '#fde047', scale: 1.6,  powerText: '+45% DMG · Sacred Shrine Fox' },
+  'leopard':         { label: 'Apex Tiger',       color: '#f97316', accent: '#fde047', scale: 1.7,  powerText: '+45% DMG · Predator Claw Blitz' },
+  'wolf':            { label: 'Eclipse Fenrir',   color: '#9333ea', accent: '#e2e8f0', scale: 1.78, powerText: '+45% DMG · Moonlit Werewolf' },
+  'buddha':          { label: 'Golden Buddha',    color: '#facc15', accent: '#fef08a', scale: 2.55, powerText: '+45% DMG · Colossal Radiant Titan' },
+  'yeti':            { label: 'Frost Yeti',       color: '#7dd3fc', accent: '#f8fafc', scale: 2.08, powerText: '+45% DMG · Glacial Ape Rampage' },
+  't-rex':           { label: 'Apex T-Rex',       color: '#d6d3d1', accent: '#f59e0b', scale: 2.02, powerText: '+45% DMG · Prehistoric Tyrant' },
+  'mammoth':         { label: 'Ancient Mammoth',  color: '#7e22ce', accent: '#fde047', scale: 2.15, powerText: '+45% DMG · Armored Ivory Colossus' },
+  'phoenix':         { label: 'Azure Phoenix',    color: '#38bdf8', accent: '#facc15', scale: 1.68, powerText: '+45% DMG · Immortal Fire Wings' },
+  'eagle':           { label: 'Sky Sovereign',    color: '#f8fafc', accent: '#dc2626', scale: 1.62, powerText: '+45% DMG · Gale Raptor Wings' },
+};
+
+function clearGroup(g: THREE.Group) {
+  while (g.children.length > 0) g.remove(g.children.pop()!);
+}
+
+function makeWingPair(
+  group: THREE.Group,
+  primary: string,
+  secondary: string,
+  span: number,
+  style: 'bat' | 'feather'
+) {
+  const mainMat = new THREE.MeshStandardMaterial({ color: primary, emissive: primary, emissiveIntensity: 0.25, roughness: 0.35, side: THREE.DoubleSide });
+  const tipMat = new THREE.MeshStandardMaterial({ color: secondary, emissive: secondary, emissiveIntensity: style === 'feather' ? 0.55 : 0.32, roughness: 0.3, side: THREE.DoubleSide });
+  for (const sx of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * 0.62, 2.1, -0.35);
+    pivot.userData.animRole = sx < 0 ? 'wing-left' : 'wing-right';
+    pivot.userData.side = sx;
+
+    if (style === 'bat') {
+      const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, span, 6), tipMat);
+      bone.rotation.z = sx * -1.18;
+      bone.position.set(sx * span * 0.45, span * 0.2, 0);
+      pivot.add(bone);
+
+      const mem = new THREE.Mesh(new RoundedBoxGeometry(span, span * 0.55, 0.1, 2, 0.04), mainMat);
+      mem.position.set(sx * span * 0.5, -0.1, -0.04);
+      mem.rotation.z = sx * 0.24;
+      pivot.add(mem);
+
+      for (let f = 0; f < 3; f++) {
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.72 + f * 0.16, 5), tipMat);
+        claw.position.set(sx * (span * 0.3 + f * 0.78), -span * 0.25 + f * 0.18, 0.02);
+        claw.rotation.z = sx * -2.6;
+        pivot.add(claw);
+      }
+    } else {
+      for (let i = 0; i < 5; i++) {
+        const len = span * (0.98 - i * 0.14);
+        const feather = new THREE.Mesh(
+          new RoundedBoxGeometry(len, 0.42 - i * 0.03, 0.12, 2, 0.06),
+          i % 2 === 0 ? mainMat : tipMat
+        );
+        feather.position.set(sx * (len * 0.48), 0.52 - i * 0.34, -0.04 - i * 0.04);
+        feather.rotation.z = sx * (0.38 - i * 0.2);
+        pivot.add(feather);
+      }
+    }
+    group.add(pivot);
+  }
+}
+
+function makeNineTails(group: THREE.Group, baseColor: string, tipColor: string, glowColor: string, count = 9) {
+  const baseMat = new THREE.MeshStandardMaterial({ color: baseColor, emissive: glowColor, emissiveIntensity: 0.38, roughness: 0.4 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: tipColor, emissive: glowColor, emissiveIntensity: 0.95, roughness: 0.25 });
+  const fan = new THREE.Group();
+  fan.position.set(0, 1.32, -0.45);
+  for (let i = 0; i < count; i++) {
+    const frac = count === 1 ? 0 : (i / (count - 1)) * 2 - 1; // -1 .. 1
+    const tailPivot = new THREE.Group();
+    tailPivot.userData.animRole = 'tail';
+    tailPivot.userData.phase = i * 0.55;
+    tailPivot.userData.baseRotZ = frac * 1.18;
+    tailPivot.rotation.z = frac * 1.18;
+    tailPivot.rotation.x = -0.38 - Math.abs(frac) * 0.2;
+
+    const seg1 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.85, 7), baseMat);
+    seg1.position.y = 0.85;
+    tailPivot.add(seg1);
+
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), baseMat);
+    bulb.scale.set(0.95, 1.55, 0.95);
+    bulb.position.y = 1.68;
+    tailPivot.add(bulb);
+
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.27, 1.05, 7), tipMat);
+    tip.position.y = 2.45;
+    tip.rotation.x = 0.28;
+    tailPivot.add(tip);
+
+    fan.add(tailPivot);
+  }
+  group.add(fan);
+}
+
+function makeBeastEars(group: THREE.Group, outerColor: string, innerColor: string, tall = 0.72) {
+  const outerMat = new THREE.MeshStandardMaterial({ color: outerColor, roughness: 0.45 });
+  const innerMat = new THREE.MeshStandardMaterial({ color: innerColor, emissive: innerColor, emissiveIntensity: 0.35, roughness: 0.4 });
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.26, tall, 5), outerMat);
+    ear.position.set(sx * 0.36, 3.45 + tall * 0.25, 0.04);
+    ear.rotation.z = -sx * 0.24;
+    group.add(ear);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.14, tall * 0.68, 4), innerMat);
+    inner.position.set(sx * 0.36, 3.42 + tall * 0.22, 0.14);
+    inner.rotation.z = -sx * 0.24;
+    group.add(inner);
+  }
+}
+
+function makeClawGauntlets(group: THREE.Group, armorColor: string, clawColor: string) {
+  const armorMat = new THREE.MeshStandardMaterial({ color: armorColor, roughness: 0.35, metalness: 0.45 });
+  const clawMat = new THREE.MeshStandardMaterial({ color: clawColor, emissive: clawColor, emissiveIntensity: 0.55, roughness: 0.2 });
+  for (const sx of [-1, 1]) {
+    const fist = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.62, 0.68, 2, 0.1), armorMat);
+    fist.position.set(sx * 0.84, 1.15, 0.28);
+    group.add(fist);
+    for (let c = -1; c <= 1; c++) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.56, 4), clawMat);
+      claw.rotation.x = Math.PI * 0.55;
+      claw.position.set(sx * 0.84 + c * 0.18, 1.02, 0.72);
+      group.add(claw);
+    }
+  }
+}
+
+function tintAvatarAll(
+  rig: AvatarRig,
+  bodyColor: string,
+  accentColor: string,
+  emissiveColor: string,
+  emissiveIntensity: number,
+  metalness = 0.25,
+  roughness = 0.35
+) {
+  rig.allBodyMats.forEach((mat, idx) => {
+    const isAccent = idx === 1 || idx === 3;
+    mat.color.set(isAccent ? accentColor : bodyColor);
+    mat.emissive.set(emissiveColor);
+    mat.emissiveIntensity = isAccent ? emissiveIntensity * 1.15 : emissiveIntensity;
+    mat.metalness = metalness;
+    mat.roughness = roughness;
+  });
+}
+
+export function applyBeastTransformation(rig: AvatarRig, fruitId: string | null, active: boolean): void {
+  clearGroup(rig.beastGroup);
+
+  if (!active || !fruitId || !BEAST_FORM_INFO[fruitId]) {
+    rig.activeBeastId = null;
+    rig.beastTargetScale = 1.0;
+    rig.raceGroup.visible = true;
+    rig.allBodyMats.forEach((mat, idx) => {
+      mat.color.copy(rig.allBaseColors[idx]);
+      mat.roughness = rig.allBaseRoughness[idx];
+      mat.metalness = rig.allBaseMetalness[idx];
+      mat.emissive.set('#000000');
+      mat.emissiveIntensity = 0;
+    });
+    return;
+  }
+
+  const info = BEAST_FORM_INFO[fruitId];
+  rig.activeBeastId = fruitId;
+  rig.beastTargetScale = info.scale;
+  rig.raceGroup.visible = false;
+
+  const g = rig.beastGroup;
+
+  if (fruitId === 'east-dragon') {
+    tintAvatarAll(rig, '#15803d', '#facc15', '#16a34a', 0.42, 0.35, 0.32);
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#ca8a04', emissiveIntensity: 0.65, metalness: 0.85, roughness: 0.18 });
+    const emeraldMat = new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#10b981', emissiveIntensity: 0.45, roughness: 0.3 });
+    // Sculpted dragon snout & mane
+    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.46, 0.95, 2, 0.1), emeraldMat);
+    snout.position.set(0, 2.74, 0.68);
+    g.add(snout);
+    // Golden branching antlers & whiskers
+    for (const sx of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.35, 6), goldMat);
+      horn.position.set(sx * 0.42, 3.68, -0.1);
+      horn.rotation.z = -sx * 0.38;
+      horn.rotation.x = -0.3;
+      g.add(horn);
+      const branch = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.65, 5), goldMat);
+      branch.position.set(sx * 0.72, 3.92, -0.18);
+      branch.rotation.z = -sx * 0.85;
+      g.add(branch);
+      const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.3, 5), goldMat);
+      whisker.rotation.z = Math.PI / 2;
+      whisker.rotation.y = sx * 0.35;
+      whisker.position.set(sx * 0.72, 2.66, 0.92);
+      g.add(whisker);
+    }
+    // Floating sacred dragon halo & segmented serpentine tail
+    const orbRing = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.08, 10, 32), goldMat);
+    orbRing.position.set(0, 2.15, -0.78);
+    orbRing.userData.animRole = 'halo';
+    g.add(orbRing);
+    for (let i = 0; i < 6; i++) {
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), goldMat);
+      const a = (i / 6) * Math.PI * 2;
+      orb.position.set(Math.cos(a) * 1.55, Math.sin(a) * 1.55, 0);
+      orbRing.add(orb);
+    }
+    const tail = new THREE.Group();
+    tail.position.set(0, 1.3, -0.55);
+    tail.userData.animRole = 'tail';
+    tail.userData.phase = 0;
+    tail.userData.baseRotZ = 0;
+    for (let s = 0; s < 6; s++) {
+      const seg = new THREE.Mesh(new RoundedBoxGeometry(0.55 - s * 0.05, 0.45 - s * 0.04, 0.78, 2, 0.1), s % 2 === 0 ? emeraldMat : goldMat);
+      seg.position.set(0, -s * 0.06, -0.45 - s * 0.66);
+      tail.add(seg);
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.55, 4), goldMat);
+      fin.position.set(0, 0.35 - s * 0.04, -0.45 - s * 0.66);
+      tail.add(fin);
+    }
+    g.add(tail);
+  } else if (fruitId === 'west-dragon') {
+    tintAvatarAll(rig, '#065f46', '#f97316', '#ea580c', 0.45, 0.48, 0.28);
+    const hornMat = new THREE.MeshStandardMaterial({ color: '#f97316', emissive: '#ea580c', emissiveIntensity: 0.7, roughness: 0.24 });
+    const armorMat = new THREE.MeshStandardMaterial({ color: '#047857', metalness: 0.65, roughness: 0.25 });
+    makeWingPair(g, '#059669', '#f97316', 2.9, 'bat');
+    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.52, 0.92, 2, 0.12), armorMat);
+    snout.position.set(0, 2.72, 0.64);
+    g.add(snout);
+    for (const sx of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.15, 6), hornMat);
+      horn.position.set(sx * 0.48, 3.58, -0.05);
+      horn.rotation.z = -sx * 0.55;
+      horn.rotation.x = -0.35;
+      g.add(horn);
+      const pauldron = new THREE.Mesh(new RoundedBoxGeometry(0.82, 0.56, 0.96, 2, 0.12), armorMat);
+      pauldron.position.set(sx * 1.05, 2.38, 0);
+      g.add(pauldron);
+    }
+    const chestPlate = new THREE.Mesh(new RoundedBoxGeometry(1.42, 1.12, 0.34, 2, 0.08), hornMat);
+    chestPlate.position.set(0, 1.82, 0.38);
+    g.add(chestPlate);
+    const tail = new THREE.Group();
+    tail.position.set(0, 1.28, -0.5);
+    tail.userData.animRole = 'tail';
+    tail.userData.phase = 0.2;
+    tail.userData.baseRotZ = 0;
+    for (let s = 0; s < 5; s++) {
+      const seg = new THREE.Mesh(new THREE.ConeGeometry(0.4 - s * 0.05, 0.95, 6), s === 4 ? hornMat : armorMat);
+      seg.rotation.x = -Math.PI * 0.52;
+      seg.position.set(0, 0.05 * s, -0.45 - s * 0.68);
+      tail.add(seg);
+    }
+    g.add(tail);
+  } else if (fruitId === 'kitsune') {
+    tintAvatarAll(rig, '#1d4ed8', '#38bdf8', '#2563eb', 0.55, 0.22, 0.3);
+    makeBeastEars(g, '#1e40af', '#7dd3fc', 0.9);
+    const maskMat = new THREE.MeshStandardMaterial({ color: '#e0f2fe', emissive: '#38bdf8', emissiveIntensity: 0.45, roughness: 0.28 });
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.82, 5), maskMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, 2.7, 0.68);
+    g.add(snout);
+    makeNineTails(g, '#1d4ed8', '#e0f2fe', '#38bdf8', 9);
+  } else if (fruitId === 'crimson-kitsune') {
+    tintAvatarAll(rig, '#f8fafc', '#dc2626', '#ef4444', 0.48, 0.2, 0.32);
+    makeBeastEars(g, '#f8fafc', '#ef4444', 0.92);
+    const maskMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', emissive: '#ef4444', emissiveIntensity: 0.42, roughness: 0.28 });
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.82, 5), maskMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, 2.7, 0.68);
+    g.add(snout);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.16, 8, 18), new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#f97316', emissiveIntensity: 0.7 }));
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 2.34;
+    g.add(collar);
+    makeNineTails(g, '#f8fafc', '#ef4444', '#fb923c', 9);
+  } else if (fruitId === 'leopard') {
+    tintAvatarAll(rig, '#ea580c', '#fde047', '#f97316', 0.32, 0.18, 0.42);
+    makeBeastEars(g, '#f97316', '#fde047', 0.56);
+    makeClawGauntlets(g, '#18181b', '#fde047');
+    const stripeMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.6 });
+    for (let i = 0; i < 3; i++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.14, 0.8), stripeMat);
+      st.position.set(0, 1.45 + i * 0.34, 0);
+      g.add(st);
+    }
+    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.4, 0.58, 2, 0.1), new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.45 }));
+    snout.position.set(0, 2.66, 0.58);
+    g.add(snout);
+    const tail = new THREE.Group();
+    tail.position.set(0, 1.24, -0.48);
+    tail.userData.animRole = 'tail';
+    tail.userData.phase = 0.5;
+    tail.userData.baseRotZ = 0;
+    const tMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 2.6, 8), new THREE.MeshStandardMaterial({ color: '#f97316', emissive: '#ea580c', emissiveIntensity: 0.25 }));
+    tMesh.rotation.x = -Math.PI * 0.38;
+    tMesh.position.set(0, 0.55, -1.1);
+    tail.add(tMesh);
+    g.add(tail);
+  } else if (fruitId === 'wolf') {
+    tintAvatarAll(rig, '#475569', '#a855f7', '#7c3aed', 0.42, 0.2, 0.48);
+    makeBeastEars(g, '#334155', '#c084fc', 0.86);
+    makeClawGauntlets(g, '#1e1b4b', '#c084fc');
+    const mane = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.28, 8, 16), new THREE.MeshStandardMaterial({ color: '#334155', emissive: '#9333ea', emissiveIntensity: 0.28 }));
+    mane.rotation.x = Math.PI / 2;
+    mane.position.y = 2.38;
+    g.add(mane);
+    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.42, 0.9, 2, 0.08), new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5 }));
+    snout.position.set(0, 2.7, 0.66);
+    g.add(snout);
+    const tail = new THREE.Group();
+    tail.position.set(0, 1.28, -0.5);
+    tail.userData.animRole = 'tail';
+    tail.userData.phase = 0.8;
+    tail.userData.baseRotZ = 0;
+    const tBulb = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.15, 7), new THREE.MeshStandardMaterial({ color: '#64748b', emissive: '#9333ea', emissiveIntensity: 0.35 }));
+    tBulb.rotation.x = -Math.PI * 0.4;
+    tBulb.position.set(0, 0.32, -1.0);
+    tail.add(tBulb);
+    g.add(tail);
+  } else if (fruitId === 'buddha') {
+    tintAvatarAll(rig, '#facc15', '#f59e0b', '#fbbf24', 0.78, 0.92, 0.14);
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#f59e0b', emissiveIntensity: 1.05, metalness: 0.9, roughness: 0.12 });
+    const outerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.1, 12, 36), goldMat);
+    outerHalo.position.set(0, 2.85, -0.62);
+    outerHalo.userData.animRole = 'halo';
+    g.add(outerHalo);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const bead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), goldMat);
+      bead.position.set(Math.cos(a) * 1.45, Math.sin(a) * 1.45, 0);
+      outerHalo.add(bead);
+    }
+    const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.06, 10, 28), goldMat);
+    innerHalo.position.set(0, 2.85, -0.58);
+    g.add(innerHalo);
+  } else if (fruitId === 'yeti') {
+    tintAvatarAll(rig, '#e0f2fe', '#38bdf8', '#7dd3fc', 0.4, 0.12, 0.62);
+    const furMat = new THREE.MeshStandardMaterial({ color: '#f0f9ff', emissive: '#bae6fd', emissiveIntensity: 0.25, roughness: 0.85 });
+    const iceMat = new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0ea5e9', emissiveIntensity: 0.65, roughness: 0.18, metalness: 0.4 });
+    // Huge broad frost shoulders & ice fists
+    for (const sx of [-1, 1]) {
+      const sh = new THREE.Mesh(new THREE.SphereGeometry(0.76, 10, 8), furMat);
+      sh.scale.set(1.15, 0.9, 1.0);
+      sh.position.set(sx * 1.02, 2.28, 0);
+      g.add(sh);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.95, 6), iceMat);
+      horn.position.set(sx * 0.5, 3.48, 0.08);
+      horn.rotation.z = -sx * 0.62;
+      horn.rotation.x = 0.22;
+      g.add(horn);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 5), iceMat);
+      spike.position.set(sx * 1.28, 2.82, -0.1);
+      spike.rotation.z = -sx * 0.45;
+      g.add(spike);
+    }
+    makeClawGauntlets(g, '#bae6fd', '#38bdf8');
+  } else if (fruitId === 't-rex') {
+    tintAvatarAll(rig, '#e7e5e4', '#78350f', '#f59e0b', 0.22, 0.2, 0.55);
+    const boneMat = new THREE.MeshStandardMaterial({ color: '#f5f5f4', roughness: 0.5 });
+    const scaleMat = new THREE.MeshStandardMaterial({ color: '#78350f', emissive: '#b45309', emissiveIntensity: 0.25, roughness: 0.48 });
+    const teethMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    // Massive sculpted T-Rex jaw & teeth
+    const upperJaw = new THREE.Mesh(new RoundedBoxGeometry(0.98, 0.58, 1.35, 2, 0.12), boneMat);
+    upperJaw.position.set(0, 2.94, 0.72);
+    g.add(upperJaw);
+    const lowerJaw = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.32, 1.15, 2, 0.08), scaleMat);
+    lowerJaw.position.set(0, 2.48, 0.64);
+    lowerJaw.rotation.x = 0.18;
+    g.add(lowerJaw);
+    for (let t = -2; t <= 2; t++) {
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 4), teethMat);
+      tooth.rotation.x = Math.PI;
+      tooth.position.set(t * 0.16, 2.62, 1.18);
+      g.add(tooth);
+    }
+    // Dorsal spine ridge + thick sweeping tail
+    for (let i = 0; i < 4; i++) {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.58, 4), scaleMat);
+      sp.position.set(0, 2.3 - i * 0.32, -0.45 - i * 0.04);
+      sp.rotation.x = -0.8;
+      g.add(sp);
+    }
+    const tail = new THREE.Group();
+    tail.position.set(0, 1.28, -0.55);
+    tail.userData.animRole = 'tail';
+    tail.userData.phase = 0;
+    tail.userData.baseRotZ = 0;
+    for (let s = 0; s < 5; s++) {
+      const seg = new THREE.Mesh(new RoundedBoxGeometry(0.76 - s * 0.12, 0.62 - s * 0.1, 0.85, 2, 0.12), s % 2 === 0 ? boneMat : scaleMat);
+      seg.position.set(0, -s * 0.08, -0.52 - s * 0.68);
+      tail.add(seg);
+    }
+    g.add(tail);
+  } else if (fruitId === 'mammoth') {
+    tintAvatarAll(rig, '#581c87', '#fbbf24', '#7e22ce', 0.36, 0.32, 0.45);
+    const ivoryMat = new THREE.MeshStandardMaterial({ color: '#fef9c3', emissive: '#fde047', emissiveIntensity: 0.2, roughness: 0.32 });
+    const armorMat = new THREE.MeshStandardMaterial({ color: '#3b0764', metalness: 0.55, roughness: 0.3 });
+    // Iconic curved tusks & curling trunk
+    for (const sx of [-1, 1]) {
+      const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.19, 1.95, 7), ivoryMat);
+      tusk.rotation.x = Math.PI * 0.42;
+      tusk.rotation.z = -sx * 0.22;
+      tusk.position.set(sx * 0.46, 2.38, 1.12);
+      g.add(tusk);
+      const ear = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.95, 0.18, 2, 0.1), armorMat);
+      ear.position.set(sx * 0.88, 2.75, -0.08);
+      ear.rotation.y = sx * 0.35;
+      g.add(ear);
+    }
+    for (let s = 0; s < 4; s++) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 - s * 0.03, 0.27 - s * 0.03, 0.48, 8), armorMat);
+      trunk.rotation.x = Math.PI * 0.3 + s * 0.28;
+      trunk.position.set(0, 2.58 - s * 0.32, 0.72 + s * 0.18);
+      g.add(trunk);
+    }
+    const crown = new THREE.Mesh(new RoundedBoxGeometry(1.48, 0.45, 1.05, 2, 0.1), ivoryMat);
+    crown.position.set(0, 2.36, 0.02);
+    g.add(crown);
+  } else if (fruitId === 'phoenix') {
+    tintAvatarAll(rig, '#2563eb', '#fbbf24', '#38bdf8', 0.68, 0.25, 0.24);
+    makeWingPair(g, '#38bdf8', '#fde047', 3.1, 'feather');
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#fbbf24', emissiveIntensity: 0.75, roughness: 0.2 });
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.68, 5), goldMat);
+    beak.rotation.x = Math.PI * 0.55;
+    beak.position.set(0, 2.72, 0.72);
+    g.add(beak);
+    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.92, 5), new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#facc15', emissiveIntensity: 0.85 }));
+    crest.position.set(0, 3.65, -0.05);
+    crest.rotation.x = -0.35;
+    g.add(crest);
+    makeNineTails(g, '#38bdf8', '#fde047', '#38bdf8', 3);
+  } else if (fruitId === 'eagle') {
+    tintAvatarAll(rig, '#f8fafc', '#b91c1c', '#fca5a5', 0.24, 0.15, 0.44);
+    makeWingPair(g, '#f8fafc', '#dc2626', 2.85, 'feather');
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.64, 5), new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.3 }));
+    beak.rotation.x = Math.PI * 0.55;
+    beak.position.set(0, 2.72, 0.68);
+    g.add(beak);
+    makeNineTails(g, '#f8fafc', '#b91c1c', '#ef4444', 5);
+  }
+}
+
+export function animateBeastTransformation(rig: AvatarRig, t: number): void {
+  if (!rig.activeBeastId) return;
+  rig.beastGroup.traverse((obj) => {
+    const role = obj.userData?.animRole;
+    if (role === 'wing-left' || role === 'wing-right') {
+      const side = (obj.userData.side as number) ?? 1;
+      obj.rotation.y = side * (0.28 + Math.sin(t * 7.2) * 0.52);
+      obj.rotation.z = side * (0.08 + Math.cos(t * 7.2) * 0.14);
+    } else if (role === 'tail') {
+      const phase = (obj.userData.phase as number) ?? 0;
+      const baseZ = (obj.userData.baseRotZ as number) ?? 0;
+      obj.rotation.z = baseZ + Math.sin(t * 4.4 + phase) * 0.16;
+      obj.rotation.y = Math.cos(t * 3.1 + phase) * 0.14;
+    } else if (role === 'halo') {
+      obj.rotation.z = t * 1.4;
     }
   });
 }

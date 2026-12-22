@@ -3,7 +3,18 @@ import { SuperUltConfig } from './superUltimates';
 import { SuperMoveQuad } from './superAwakenedMoves';
 import { FighterAuraProfile } from './combatChoreography';
 
-export type CrossoverId = 'goku' | 'naruto' | 'luffy' | 'ichigo' | 'tanjiro' | 'deku' | 'sonic';
+export type CrossoverId =
+  | 'goku'
+  | 'naruto'
+  | 'luffy'
+  | 'ichigo'
+  | 'tanjiro'
+  | 'deku'
+  | 'sonic'
+  | 'zoro'
+  | 'vegeta'
+  | 'sasuke'
+  | 'saitama';
 
 export const CROSSOVER_IDS: CrossoverId[] = [
   'goku',
@@ -13,6 +24,10 @@ export const CROSSOVER_IDS: CrossoverId[] = [
   'tanjiro',
   'deku',
   'sonic',
+  'zoro',
+  'vegeta',
+  'sasuke',
+  'saitama',
 ];
 
 export const CROSSOVER_CHARACTERS: Record<CrossoverId, CharacterConfig> = {
@@ -1278,6 +1293,166 @@ export const CROSSOVER_CHARACTERS: Record<CrossoverId, CharacterConfig> = {
       },
     ],
   },
+
+  zoro: {
+    id: 'zoro',
+    name: 'Zoro',
+    title: 'Pirate Hunter',
+    barLabel: 'Haki Spirit',
+    universe: 'One Piece',
+    primaryColor: '#10B981',
+    secondaryColor: '#047857',
+    glowColor: '#34D399',
+    hairColor: '#16A34A',
+    outfitColor: '#064E3B',
+    accentOutfitColor: '#DC2626',
+    skinColor: '#F3D2B8',
+    maxHp: 280,
+    moveSpeed: 345,
+    jumpForce: 690,
+    m1Damage: 14,
+    specialName: 'Ittoryu Iai',
+    specialCooldown: 5.2,
+    specialSummary: 'Vanishes forward with a blazing green Lion Song draw cut.',
+    hasDomain: false,
+    awakeningName: 'King of Hell',
+    awakeningTitle: 'EN-O SANTO-RYU: KING OF HELL',
+    awakeningDuration: 22,
+    awakeningColor: '#22C55E',
+    comboExample: 'M1 x3 → Onigiri → Pound Phoenix → Awakening (King of Hell)',
+    baseMoves: [
+      { key: '1', id: 'zoro-onigiri', name: 'Onigiri', kind: 'blitz-tackle', damage: 24, cooldown: 5.2, guardBreak: true, unblockable: false, hitstun: 0.5, knockbackX: 340, knockbackY: -180, windup: 0.08, duration: 0.42, range: 360, color: '#10B981', accentColor: '#FFFFFF', summary: 'Crosses all three blades in a lunging demon slash.' },
+      { key: '2', id: 'zoro-pound-phoenix', name: '1080 Pound Phoenix', kind: 'slash-wave', damage: 22, cooldown: 5.5, guardBreak: false, unblockable: false, hitstun: 0.45, knockbackX: 300, knockbackY: -160, windup: 0.08, duration: 0.4, range: 640, color: '#34D399', accentColor: '#059669', summary: 'Launches a spinning emerald flying slash across the lane.' },
+      { key: '3', id: 'zoro-dragon-twister', name: 'Dragon Twister', kind: 'radial-slashes', damage: 26, cooldown: 6.4, guardBreak: true, unblockable: false, hitstun: 0.52, knockbackX: 280, knockbackY: -420, windup: 0.09, duration: 0.48, range: 300, color: '#22C55E', accentColor: '#FEF08A', summary: 'Whips up a slicing tornado around Zoro.' },
+      { key: '4', id: 'zoro-purgatory', name: 'Tatsumaki Slash', kind: 'combo-rush', damage: 28, cooldown: 7.2, guardBreak: false, unblockable: false, hitstun: 0.55, knockbackX: 360, knockbackY: -220, windup: 0.1, duration: 0.52, range: 320, color: '#047857', accentColor: '#34D399', summary: 'Chains relentless Three-Sword Style cuts.' },
+    ],
+    awakenedMoves: [
+      { key: '1', id: 'zoro-hell-onigiri', name: 'Rengoku Onigiri', kind: 'target-slash', damage: 46, cooldown: 5.6, guardBreak: true, unblockable: false, hitstun: 0.72, knockbackX: 520, knockbackY: -240, windup: 0.09, duration: 0.44, range: 440, color: '#22C55E', accentColor: '#09090B', summary: 'Black-and-green King of Hell blitz cut.' },
+      { key: '2', id: 'zoro-dragon-damnation', name: 'Dragon Damnation', kind: 'world-slash', damage: 52, cooldown: 6.8, guardBreak: true, unblockable: true, hitstun: 0.85, knockbackX: 600, knockbackY: -280, windup: 0.12, duration: 0.5, range: 740, color: '#10B981', accentColor: '#EF4444', summary: 'A roaring Conqueror-infused flame dragon cut.' },
+      { key: '3', id: 'zoro-ashura-rush', name: 'Ashura: Dead Man’s Game', kind: 'rapid-rush', damage: 54, cooldown: 7.0, guardBreak: true, unblockable: false, hitstun: 0.82, knockbackX: 560, knockbackY: -260, windup: 0.1, duration: 0.54, range: 380, color: '#059669', accentColor: '#FFFFFF', summary: 'Nine-Sword Style illusion flurry tearing through guard.' },
+      { key: '4', id: 'zoro-koh-cleave', name: 'Bird Dance: Hell', kind: 'sky-break', damage: 62, cooldown: 8.2, guardBreak: true, unblockable: true, hitstun: 0.95, knockbackX: 640, knockbackY: -360, windup: 0.14, duration: 0.56, range: 600, color: '#22C55E', accentColor: '#FDE047', summary: 'Splits the heavens with emerald hellfire.' },
+    ],
+  },
+
+  vegeta: {
+    id: 'vegeta',
+    name: 'Vegeta',
+    title: 'Prince of Saiyans',
+    barLabel: 'Pride Ki',
+    universe: 'Dragon Ball',
+    primaryColor: '#A855F7',
+    secondaryColor: '#3B82F6',
+    glowColor: '#C084FC',
+    hairColor: '#0F172A',
+    outfitColor: '#1D4ED8',
+    accentOutfitColor: '#F8FAFC',
+    skinColor: '#F3D2B8',
+    maxHp: 270,
+    moveSpeed: 360,
+    jumpForce: 720,
+    m1Damage: 13,
+    specialName: 'Big Bang Flash',
+    specialCooldown: 5.5,
+    specialSummary: 'Blinks overhead and fires a crisp golden-blue ki burst.',
+    hasDomain: false,
+    awakeningName: 'Ultra Ego',
+    awakeningTitle: 'SUPER SAIYAN BLUE → ULTRA EGO',
+    awakeningDuration: 22,
+    awakeningColor: '#A855F7',
+    comboExample: 'M1 x3 → Galick Gun → Prince Volley → Awakening (Ultra Ego)',
+    baseMoves: [
+      { key: '1', id: 'vegeta-galick', name: 'Galick Gun', kind: 'beam', damage: 24, cooldown: 5.8, guardBreak: true, unblockable: false, hitstun: 0.5, knockbackX: 440, knockbackY: -180, windup: 0.11, duration: 0.52, range: 760, color: '#A855F7', accentColor: '#E9D5FF', summary: 'Signature violet beam tearing straight across the stage.' },
+      { key: '2', id: 'vegeta-volley', name: 'Prince’s Volley', kind: 'volley', damage: 20, cooldown: 4.8, guardBreak: false, unblockable: false, hitstun: 0.4, knockbackX: 240, knockbackY: -140, windup: 0.08, duration: 0.42, range: 620, color: '#FACC15', accentColor: '#FFFFFF', summary: 'Rains down rapid-fire golden ki blasts.' },
+      { key: '3', id: 'vegeta-rush', name: 'Royal Barrage', kind: 'rapid-rush', damage: 24, cooldown: 5.6, guardBreak: false, unblockable: false, hitstun: 0.48, knockbackX: 300, knockbackY: -220, windup: 0.08, duration: 0.46, range: 320, color: '#3B82F6', accentColor: '#FDE047', summary: 'Relentless Saiyan Prince close-quarters combo.' },
+      { key: '4', id: 'vegeta-big-bang', name: 'Big Bang Attack', kind: 'repel-blast', damage: 28, cooldown: 6.8, guardBreak: true, unblockable: false, hitstun: 0.56, knockbackX: 480, knockbackY: -260, windup: 0.11, duration: 0.48, range: 520, color: '#38BDF8', accentColor: '#FFFFFF', summary: 'Detonates a concentrated blue energy sphere.' },
+    ],
+    awakenedMoves: [
+      { key: '1', id: 'vegeta-final-flash', name: 'Final Flash', kind: 'hold-beam', holdable: true, damage: 64, cooldown: 7.5, guardBreak: true, unblockable: true, hitstun: 0.92, knockbackX: 680, knockbackY: -300, windup: 0.14, duration: 0.62, range: 860, color: '#FACC15', accentColor: '#FFFFFF', summary: 'Full-screen blazing golden beam of pure Saiyan pride.' },
+      { key: '2', id: 'vegeta-ego-sphere', name: 'Hakai Sphere', kind: 'pull-orb', damage: 46, cooldown: 6.0, guardBreak: true, unblockable: false, hitstun: 0.72, knockbackX: -260, knockbackY: -180, windup: 0.1, duration: 0.48, range: 540, color: '#9333EA', accentColor: '#EC4899', summary: 'Unleashes Destroyer purple energy that pulls and crushes.' },
+      { key: '3', id: 'vegeta-gamma-burst', name: 'Gamma Burst Flash', kind: 'supernova-burst', damage: 52, cooldown: 6.8, guardBreak: true, unblockable: false, hitstun: 0.8, knockbackX: 580, knockbackY: -320, windup: 0.11, duration: 0.5, range: 440, color: '#A855F7', accentColor: '#FDE047', summary: 'Massive radial burst of Ultra Ego destruction.' },
+      { key: '4', id: 'vegeta-final-explosion', name: 'Final Explosion', kind: 'supernova-burst', damage: 72, cooldown: 8.8, guardBreak: true, unblockable: true, hitstun: 1.05, knockbackX: 740, knockbackY: -440, windup: 0.16, duration: 0.6, range: 560, color: '#FDE047', accentColor: '#A855F7', summary: 'Engulfs the whole arena in an unstoppable golden supernova.' },
+    ],
+  },
+
+  sasuke: {
+    id: 'sasuke',
+    name: 'Sasuke',
+    title: 'Shadow Hokage',
+    barLabel: 'Sharingan',
+    universe: 'Naruto',
+    primaryColor: '#6366F1',
+    secondaryColor: '#09090B',
+    glowColor: '#818CF8',
+    hairColor: '#09090B',
+    outfitColor: '#1E1B4B',
+    accentOutfitColor: '#A855F7',
+    skinColor: '#F3D2B8',
+    maxHp: 265,
+    moveSpeed: 370,
+    jumpForce: 710,
+    m1Damage: 12,
+    specialName: 'Amenotejikara',
+    specialCooldown: 5.0,
+    specialSummary: 'Rinnegan teleport swap right behind your opponent.',
+    hasDomain: false,
+    awakeningName: 'Susanoo',
+    awakeningTitle: 'RINNEGAN · COMPLETE SUSANOO',
+    awakeningDuration: 22,
+    awakeningColor: '#7C3AED',
+    comboExample: 'M1 x3 → Chidori → Amaterasu → Awakening (Susanoo)',
+    baseMoves: [
+      { key: '1', id: 'sasuke-chidori', name: 'Chidori', kind: 'blitz-tackle', damage: 24, cooldown: 5.0, guardBreak: true, unblockable: false, hitstun: 0.5, knockbackX: 380, knockbackY: -180, windup: 0.08, duration: 0.42, range: 420, color: '#38BDF8', accentColor: '#FFFFFF', summary: 'Lightning-blade dash piercing straight through guard.' },
+      { key: '2', id: 'sasuke-fireball', name: 'Dragon Flame', kind: 'slash-wave', damage: 22, cooldown: 5.2, guardBreak: false, unblockable: false, hitstun: 0.44, knockbackX: 280, knockbackY: -160, windup: 0.08, duration: 0.42, range: 640, color: '#F97316', accentColor: '#FDE047', summary: 'Hurls a blazing Uchiha Fire Style wave.' },
+      { key: '3', id: 'sasuke-amaterasu', name: 'Amaterasu', kind: 'sky-break', damage: 26, cooldown: 6.4, guardBreak: true, unblockable: false, hitstun: 0.56, knockbackX: 160, knockbackY: -240, windup: 0.1, duration: 0.48, range: 520, color: '#09090B', accentColor: '#EF4444', summary: 'Ignites inextinguishable black flames straight on the enemy.' },
+      { key: '4', id: 'sasuke-lion', name: 'Lion’s Barrage', kind: 'combo-rush', damage: 25, cooldown: 6.2, guardBreak: false, unblockable: false, hitstun: 0.52, knockbackX: 320, knockbackY: -260, windup: 0.09, duration: 0.48, range: 310, color: '#6366F1', accentColor: '#38BDF8', summary: 'Sharingan-tracked aerial strike chain.' },
+    ],
+    awakenedMoves: [
+      { key: '1', id: 'sasuke-onyx-chidori', name: 'Onyx Chidori', kind: 'target-slash', damage: 48, cooldown: 5.6, guardBreak: true, unblockable: false, hitstun: 0.72, knockbackX: 520, knockbackY: -240, windup: 0.08, duration: 0.42, range: 480, color: '#09090B', accentColor: '#A855F7', summary: 'Six-Paths black lightning thrust straight through the rival.' },
+      { key: '2', id: 'sasuke-chibaku', name: 'Planetary Devastation', kind: 'pull-orb', damage: 50, cooldown: 6.8, guardBreak: true, unblockable: true, hitstun: 0.85, knockbackX: -320, knockbackY: -240, windup: 0.12, duration: 0.5, range: 580, color: '#7C3AED', accentColor: '#38BDF8', summary: 'Crushing Rinnegan gravity core pulling enemies in.' },
+      { key: '3', id: 'sasuke-kirin', name: 'Kirin', kind: 'sky-break', damage: 58, cooldown: 7.4, guardBreak: true, unblockable: true, hitstun: 0.9, knockbackX: 580, knockbackY: -360, windup: 0.14, duration: 0.54, range: 640, color: '#38BDF8', accentColor: '#FDE047', summary: 'Calls a colossal thunderbolt dragon down from storm clouds.' },
+      { key: '4', id: 'sasuke-indras-arrow', name: 'Indra’s Arrow', kind: 'beam', damage: 74, cooldown: 8.6, guardBreak: true, unblockable: true, hitstun: 1.0, knockbackX: 740, knockbackY: -360, windup: 0.16, duration: 0.58, range: 880, color: '#818CF8', accentColor: '#FFFFFF', summary: 'Complete Susanoo fires an unstoppable storm lightning arrow.' },
+    ],
+  },
+
+  saitama: {
+    id: 'saitama',
+    name: 'Saitama',
+    title: 'One Punch Hero',
+    barLabel: 'Serious',
+    universe: 'One Punch Man',
+    primaryColor: '#FACC15',
+    secondaryColor: '#EF4444',
+    glowColor: '#FDE047',
+    hairColor: '#FDE68A',
+    outfitColor: '#EAB308',
+    accentOutfitColor: '#FFFFFF',
+    skinColor: '#F3D2B8',
+    maxHp: 300,
+    moveSpeed: 365,
+    jumpForce: 750,
+    m1Damage: 16,
+    specialName: 'Sideways Hops',
+    specialCooldown: 4.5,
+    specialSummary: 'Serious Sideways Jumps leave afterimages and break focus.',
+    hasDomain: false,
+    awakeningName: 'Serious Series',
+    awakeningTitle: 'SERIOUS SERIES · FULL POWER',
+    awakeningDuration: 22,
+    awakeningColor: '#EF4444',
+    comboExample: 'M1 x3 → Consecutive Punches → Normal Punch → Serious Punch!',
+    baseMoves: [
+      { key: '1', id: 'saitama-normal', name: 'Normal Punch', kind: 'divergent-hit', damage: 28, cooldown: 4.8, guardBreak: true, unblockable: false, hitstun: 0.56, knockbackX: 480, knockbackY: -220, windup: 0.08, duration: 0.4, range: 320, color: '#EF4444', accentColor: '#FDE047', summary: 'A casual red-gloved punch that sends rivals flying.' },
+      { key: '2', id: 'saitama-consecutive', name: 'Consecutive Punches', kind: 'rapid-rush', damage: 26, cooldown: 5.2, guardBreak: false, unblockable: false, hitstun: 0.5, knockbackX: 300, knockbackY: -180, windup: 0.08, duration: 0.46, range: 310, color: '#FACC15', accentColor: '#FFFFFF', summary: 'Blurs the screen in a storm of yellow-suit punches.' },
+      { key: '3', id: 'saitama-table-flip', name: 'Table Flip', kind: 'launcher-kick', damage: 24, cooldown: 6.0, guardBreak: true, unblockable: false, hitstun: 0.55, knockbackX: 200, knockbackY: -540, windup: 0.09, duration: 0.44, range: 320, color: '#F8FAFC', accentColor: '#EF4444', summary: 'Tears the ground upward, launching the opponent sky-high.' },
+      { key: '4', id: 'saitama-shock-clap', name: 'Wind Pressure', kind: 'repel-blast', damage: 24, cooldown: 6.4, guardBreak: true, unblockable: false, hitstun: 0.52, knockbackX: 560, knockbackY: -260, windup: 0.09, duration: 0.44, range: 520, color: '#FFFFFF', accentColor: '#FACC15', summary: 'Raw fist wind wave blasting enemies across Shibuya.' },
+    ],
+    awakenedMoves: [
+      { key: '1', id: 'saitama-serious-normal', name: 'Serious Consecutive', kind: 'rapid-rush', damage: 56, cooldown: 5.4, guardBreak: true, unblockable: false, hitstun: 0.8, knockbackX: 540, knockbackY: -260, windup: 0.08, duration: 0.48, range: 380, color: '#EF4444', accentColor: '#FFFFFF', summary: 'Unbelievable speed barrage shattering reality.' },
+      { key: '2', id: 'saitama-omni-punch', name: 'Omni-Directional Punch', kind: 'radial-slashes', damage: 58, cooldown: 6.2, guardBreak: true, unblockable: true, hitstun: 0.85, knockbackX: 580, knockbackY: -340, windup: 0.1, duration: 0.5, range: 440, color: '#FACC15', accentColor: '#EF4444', summary: 'Strikes from every direction at once.' },
+      { key: '3', id: 'saitama-death-counter', name: 'Death Punch', kind: 'beam', damage: 64, cooldown: 7.0, guardBreak: true, unblockable: true, hitstun: 0.9, knockbackX: 720, knockbackY: -320, windup: 0.12, duration: 0.5, range: 820, color: '#EF4444', accentColor: '#FDE047', summary: 'Pure shockwave cannon straight from one red fist.' },
+      { key: '4', id: 'saitama-serious-punch', name: 'Serious Punch', kind: 'supernova-burst', damage: 82, cooldown: 8.6, guardBreak: true, unblockable: true, hitstun: 1.15, knockbackX: 820, knockbackY: -460, windup: 0.16, duration: 0.56, range: 620, color: '#EF4444', accentColor: '#FFFFFF', summary: 'Parts the clouds and obliterates everything in front of you.' },
+    ],
+  },
 };
 
 export const CROSSOVER_SUPER_ULTIMATES: Record<CrossoverId, SuperUltConfig> = {
@@ -1350,6 +1525,46 @@ export const CROSSOVER_SUPER_ULTIMATES: Record<CrossoverId, SuperUltConfig> = {
     color: '#FACC15',
     accentColor: '#38BDF8',
     summary: 'Unleashes flashing rainbow prism energy sweeping the entire stage at light speed!',
+  },
+  zoro: {
+    title: 'KING OF HELL · ASHURA',
+    castName: 'Dragon Damnation Finale',
+    voiceLine: 'I will never lose again! King of Hell!',
+    damage: 162,
+    style: 'slash-storm',
+    color: '#22C55E',
+    accentColor: '#09090B',
+    summary: 'Splits the stage with nine blazing emerald Haki slashes!',
+  },
+  vegeta: {
+    title: 'ULTRA EGO · FINAL FLASH',
+    castName: 'Pride of the Saiyan Prince',
+    voiceLine: 'You fool! Take this — Final Flash!!',
+    damage: 164,
+    style: 'horizontal-beam',
+    color: '#A855F7',
+    accentColor: '#FACC15',
+    summary: 'Fires an arena-shattering wave of violet-gold Destroyer energy!',
+  },
+  sasuke: {
+    title: 'COMPLETE SUSANOO · INDRA',
+    castName: 'Indra’s Arrow Cataclysm',
+    voiceLine: 'This is my ultimate power — Indra’s Arrow!',
+    damage: 160,
+    style: 'sky-beam',
+    color: '#6366F1',
+    accentColor: '#38BDF8',
+    summary: 'Calls down an unstoppable storm-lightning arrow straight from Susanoo!',
+  },
+  saitama: {
+    title: 'KILLER MOVE · SERIOUS SERIES',
+    castName: 'Serious Punch',
+    voiceLine: 'OK. Serious Series: Serious Punch.',
+    damage: 175,
+    style: 'black-flash-chain',
+    color: '#EF4444',
+    accentColor: '#FACC15',
+    summary: 'One deadpan, sky-splitting Serious Punch that levels the arena!',
   },
 };
 
@@ -1431,6 +1646,30 @@ export const CROSSOVER_SUPER_MOVES: Record<CrossoverId, SuperMoveQuad> = {
     cmv('3', 'su-sonic-light-beam', 'Grand Slam Beam', 'beam', 66, 4.8, 820, '#FACC15', '#FFFFFF', 'Fires a scorching beam of pure Chaos energy across the skyline.'),
     cmv('4', 'su-sonic-hyper-nova', 'Super Emerald Nova', 'supernova-burst', 96, 8.0, 680, '#FDE047', '#EC4899', 'Shatters the sound barrier in an unstoppable rainbow shockwave!', { unblockable: true }),
   ],
+  zoro: [
+    cmv('1', 'su-zoro-lion', 'Shishi Sonson: Hell', 'target-slash', 60, 4.0, 460, '#22C55E', '#FFFFFF', 'Blinks through the rival in a single deadly emerald draw cut.'),
+    cmv('2', 'su-zoro-twister', 'Black Rope Twister', 'radial-slashes', 58, 4.4, 420, '#09090B', '#22C55E', 'Summons a massive tornado of black Conqueror blades.'),
+    cmv('3', 'su-zoro-ashura', 'Nine-Sword Ashura', 'rapid-rush', 62, 4.6, 380, '#10B981', '#EF4444', 'Unleashes all nine blades simultaneously in an unstoppable rush.'),
+    cmv('4', 'su-zoro-hell-dragon', 'En-O: Dragon Damnation', 'world-slash', 96, 8.2, 880, '#22C55E', '#FDE047', 'Erases everything in front with a roaring King of Hell cut!', { unblockable: true }),
+  ],
+  vegeta: [
+    cmv('1', 'su-vegeta-hakai', 'Destroyer Hakai', 'pull-orb', 58, 4.2, 540, '#9333EA', '#EC4899', 'Pulls enemies into a pulsing orb of destruction.'),
+    cmv('2', 'su-vegeta-rush', 'Ultra Ego Blitz', 'rapid-rush', 60, 4.4, 380, '#A855F7', '#FFFFFF', 'Brutal Saiyan barrage fueled by battle spirit.'),
+    cmv('3', 'su-vegeta-galick', 'Final Galick Beam', 'beam', 68, 5.0, 820, '#C084FC', '#FACC15', 'Blazing purple-gold destroyer ray across the skyline.'),
+    cmv('4', 'su-vegeta-flash', 'Maximum Final Flash', 'hold-beam', 98, 8.4, 920, '#FACC15', '#A855F7', 'Colossal golden energy beam erasing everything in its path!', { holdable: true, unblockable: true }),
+  ],
+  sasuke: [
+    cmv('1', 'su-sasuke-swap', 'Rinnegan Ambush', 'target-slash', 58, 4.0, 480, '#6366F1', '#38BDF8', 'Teleports behind the target for an Onyx Chidori cleave.'),
+    cmv('2', 'su-sasuke-flame', 'Kagutsuchi Blaze', 'sky-break', 60, 4.4, 580, '#09090B', '#EF4444', 'Drops black Amaterasu fire straight onto the enemy.'),
+    cmv('3', 'su-sasuke-kirin', 'Storm Dragon Kirin', 'beam', 66, 5.0, 820, '#38BDF8', '#FFFFFF', 'Hurls lightning dragon fire straight across Shibuya.'),
+    cmv('4', 'su-sasuke-indra', 'Indra’s Judgment', 'world-slash', 94, 8.2, 880, '#818CF8', '#FDE047', 'Complete Susanoo fires an unblockable lightning decree!', { unblockable: true }),
+  ],
+  saitama: [
+    cmv('1', 'su-saitama-hop', 'Serious Sideways Hops', 'blitz-tackle', 62, 3.8, 520, '#FACC15', '#FFFFFF', 'Crushes the target beneath pure shockwave afterimages.'),
+    cmv('2', 'su-saitama-flip', 'Serious Table Flip', 'launcher-kick', 64, 4.4, 420, '#EF4444', '#FACC15', 'Flips the entire battlefield straight into the sky.'),
+    cmv('3', 'su-saitama-rapid', 'Serious Consecutive', 'rapid-rush', 68, 4.8, 380, '#EF4444', '#FFFFFF', 'Relentless blurred flurry of serious punches.'),
+    cmv('4', 'su-saitama-punch', 'Killer Move: Serious Punch', 'supernova-burst', 108, 8.8, 720, '#EF4444', '#FDE047', 'Splits the clouds and blows the whole arena wide open!', { unblockable: true }),
+  ],
 };
 
 export const CROSSOVER_VOICE_PROFILES: Record<CrossoverId, { pitch: number; rate: number }> = {
@@ -1441,6 +1680,10 @@ export const CROSSOVER_VOICE_PROFILES: Record<CrossoverId, { pitch: number; rate
   tanjiro: { pitch: 1.08, rate: 1.08 },
   deku: { pitch: 1.16, rate: 1.14 },
   sonic: { pitch: 1.18, rate: 1.24 },
+  zoro: { pitch: 0.84, rate: 1.02 },
+  vegeta: { pitch: 0.92, rate: 1.1 },
+  sasuke: { pitch: 0.95, rate: 1.06 },
+  saitama: { pitch: 0.94, rate: 0.96 },
 };
 
 export const CROSSOVER_AWAKEN_LINES: Record<CrossoverId, string> = {
@@ -1451,6 +1694,10 @@ export const CROSSOVER_AWAKEN_LINES: Record<CrossoverId, string> = {
   tanjiro: 'Hinokami Kagura! Dance of the Fire God!',
   deku: 'One For All: Full Cowling One Hundred Percent!',
   sonic: 'Time to live and learn! Super Sonic!',
+  zoro: 'I will become the King of Hell! En-O Santoryu!',
+  vegeta: 'I am the Prince of all Saiyans! Ultra Ego!',
+  sasuke: 'Feel the power of the Rinnegan — Susanoo!',
+  saitama: 'OK. Serious Series.',
 };
 
 export const CROSSOVER_AURA_PROFILES: Record<CrossoverId, FighterAuraProfile> = {
@@ -1530,6 +1777,50 @@ export const CROSSOVER_AURA_PROFILES: Record<CrossoverId, FighterAuraProfile> = 
     orbitSpeed: 4.4,
     idleIntensity: 0.74,
     style: 'martial-kick',
+  },
+  zoro: {
+    archetype: 'soul-blade-green',
+    primary: '#22C55E',
+    secondary: '#09090B',
+    core: '#FFFFFF',
+    particleShape: 'slash',
+    riseSpeed: 1.1,
+    orbitSpeed: 3.1,
+    idleIntensity: 0.72,
+    style: 'blade-heavy',
+  },
+  vegeta: {
+    archetype: 'amber-lightning',
+    primary: '#A855F7',
+    secondary: '#FACC15',
+    core: '#FFFFFF',
+    particleShape: 'spark',
+    riseSpeed: 1.38,
+    orbitSpeed: 3.6,
+    idleIntensity: 0.75,
+    style: 'yuji',
+  },
+  sasuke: {
+    archetype: 'infinity-void',
+    primary: '#6366F1',
+    secondary: '#38BDF8',
+    core: '#FFFFFF',
+    particleShape: 'spark',
+    riseSpeed: 1.2,
+    orbitSpeed: 3.5,
+    idleIntensity: 0.72,
+    style: 'blade-swift',
+  },
+  saitama: {
+    archetype: 'disaster-magma',
+    primary: '#EF4444',
+    secondary: '#FACC15',
+    core: '#FFFFFF',
+    particleShape: 'ring',
+    riseSpeed: 1.0,
+    orbitSpeed: 2.6,
+    idleIntensity: 0.62,
+    style: 'brawler-heavy',
   },
 };
 

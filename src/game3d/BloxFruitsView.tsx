@@ -70,9 +70,12 @@ import { FruitAwakeningModal } from '../components/FruitAwakeningModal';
 import { soundEngine } from '../game/audio';
 import {
   AvatarRig,
+  BEAST_FORM_INFO,
   BoatMeshObj,
+  animateBeastTransformation,
   applyAccessoryMesh,
   applyAuraHaki,
+  applyBeastTransformation,
   applyRaceTraits,
   applySwordMesh,
   buildAvatarRig,
@@ -237,6 +240,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
   const [instinctOn, setInstinctOn] = useState(false);
   const [instinctDodges, setInstinctDodges] = useState(4);
   const [transformTimer, setTransformTimer] = useState(0);
+  const [activeBeastId, setActiveBeastId] = useState<string | null>(null);
   const [hudExpanded, setHudExpanded] = useState(true);
   const [muted, setMuted] = useState(soundEngine.muted);
   const [modal, setModal] = useState<ModalKind>(null);
@@ -266,6 +270,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
     triggerInteract: () => void;
     toggleAura: () => void;
     toggleInstinct: () => void;
+    toggleBeastForm: (forceOn?: boolean) => void;
     spawnActiveBoat: (boatId?: string) => void;
     syncAvatarGear: () => void;
     syncFruitPedestals: () => void;
@@ -634,7 +639,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       vy: 0, yaw: Math.PI, grounded: true, airJumps: 0,
       hp: 160, maxHp: 160, energy: 140, maxEnergy: 140,
       dashTimer: 0, dashCd: 0, m1Cd: 0, swingTimer: 0,
-      transformTimer: 0, transformColor: '#facc15',
+      transformTimer: 0, transformColor: '#facc15', beastFruitId: null as string | null,
       animTime: 0, inBoat: false,
       cds: [0, 0, 0, 0] as [number, number, number, number],
     };
@@ -675,6 +680,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       if (e.code === 'KeyF') actionsRef.current?.triggerM1();
       if (e.code === 'KeyJ') actionsRef.current?.toggleAura();
       if (e.code === 'KeyK') actionsRef.current?.toggleInstinct();
+      if (e.code === 'KeyB') actionsRef.current?.toggleBeastForm();
       if (e.code === 'Space' && player.grounded) {
         player.vy = 18.5 * RACE_BY_ID[saveRef.current.race].jumpMult;
         player.grounded = false;
@@ -895,15 +901,23 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         vfxList.push({ mesh: ring, kind: 'nova', vx: 0, vy: 0, vz: 0, radius: scaledRadius, damage: 0, life: 0.4, maxLife: 0.4, hitIds: new Set(), tickTimer: 0 });
         for (const en of enemies) if (en.alive && Math.hypot(en.x - player.x, en.z - player.z) <= skill.radius + 3.5) damageEnemy(en, baseDmg, skill.accent);
       } else if (skill.kind === 'transform') {
-        player.transformTimer = 15;
-        player.transformColor = skill.color;
+        const eqFruitId = saveRef.current.equippedFruit;
+        const beastInfo = eqFruitId ? BEAST_FORM_INFO[eqFruitId] : null;
+        player.transformTimer = 24;
+        player.transformColor = beastInfo?.color ?? skill.color;
+        player.beastFruitId = beastInfo ? eqFruitId : null;
+        if (beastInfo && eqFruitId) {
+          applyBeastTransformation(playerRig, eqFruitId, true);
+          setActiveBeastId(eqFruitId);
+        }
         soundEngine.playAwaken(true);
-        pushToast(`${skill.name.toUpperCase()}! (+45% Power & Titan Size)`, skill.color);
-        const aura = new THREE.Mesh(new THREE.RingGeometry(2, 12, 36), new THREE.MeshBasicMaterial({ color: fxColor, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+        shakeAmt = Math.max(shakeAmt, 0.55);
+        pushToast(`${beastInfo ? beastInfo.label.toUpperCase() : skill.name.toUpperCase()} TRANSFORM! (+45% Power)`, player.transformColor);
+        const aura = new THREE.Mesh(new THREE.RingGeometry(2, 13, 36), new THREE.MeshBasicMaterial({ color: fxColor, transparent: true, opacity: 0.88, side: THREE.DoubleSide }));
         aura.rotation.x = -Math.PI / 2;
         aura.position.set(player.x, player.y + 0.3, player.z);
         scene.add(aura);
-        vfxList.push({ mesh: aura, kind: 'nova', vx: 0, vy: 0, vz: 0, radius: skill.radius, damage: 0, life: 0.75, maxLife: 0.75, hitIds: new Set(), tickTimer: 0 });
+        vfxList.push({ mesh: aura, kind: 'nova', vx: 0, vy: 0, vz: 0, radius: skill.radius, damage: 0, life: 0.8, maxLife: 0.8, hitIds: new Set(), tickTimer: 0 });
         for (const en of enemies) if (en.alive && Math.hypot(en.x - player.x, en.z - player.z) <= skill.radius + 3) damageEnemy(en, baseDmg, skill.accent);
       }
     };
@@ -963,9 +977,48 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         const next = !auraOnRef.current;
         auraOnRef.current = next;
         setAuraOn(next);
-        applyAuraHaki(playerRig, next, saveRef.current.auraLevel);
+        if (player.beastFruitId) {
+          applyBeastTransformation(playerRig, player.beastFruitId, true);
+        } else {
+          applyAuraHaki(playerRig, next, saveRef.current.auraLevel);
+        }
         soundEngine.playAwaken(false);
         pushToast(next ? 'Buso Aura (Haki) ON — +28% DMG!' : 'Buso Aura OFF', '#c084fc');
+      },
+      toggleBeastForm: (forceOn) => {
+        const cur = saveRef.current;
+        const fruit = cur.equippedFruit ? FRUIT_BY_ID[cur.equippedFruit] : null;
+        if (!fruit || fruit.type !== 'Beast' || !BEAST_FORM_INFO[fruit.id]) {
+          pushToast('Equip a Beast Fruit (Dragon, Kitsune, Buddha, Yeti, T-Rex, etc.) to transform!', '#fb7185');
+          return;
+        }
+        const shouldEnable = forceOn !== undefined ? forceOn : player.transformTimer <= 0 || player.beastFruitId !== fruit.id;
+        if (shouldEnable) {
+          const info = BEAST_FORM_INFO[fruit.id];
+          player.transformTimer = 24;
+          player.transformColor = info.color;
+          player.beastFruitId = fruit.id;
+          applyBeastTransformation(playerRig, fruit.id, true);
+          setActiveBeastId(fruit.id);
+          setTransformTimer(24);
+          shakeAmt = Math.max(shakeAmt, 0.55);
+          soundEngine.playAwaken(true);
+          const burst = new THREE.Mesh(new THREE.RingGeometry(2, 13, 36), new THREE.MeshBasicMaterial({ color: info.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+          burst.rotation.x = -Math.PI / 2;
+          burst.position.set(player.x, player.y + 0.35, player.z);
+          scene.add(burst);
+          vfxList.push({ mesh: burst, kind: 'nova', vx: 0, vy: 0, vz: 0, radius: 14, damage: 0, life: 0.85, maxLife: 0.85, hitIds: new Set(), tickTimer: 0 });
+          pushToast(`${info.label.toUpperCase()} ACTIVE! (${info.powerText})`, info.color);
+        } else {
+          player.transformTimer = 0;
+          player.beastFruitId = null;
+          applyBeastTransformation(playerRig, null, false);
+          applyAuraHaki(playerRig, auraOnRef.current, cur.auraLevel);
+          setActiveBeastId(null);
+          setTransformTimer(0);
+          soundEngine.playDash();
+          pushToast('Exited Beast Form', '#94a3b8');
+        }
       },
       toggleInstinct: () => {
         const next = !instinctOnRef.current;
@@ -1074,6 +1127,14 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       },
       syncFruitPedestals: () => {
         const eq = FRUIT_BY_ID[saveRef.current.equippedFruit ?? 'kitsune'] ?? BLOX_FRUITS[2];
+        if (player.beastFruitId && player.beastFruitId !== saveRef.current.equippedFruit) {
+          player.transformTimer = 0;
+          player.beastFruitId = null;
+          applyBeastTransformation(playerRig, null, false);
+          applyAuraHaki(playerRig, auraOnRef.current, saveRef.current.auraLevel);
+          setActiveBeastId(null);
+          setTransformTimer(0);
+        }
         for (const ped of fruitPedestals) {
           const old = ped.getObjectByName('pedestalFruit');
           if (old) ped.remove(old);
@@ -1179,7 +1240,16 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       if (player.dashTimer > 0) player.dashTimer = Math.max(0, player.dashTimer - dt);
       if (player.m1Cd > 0) player.m1Cd = Math.max(0, player.m1Cd - dt);
       if (player.swingTimer > 0) player.swingTimer = Math.max(0, player.swingTimer - dt);
-      if (player.transformTimer > 0) player.transformTimer = Math.max(0, player.transformTimer - dt);
+      if (player.transformTimer > 0) {
+        player.transformTimer = Math.max(0, player.transformTimer - dt);
+        if (player.transformTimer === 0 && player.beastFruitId) {
+          player.beastFruitId = null;
+          applyBeastTransformation(playerRig, null, false);
+          applyAuraHaki(playerRig, auraOnRef.current, curSave.auraLevel);
+          setActiveBeastId(null);
+          pushToast('Beast Form ended', '#94a3b8');
+        }
+      }
       for (let i = 0; i < 4; i++) if (player.cds[i] > 0) player.cds[i] = Math.max(0, player.cds[i] - dt);
 
       if (keys.has('ArrowLeft')) camYaw += 2.0 * dt;
@@ -1251,11 +1321,15 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         }
       }
 
-      // Animate player rig
-      const curScale = THREE.MathUtils.damp(playerRig.root.scale.x, player.transformTimer > 0 ? 1.85 : 1.0, 6, dt);
+      // Animate player rig & active 3D Beast transformation anatomy
+      const targetScale = player.transformTimer > 0 ? (playerRig.activeBeastId ? playerRig.beastTargetScale : 1.85) : 1.0;
+      const curScale = THREE.MathUtils.damp(playerRig.root.scale.x, targetScale, 6, dt);
       playerRig.root.scale.setScalar(curScale);
       playerRig.root.position.set(player.x, player.y, player.z);
       playerRig.root.rotation.y = player.yaw;
+      if (player.transformTimer > 0 && playerRig.activeBeastId) {
+        animateBeastTransformation(playerRig, totalTime);
+      }
 
       const moving = (keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD')) && !player.inBoat;
       playerRig.leftLeg.rotation.x = moving ? Math.sin(player.animTime) * 0.72 : 0;
@@ -1785,8 +1859,25 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       )}
 
       {transformTimer > 0 && (
-        <div className="pointer-events-none absolute top-28 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-amber-400/70 bg-[#1f1302]/90 px-3 py-1 text-xs font-extrabold text-amber-300">
-          AWAKENED FORM · {transformTimer.toFixed(1)}s
+        <div
+          className="pointer-events-auto absolute top-28 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border bg-[#0c1020]/94 px-3.5 py-1.5 text-xs font-extrabold shadow-xl"
+          style={{
+            borderColor: (activeBeastId && BEAST_FORM_INFO[activeBeastId]?.color) ?? '#f59e0b',
+            color: (activeBeastId && BEAST_FORM_INFO[activeBeastId]?.accent) ?? '#fcd34d',
+          }}
+        >
+          <span>
+            {activeBeastId && BEAST_FORM_INFO[activeBeastId]
+              ? `${BEAST_FORM_INFO[activeBeastId].label.toUpperCase()} FORM · ${transformTimer.toFixed(1)}s`
+              : `AWAKENED FORM · ${transformTimer.toFixed(1)}s`}
+          </span>
+          <button
+            type="button"
+            onClick={() => actionsRef.current?.toggleBeastForm(false)}
+            className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500/80 cursor-pointer"
+          >
+            Exit
+          </button>
         </div>
       )}
 
@@ -1842,6 +1933,22 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
               );
             })}
 
+            {equippedFruit?.type === 'Beast' && BEAST_FORM_INFO[equippedFruit.id] && (
+              <button
+                type="button"
+                onClick={() => actionsRef.current?.toggleBeastForm()}
+                className="flex h-11 flex-col items-center justify-center rounded-xl border px-2.5 text-[9px] font-extrabold cursor-pointer shadow-lg"
+                style={{
+                  borderColor: transformTimer > 0 ? '#ffffff' : BEAST_FORM_INFO[equippedFruit.id].color,
+                  backgroundColor: transformTimer > 0 ? BEAST_FORM_INFO[equippedFruit.id].color : '#1e1b4b',
+                  color: transformTimer > 0 ? '#020617' : BEAST_FORM_INFO[equippedFruit.id].accent,
+                }}
+                title={`Toggle ${BEAST_FORM_INFO[equippedFruit.id].label} 3D Transformation [B]`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {transformTimer > 0 ? 'Exit [B]' : 'Beast [B]'}
+              </button>
+            )}
             <button type="button" onClick={() => actionsRef.current?.toggleAura()} className={`flex h-11 flex-col items-center justify-center rounded-xl border px-2 text-[9px] font-bold cursor-pointer ${auraOn ? 'border-purple-400 bg-purple-700/80 text-white' : 'border-slate-700 bg-slate-900 text-purple-300'}`}>
               <Zap className="h-3.5 w-3.5" />Aura [J]
             </button>

@@ -559,6 +559,267 @@ function drawTransformCinematic(ctx: CanvasRenderingContext2D, engine: GameEngin
     ctx.font = '700 22px ui-sans-serif, system-ui, sans-serif';
     ctx.fillStyle = glow;
     ctx.fillText(isBaryon ? 'KURAMA FINAL FORM' : 'KURAMA CHAKRA AWAKENING', cx, ARENA_HEIGHT - 84);
+  } else if (cin.kind === 'bajrang-gun') {
+    // 3-Phase Gear 5 Bajrang Gun Anime Cutscene
+    // Phase 1 (0..0.34): Crimson-Gold Clouds + Drums of Liberation + Smiling Gear 5 Luffy silhouette
+    // Phase 2 (0.34..0.72): Colossal Armored Haki Fist swells in storm clouds w/ Conqueror's lightning
+    // Phase 3 (0.72..1.0): Fist SLAMS straight down w/ white impact flash + speed lines + title
+    const impactFlash = p > 0.72 && p < 0.88 ? 1 - Math.abs(p - 0.79) / 0.08 : 0;
+
+    // Dramatic Gear 5 dawn-to-crimson storm sky
+    const bg = ctx.createRadialGradient(cx, cy - 80, 20, cx, cy, 860);
+    if (p < 0.36) {
+      bg.addColorStop(0, 'rgba(255,255,255,0.85)');
+      bg.addColorStop(0.32, 'rgba(239,68,68,0.62)');
+      bg.addColorStop(0.7, 'rgba(30,6,18,0.92)');
+      bg.addColorStop(1, 'rgba(5,2,8,0.98)');
+    } else {
+      bg.addColorStop(0, 'rgba(253,224,71,0.58)');
+      bg.addColorStop(0.35, 'rgba(220,38,38,0.72)');
+      bg.addColorStop(0.68, 'rgba(18,4,12,0.94)');
+      bg.addColorStop(1, 'rgba(4,2,6,0.99)');
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+    // Swirling giant storm clouds parting overhead
+    ctx.save();
+    for (let i = 0; i < 10; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const spread = p * 180;
+      const clX = cx + side * (160 + (i % 5) * 95 + spread * 0.4);
+      const clY = 80 + (i % 3) * 145 + Math.sin(t * 4 + i) * 12;
+      const clR = 115 + (i % 3) * 38;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(220,38,38,0.2)';
+      ctx.beginPath();
+      ctx.arc(clX, clY, clR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Vertical anime slam speed lines (intensify dramatically in Phase 2 & 3)
+    const speedIntensity = p > 0.34 ? 0.65 : 0.25;
+    for (let i = 0; i < 30; i++) {
+      const lx = ((i * 67 + Math.floor(t * 36) * 23) % (ARENA_WIDTH + 60)) - 30;
+      const lw = i % 4 === 0 ? 5 : 2;
+      ctx.fillStyle = i % 3 === 0 ? `rgba(255,255,255,${speedIntensity * fade})` : `rgba(239,68,68,${speedIntensity * 0.85 * fade})`;
+      ctx.fillRect(lx, 0, lw, ARENA_HEIGHT);
+    }
+
+    // Expanding Drums of Liberation shockwave rings
+    for (let r = 0; r < 3; r++) {
+      const rp = (p * 2.2 + r * 0.33) % 1;
+      ctx.strokeStyle = r === 0 ? '#FFFFFF' : r === 1 ? '#FDE047' : '#EF4444';
+      ctx.globalAlpha = (1 - rp) * 0.72 * fade;
+      ctx.lineWidth = 7 - r * 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy - 20, 60 + rp * 540, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = fade;
+
+    if (p < 0.38) {
+      // Phase 1: Smiling Gear 5 Luffy silhouette w/ floating white steam scarf
+      const s = 0.92 + p * 0.45;
+      ctx.save();
+      ctx.translate(cx, cy + 30);
+      ctx.scale(s, s);
+
+      // Radiant white liberation halo
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath();
+      ctx.arc(0, -60, 175, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flowing white cloud scarf (Hagoromo) looping behind shoulders
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 28;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-145, -18 + Math.sin(t * 14) * 10);
+      ctx.bezierCurveTo(-90, -165, 90, -165, 145, -18 - Math.sin(t * 14) * 10);
+      ctx.stroke();
+
+      // Hair cloud tufts + head + torso silhouette
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, -76, 62, 0, Math.PI * 2);
+      ctx.fill();
+      for (let h = 0; h < 7; h++) {
+        const ha = -Math.PI * 0.95 + (h / 6) * Math.PI * 0.9;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ha) * 58, -86 + Math.sin(ha) * 52, 26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Body & wide Gear 5 grin
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.roundRect(-42, -16, 84, 128, 28);
+      ctx.fill();
+      // Glowing crimson Gear 5 eyes
+      ctx.fillStyle = '#EF4444';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(side * 22, -74, 11, 7, side * -0.18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(side * 22, -74, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#EF4444';
+      }
+      // Iconic laughing crescent grin
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(0, -48, 28, 0.08, Math.PI - 0.08);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, -50, 22, 0.14, Math.PI - 0.14);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Phase 2 & 3: COLOSSAL Armored Gear 5 Haki Fist filling the heavens & slamming down!
+      const localP = (p - 0.38) / 0.62;
+      const slamEase = localP < 0.55
+        ? 0.55 + (localP / 0.55) * 0.45 // swelling overhead
+        : 1.0 + Math.pow((localP - 0.55) / 0.45, 2) * 1.45; // slams right into screen!
+      const fistY = localP < 0.55
+        ? cy - 110 - (1 - localP / 0.55) * 90 + Math.sin(t * 28) * 6
+        : cy - 110 + Math.pow((localP - 0.55) / 0.45, 2.2) * 320;
+      const fistScale = (localP < 0.55 ? 0.95 + localP * 0.95 : 1.45 + (localP - 0.55) * 1.65) * 1.05;
+
+      // Blazing crimson-gold Haki aura pillar around fist
+      const pilW = 260 * slamEase * 0.7;
+      const pilGrad = ctx.createLinearGradient(cx - pilW, 0, cx + pilW, 0);
+      pilGrad.addColorStop(0, 'rgba(239,68,68,0)');
+      pilGrad.addColorStop(0.3, 'rgba(239,68,68,0.45)');
+      pilGrad.addColorStop(0.5, 'rgba(253,224,71,0.75)');
+      pilGrad.addColorStop(0.7, 'rgba(239,68,68,0.45)');
+      pilGrad.addColorStop(1, 'rgba(239,68,68,0)');
+      ctx.fillStyle = pilGrad;
+      ctx.fillRect(cx - pilW, 0, pilW * 2, ARENA_HEIGHT);
+
+      ctx.save();
+      ctx.translate(cx, fistY);
+      ctx.scale(fistScale, fistScale);
+
+      // Massive dark obsidian Armament Haki forearm reaching into the clouds
+      ctx.fillStyle = '#09090B';
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(-94, -340, 188, 255, 36);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing crimson-gold Ryuo streaks up forearm
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 4;
+      for (const sx of [-54, -18, 18, 54]) {
+        ctx.beginPath();
+        ctx.moveTo(sx, -320);
+        ctx.lineTo(sx * 0.85, -96);
+        ctx.stroke();
+      }
+
+      // Billowing white Gear 5 steam cloud collar at wrist
+      ctx.fillStyle = '#FFFFFF';
+      for (let i = -3; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.arc(i * 34, -92 + Math.sin(t * 20 + i) * 7, 36 - Math.abs(i) * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Sculpted colossal clenched fist with 4 armored curled fingers
+      const palmGrad = ctx.createRadialGradient(-20, -10, 20, 0, 10, 155);
+      palmGrad.addColorStop(0, '#3F1419');
+      palmGrad.addColorStop(0.45, '#18181B');
+      palmGrad.addColorStop(1, '#050507');
+      ctx.fillStyle = palmGrad;
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.roundRect(-122, -76, 244, 182, 46);
+      ctx.fill();
+      ctx.stroke();
+
+      // 4 distinct armored curled fingers + gold knuckle glints
+      const fingerX = [-92, -32, 28, 86];
+      const fingerH = [122, 146, 138, 114];
+      for (let f = 0; f < 4; f++) {
+        ctx.fillStyle = '#0B0B10';
+        ctx.strokeStyle = '#DC2626';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.roundRect(fingerX[f] - 28, -28, 56, fingerH[f], 22);
+        ctx.fill();
+        ctx.stroke();
+        // Knuckle sheen
+        ctx.fillStyle = 'rgba(253,224,71,0.55)';
+        ctx.beginPath();
+        ctx.roundRect(fingerX[f] - 18, fingerH[f] - 58, 36, 16, 8);
+        ctx.fill();
+      }
+
+      // Clamped giant thumb crossing diagonally
+      ctx.fillStyle = '#111116';
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.roundRect(-118, 42, 112, 48, 22);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Jagged BLACK & CRIMSON Conqueror's Haki lightning bolts tearing across the screen!
+      for (let b = 0; b < 8; b++) {
+        const ang = (b / 8) * Math.PI * 2 + Math.floor(t * 22) * 0.4;
+        ctx.beginPath();
+        let lx = cx;
+        let ly = fistY + 20;
+        ctx.moveTo(lx, ly);
+        for (let s = 0; s < 5; s++) {
+          lx += Math.cos(ang + (Math.random() - 0.5) * 0.75) * 78;
+          ly += Math.sin(ang + (Math.random() - 0.5) * 0.75) * 58;
+          ctx.lineTo(lx, ly);
+        }
+        ctx.strokeStyle = '#EF4444';
+        ctx.lineWidth = 10;
+        ctx.globalAlpha = 0.52 * fade;
+        ctx.stroke();
+        ctx.strokeStyle = '#09090B';
+        ctx.lineWidth = 4;
+        ctx.globalAlpha = fade;
+        ctx.stroke();
+      }
+    }
+
+    // Impact Flash on Slam!
+    if (impactFlash > 0) {
+      ctx.globalAlpha = impactFlash * 0.85;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+      ctx.globalAlpha = fade;
+    }
+
+    // Bold One Piece Anime Impact Banner
+    ctx.textAlign = 'center';
+    ctx.font = '800 22px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = '#FDE047';
+    ctx.fillText("GEAR 5 · CONQUEROR'S HAKI", cx, ARENA_HEIGHT - 134);
+
+    ctx.font = '900 54px ui-sans-serif, system-ui, sans-serif';
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#09090B';
+    ctx.strokeText('GOMU GOMU NO... BAJRANG GUN!', cx, ARENA_HEIGHT - 76);
+    ctx.strokeStyle = '#EF4444';
+    ctx.lineWidth = 4;
+    ctx.strokeText('GOMU GOMU NO... BAJRANG GUN!', cx, ARENA_HEIGHT - 76);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('GOMU GOMU NO... BAJRANG GUN!', cx, ARENA_HEIGHT - 76);
   } else {
     // Super Sonic / Hyper Sonic Chaos Emerald Transformation Cutscene (3-phase anime burst)
     const isHyper = cin.kind === 'hyper-sonic';
@@ -6202,49 +6463,239 @@ function drawProjectileJJS(ctx: CanvasRenderingContext2D, engine: GameEngine, p:
       }
     }
   } else if (p.kind === 'meteor-drop') {
-    // Colossal sky-to-meteor magma beam pillar coming straight down from the sky onto the opposite fighter!
-    const beamGrad = ctx.createLinearGradient(p.x - p.radius * 0.9, 0, p.x + p.radius * 0.9, 0);
-    beamGrad.addColorStop(0, 'rgba(249, 115, 22, 0)');
-    beamGrad.addColorStop(0.5, 'rgba(249, 115, 22, 0.72)');
-    beamGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
-    ctx.fillStyle = beamGrad;
-    ctx.fillRect(p.x - p.radius * 0.9, 0, p.radius * 1.8, GROUND_Y);
+    const isBajrang =
+      p.moveId === 'bajrang-gun' || p.moveId === 'su-luffy-bajrang-max' || p.moveId === 'super-luffy';
 
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
-    ctx.fillRect(p.x - p.radius * 0.24, 0, p.radius * 0.48, Math.max(40, p.y));
+    if (isBajrang) {
+      const t = engine.matchTimer;
+      const r = p.radius;
+      const cx = p.x;
+      const cy = p.y;
+      const progress = Math.max(0, Math.min(1, (cy + 140) / (GROUND_Y + 120)));
 
-    // Ground impact target ring
-    ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.ellipse(p.x, GROUND_Y, p.radius * 1.15, 18, 0, 0, Math.PI * 2);
-    ctx.stroke();
+      // Vertical Conqueror's Haki air-pressure wind tunnel
+      const windGrad = ctx.createLinearGradient(cx - r * 1.15, 0, cx + r * 1.15, 0);
+      windGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+      windGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.24)');
+      windGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = windGrad;
+      ctx.fillRect(cx - r * 1.15, 0, r * 2.3, GROUND_Y);
 
-    const grad = ctx.createRadialGradient(p.x, p.y, 12, p.x, p.y, p.radius * 1.65);
-    grad.addColorStop(0, '#FEF08A');
-    grad.addColorStop(0.42, '#F97316');
-    grad.addColorStop(0.75, 'rgba(220, 38, 38, 0.65)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius * 1.65, 0, Math.PI * 2);
-    ctx.fill();
+      // Animated high-speed vertical air streaks streaming past the descending fist
+      ctx.strokeStyle = 'rgba(255,255,255,0.68)';
+      ctx.lineWidth = 3;
+      for (let s = 0; s < 10; s++) {
+        const sx = cx + ((s - 4.5) * r * 0.26) + Math.sin(t * 28 + s) * 6;
+        const sy = ((t * 950 + s * 110) % (GROUND_Y + 60)) - 60;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx, sy + 68 + (s % 3) * 26);
+        ctx.stroke();
+      }
 
-    ctx.fillStyle = '#292524';
-    ctx.strokeStyle = '#F97316';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    for (let s = 0; s < 10; s++) {
-      const a = (s * Math.PI * 2) / 10 + engine.matchTimer * 3;
-      const rr = p.radius * (s % 2 === 0 ? 0.92 : 0.72);
-      const px = p.x + Math.cos(a) * rr;
-      const py = p.y + Math.sin(a) * rr;
-      if (s === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      // Ground impact lock-on shockwave ring
+      ctx.save();
+      ctx.strokeStyle = progress > 0.65 ? '#FDE047' : '#EF4444';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(cx, GROUND_Y, r * (1.28 + Math.sin(t * 22) * 0.08), 22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, GROUND_Y, r * (0.72 + progress * 0.45), 13, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Massive muscular forearm descending straight from the clouds
+      const armW = r * 0.78;
+      const armTop = Math.min(-40, cy - 520);
+      const armBottom = cy - r * 0.34;
+      const armGrad = ctx.createLinearGradient(cx - armW, 0, cx + armW, 0);
+      armGrad.addColorStop(0, '#09090B');
+      armGrad.addColorStop(0.28, '#271419');
+      armGrad.addColorStop(0.55, '#18181B');
+      armGrad.addColorStop(0.84, '#7F1D1D');
+      armGrad.addColorStop(1, '#09090B');
+      ctx.fillStyle = armGrad;
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cx - armW * 0.66, armTop);
+      ctx.lineTo(cx + armW * 0.66, armTop);
+      ctx.lineTo(cx + armW * 0.96, armBottom);
+      ctx.lineTo(cx - armW * 0.96, armBottom);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Billowing Gear 5 red/gold Ryuo arm streaks
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.lineWidth = 4;
+      for (let w = -1; w <= 1; w += 2) {
+        ctx.beginPath();
+        ctx.moveTo(cx + w * armW * 0.36, armBottom - 16);
+        ctx.quadraticCurveTo(
+          cx + w * armW * 0.56,
+          armBottom - 90,
+          cx + w * armW * 0.24,
+          armBottom - 190
+        );
+        ctx.stroke();
+      }
+
+      // Billowing white Gear 5 steam cloud collar around the wrist
+      for (let c = 0; c < 7; c++) {
+        const ang = (c / 6) * Math.PI - Math.PI;
+        const puffX = cx + Math.cos(ang) * (armW * 0.88) + Math.sin(t * 14 + c) * 5;
+        const puffY = armBottom - 12 + Math.sin(ang) * 20 + Math.cos(t * 11 + c) * 4;
+        const puffR = r * (0.28 + (c % 2) * 0.08);
+        ctx.fillStyle = c % 2 === 0 ? '#FFFFFF' : '#E2E8F0';
+        ctx.strokeStyle = 'rgba(148,163,184,0.6)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(puffX, puffY, puffR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // COLOSSAL CLENCHED HAKI FIST (Knuckles pointing straight DOWN toward the ground!)
+      ctx.save();
+      ctx.translate(cx, cy);
+      const tilt = Math.sin(t * 20) * 0.035;
+      ctx.rotate(tilt);
+
+      // Fiery crimson & golden Ryuo impact aura halo behind the fist
+      const halo = ctx.createRadialGradient(0, r * 0.1, r * 0.2, 0, r * 0.1, r * 1.48);
+      halo.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
+      halo.addColorStop(0.45, 'rgba(239, 68, 68, 0.65)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, r * 0.1, r * 1.48, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Main armored palm/back-of-hand block
+      const fW = r * 1.66;
+      const fH = r * 0.92;
+      const fistGrad = ctx.createLinearGradient(-fW * 0.5, -fH * 0.5, fW * 0.5, fH * 0.5);
+      fistGrad.addColorStop(0, '#09090B');
+      fistGrad.addColorStop(0.4, '#1F1215');
+      fistGrad.addColorStop(0.75, '#7F1D1D');
+      fistGrad.addColorStop(1, '#09090B');
+      ctx.fillStyle = fistGrad;
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.roundRect(-fW * 0.5, -fH * 0.62, fW, fH, 28);
+      ctx.fill();
+      ctx.stroke();
+
+      // Specular obsidian Haki shine across the back of the fist
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.roundRect(-fW * 0.36, -fH * 0.48, fW * 0.52, fH * 0.22, 12);
+      ctx.fill();
+
+      // 4 Distinct Curled Fingers + Bold Knuckle Dividers pointing straight down
+      const fingerW = fW * 0.235;
+      const fingerH = r * 0.52;
+      const fingerY = fH * 0.14;
+      for (let fIdx = 0; fIdx < 4; fIdx++) {
+        const fx = -fW * 0.47 + fIdx * (fingerW * 1.03);
+        const drop = fIdx === 1 || fIdx === 2 ? 10 : 0; // middle knuckles bulge lower like a real clenched fist!
+        ctx.fillStyle = '#0B090C';
+        ctx.strokeStyle = fIdx % 2 === 0 ? '#EF4444' : '#DC2626';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.roundRect(fx, fingerY + drop - 10, fingerW, fingerH, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        // Bright knuckle highlight ridge
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(fx + 5, fingerY + fingerH + drop - 22, fingerW - 10, 7, 4);
+        ctx.fill();
+      }
+
+      // Clamped Thumb across the left-center of the fingers
+      ctx.save();
+      ctx.translate(-fW * 0.18, fH * 0.16);
+      ctx.rotate(-0.18);
+      ctx.fillStyle = '#141016';
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(-fW * 0.28, -14, fW * 0.46, r * 0.27, 13);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Animated Red & Black Conqueror's Haki lightning arcs jumping off the knuckles!
+      for (let bolt = 0; bolt < 6; bolt++) {
+        const ang = (bolt / 6) * Math.PI * 2 + t * 9;
+        const x1 = Math.cos(ang) * r * 0.72;
+        const y1 = Math.sin(ang) * r * 0.42;
+        const x2 = x1 + Math.cos(ang + 0.35) * r * (0.48 + (bolt % 2) * 0.25);
+        const y2 = y1 + Math.sin(ang - 0.3) * r * (0.42 + (bolt % 2) * 0.2);
+        const mx = (x1 + x2) * 0.5 + Math.sin(t * 42 + bolt * 3) * 14;
+        const my = (y1 + y2) * 0.5 + Math.cos(t * 36 + bolt * 2) * 12;
+        ctx.strokeStyle = bolt % 2 === 0 ? '#09090B' : '#EF4444';
+        ctx.lineWidth = bolt % 2 === 0 ? 5.5 : 3;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    } else {
+      // Colossal sky-to-meteor magma beam pillar coming straight down from the sky onto the opposite fighter!
+      const beamGrad = ctx.createLinearGradient(p.x - p.radius * 0.9, 0, p.x + p.radius * 0.9, 0);
+      beamGrad.addColorStop(0, 'rgba(249, 115, 22, 0)');
+      beamGrad.addColorStop(0.5, 'rgba(249, 115, 22, 0.72)');
+      beamGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(p.x - p.radius * 0.9, 0, p.radius * 1.8, GROUND_Y);
+
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+      ctx.fillRect(p.x - p.radius * 0.24, 0, p.radius * 0.48, Math.max(40, p.y));
+
+      // Ground impact target ring
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(p.x, GROUND_Y, p.radius * 1.15, 18, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const grad = ctx.createRadialGradient(p.x, p.y, 12, p.x, p.y, p.radius * 1.65);
+      grad.addColorStop(0, '#FEF08A');
+      grad.addColorStop(0.42, '#F97316');
+      grad.addColorStop(0.75, 'rgba(220, 38, 38, 0.65)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#292524';
+      ctx.strokeStyle = '#F97316';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let s = 0; s < 10; s++) {
+        const a = (s * Math.PI * 2) / 10 + engine.matchTimer * 3;
+        const rr = p.radius * (s % 2 === 0 ? 0.92 : 0.72);
+        const px = p.x + Math.cos(a) * rr;
+        const py = p.y + Math.sin(a) * rr;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
   } else if (p.kind === 'target-pull') {
     const owner = p.ownerSlot === 'p1' ? engine.p1 : engine.p2;
     ctx.strokeStyle =

@@ -40,7 +40,11 @@ export type CharacterId =
   | 'ichigo'
   | 'tanjiro'
   | 'deku'
-  | 'sonic';
+  | 'sonic'
+  | 'zoro'
+  | 'vegeta'
+  | 'sasuke'
+  | 'saitama';
 
 export type GameMode = 'vs-ai' | 'training' | 'local-2p';
 export type AIDifficulty = 'casual' | 'sorcerer' | 'special-grade' | 'extreme';
