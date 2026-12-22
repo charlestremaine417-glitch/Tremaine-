@@ -285,7 +285,7 @@ export function createLabelSprite(text: string, subText: string, colorHex: strin
 // ── Vivid Gradient Tropical Sky Dome ────────────────────────────────────────
 
 export function buildSkyDome(): THREE.Mesh {
-  const skyGeo = new THREE.SphereGeometry(620, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(1150, 28, 18);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,

@@ -38,6 +38,35 @@ export type CustomMoveStatus =
   | 'black-flash-chain'
   | 'speed-buff';
 
+export type CustomMoveStepAction =
+  | 'projectile'
+  | 'beam'
+  | 'dash-forward'
+  | 'teleport-behind'
+  | 'explosion'
+  | 'sky-bolt'
+  | 'vortex-pull'
+  | 'heal-self'
+  | 'ring-wave'
+  | 'spikes'
+  | 'cross-slash';
+
+export interface CustomMoveStep {
+  id: string;
+  delay: number; // 0..1.5s
+  action: CustomMoveStepAction;
+  color: string;
+  accentColor: string;
+  damage: number; // 0..120
+  size: number; // 18..150
+  speed: number; // 200..1400
+  count: number; // 1..6
+  knockbackX: number; // -450..750
+  knockbackY: number; // -650..500
+  homing: boolean;
+  status: CustomMoveStatus;
+}
+
 export interface CustomMoveRecipe {
   enabled: boolean;
   delivery: CustomMoveDelivery;
@@ -52,6 +81,7 @@ export interface CustomMoveRecipe {
   shake: number; // 0..30
   hitstop: boolean;
   callout: string;
+  steps?: CustomMoveStep[];
 }
 
 // --- From-Scratch Custom Domain World & Sure-Hit Types ---
@@ -303,6 +333,48 @@ export const MOVE_STATUS_OPTIONS: Array<{ value: CustomMoveStatus; label: string
   { value: 'speed-buff', label: 'Speed Surge Buff' },
 ];
 
+export const MOVE_STEP_ACTION_OPTIONS: Array<{
+  value: CustomMoveStepAction;
+  label: string;
+  shortLabel: string;
+  desc: string;
+}> = [
+  { value: 'projectile', label: 'Fire Projectile', shortLabel: 'Projectile', desc: 'Launch energy orbs toward your opponent' },
+  { value: 'beam', label: 'Laser Beam', shortLabel: 'Beam', desc: 'Instant piercing beam across the arena' },
+  { value: 'dash-forward', label: 'Dash Forward', shortLabel: 'Dash', desc: 'Blitz through the enemy and strike' },
+  { value: 'teleport-behind', label: 'Teleport Behind', shortLabel: 'Teleport', desc: 'Blink behind your opponent and ambush' },
+  { value: 'explosion', label: 'Explosion Blast', shortLabel: 'Explosion', desc: 'Huge detonation around the enemy or you' },
+  { value: 'sky-bolt', label: 'Sky Bolt Drop', shortLabel: 'Sky Bolt', desc: 'Call lightning/pillars down from the sky' },
+  { value: 'vortex-pull', label: 'Vortex Pull', shortLabel: 'Vortex', desc: 'Spawn a gravity field that pulls enemies in' },
+  { value: 'cross-slash', label: 'Cross Slash', shortLabel: 'Cross Slash', desc: 'Carve wide multi-cut X slashes on target' },
+  { value: 'ring-wave', label: 'Ring Shockwave', shortLabel: 'Ring Wave', desc: 'Expanding radial shockwave from your body' },
+  { value: 'spikes', label: 'Ground Spikes', shortLabel: 'Spikes', desc: 'Erupt jagged spikes from beneath the target' },
+  { value: 'heal-self', label: 'Heal / Power Burst', shortLabel: 'Heal Self', desc: 'Restore your HP and boost your speed' },
+];
+
+export function makeCustomMoveStep(
+  action: CustomMoveStepAction,
+  color = '#38BDF8',
+  accentColor = '#FFFFFF',
+  delay = 0
+): CustomMoveStep {
+  return {
+    id: `step-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    delay: Math.max(0, Math.min(1.5, Number(delay.toFixed(2)))),
+    action,
+    color,
+    accentColor,
+    damage: action === 'heal-self' ? 24 : action === 'beam' ? 18 : action === 'explosion' ? 20 : 12,
+    size: action === 'beam' ? 44 : action === 'explosion' ? 84 : action === 'ring-wave' ? 92 : 48,
+    speed: action === 'projectile' ? 840 : action === 'sky-bolt' ? 920 : 720,
+    count: action === 'cross-slash' ? 2 : action === 'spikes' ? 3 : 1,
+    knockbackX: action === 'vortex-pull' ? -240 : action === 'explosion' ? 420 : 220,
+    knockbackY: action === 'spikes' ? -460 : action === 'sky-bolt' ? -320 : -160,
+    homing: false,
+    status: action === 'vortex-pull' ? 'pull-in' : action === 'heal-self' ? 'speed-buff' : 'none',
+  };
+}
+
 export const DOMAIN_PATTERN_OPTIONS: Array<{ value: CustomDomainPattern; label: string }> = [
   { value: 'rings', label: 'Sacred Rings' },
   { value: 'grid', label: 'Dimension Grid' },
@@ -464,16 +536,16 @@ export function defaultMoveRecipe(partial?: Partial<CustomMoveRecipe>): CustomMo
 
 export function makeBlankCustomMove(num: number): CustomMoveDef {
   return {
-    name: `My Move ${num}`,
+    name: `Custom Move ${num}`,
     kind: 'slash-wave',
-    damage: 28,
-    cooldown: 5.5,
-    range: 420,
+    damage: 0,
+    cooldown: 5,
+    range: 480,
     guardBreak: false,
     unblockable: false,
     color: '#38BDF8',
     accentColor: '#FFFFFF',
-    summary: 'Built completely from scratch.',
+    summary: 'Empty custom move — add steps from scratch.',
     recipe: defaultMoveRecipe({
       enabled: true,
       delivery: 'projectile',
@@ -481,7 +553,8 @@ export function makeBlankCustomMove(num: number): CustomMoveDef {
       hitCount: 1,
       speed: 820,
       size: 48,
-      callout: `MY MOVE ${num}!`,
+      callout: '',
+      steps: [],
     }),
   };
 }
@@ -539,270 +612,22 @@ export function makeDefaultCustomCharacter(name = 'New Sorcerer'): CustomCharact
     awakeningDuration: 22,
     awakeningColor: '#38BDF8',
     baseMoves: [
-      {
-        name: 'Starlight Arc',
-        kind: 'slash-wave',
-        damage: 24,
-        cooldown: 6,
-        range: 380,
-        guardBreak: false,
-        unblockable: false,
-        color: '#38BDF8',
-        accentColor: '#FFFFFF',
-        summary: 'Launches a custom glowing crescent arc.',
-        recipe: defaultMoveRecipe({
-          delivery: 'projectile',
-          shape: 'crescent',
-          hitCount: 1,
-          speed: 860,
-          size: 48,
-          callout: 'STARLIGHT ARC!',
-        }),
-      },
-      {
-        name: 'Gravity Singularity',
-        kind: 'pull-orb',
-        damage: 10,
-        cooldown: 8,
-        range: 340,
-        guardBreak: false,
-        unblockable: false,
-        color: '#818CF8',
-        accentColor: '#E0E7FF',
-        summary: 'A hovering vortex that pulls and hits 3 times.',
-        recipe: defaultMoveRecipe({
-          delivery: 'trap-zone',
-          shape: 'vortex',
-          hitCount: 3,
-          speed: 450,
-          size: 62,
-          knockbackX: -180,
-          knockbackY: -100,
-          status: 'pull-in',
-          callout: 'SINGULARITY!',
-        }),
-      },
-      {
-        name: 'Voltage Blink',
-        kind: 'blitz-tackle',
-        damage: 28,
-        cooldown: 8,
-        range: 280,
-        guardBreak: true,
-        unblockable: false,
-        color: '#F43F5E',
-        accentColor: '#FDE047',
-        summary: 'Teleports behind the enemy with an impact flash strike.',
-        recipe: defaultMoveRecipe({
-          delivery: 'teleport-ambush',
-          shape: 'cross-slash',
-          hitCount: 2,
-          size: 56,
-          status: 'blind-invert',
-          shake: 18,
-          hitstop: true,
-          callout: 'VOLTAGE BLINK!',
-        }),
-      },
-      {
-        name: 'Sky Fang',
-        kind: 'meteor-drop',
-        damage: 26,
-        cooldown: 9,
-        range: 420,
-        guardBreak: false,
-        unblockable: false,
-        color: '#F59E0B',
-        accentColor: '#FEF08A',
-        summary: 'Calls a piercing spike from the sky that launches the foe.',
-        recipe: defaultMoveRecipe({
-          delivery: 'sky-drop',
-          shape: 'lightning',
-          hitCount: 1,
-          size: 58,
-          knockbackX: 120,
-          knockbackY: -520,
-          status: 'burn',
-          shake: 16,
-          callout: 'SKY FANG!',
-        }),
-      },
+      makeBlankCustomMove(1),
+      makeBlankCustomMove(2),
+      makeBlankCustomMove(3),
+      makeBlankCustomMove(4),
     ],
     awakenedMoves: [
-      {
-        name: 'Hyper Railgun',
-        kind: 'beam',
-        damage: 44,
-        cooldown: 9,
-        range: 700,
-        guardBreak: true,
-        unblockable: true,
-        color: '#38BDF8',
-        accentColor: '#FFFFFF',
-        summary: 'Sustained full-arena energy beam.',
-        recipe: defaultMoveRecipe({
-          delivery: 'beam',
-          shape: 'beam',
-          hitCount: 3,
-          size: 42,
-          status: 'guard-shatter',
-          shake: 20,
-          hitstop: true,
-          callout: 'HYPER RAILGUN!',
-        }),
-      },
-      {
-        name: 'Chrono Cage',
-        kind: 'speech-freeze',
-        damage: 20,
-        cooldown: 10,
-        range: 460,
-        guardBreak: true,
-        unblockable: true,
-        color: '#22D3EE',
-        accentColor: '#ECFEFF',
-        summary: 'Freezes enemy inside a multi-hit shard zone.',
-        recipe: defaultMoveRecipe({
-          delivery: 'trap-zone',
-          shape: 'shards',
-          hitCount: 4,
-          size: 74,
-          status: 'freeze',
-          callout: 'CHRONO CAGE!',
-        }),
-      },
-      {
-        name: 'Supernova Pulse',
-        kind: 'supernova-burst',
-        damage: 48,
-        cooldown: 11,
-        range: 340,
-        guardBreak: true,
-        unblockable: false,
-        color: '#A855F7',
-        accentColor: '#FDE047',
-        summary: 'Massive star burst radiating outward.',
-        recipe: defaultMoveRecipe({
-          delivery: 'nova',
-          shape: 'star',
-          hitCount: 2,
-          size: 110,
-          status: 'blind-invert',
-          shake: 24,
-          hitstop: true,
-          callout: 'SUPERNOVA!',
-        }),
-      },
-      {
-        name: 'Twin Comet',
-        kind: 'volley',
-        damage: 24,
-        cooldown: 8,
-        range: 600,
-        guardBreak: false,
-        unblockable: false,
-        color: '#F43F5E',
-        accentColor: '#FFFFFF',
-        summary: 'Launches homing stars straight at the enemy.',
-        recipe: defaultMoveRecipe({
-          delivery: 'projectile',
-          shape: 'star',
-          hitCount: 3,
-          speed: 920,
-          size: 40,
-          homing: true,
-          status: 'burn',
-          callout: 'TWIN COMET!',
-        }),
-      },
+      makeBlankCustomMove(1),
+      makeBlankCustomMove(2),
+      makeBlankCustomMove(3),
+      makeBlankCustomMove(4),
     ],
     superAwakenedMoves: [
-      {
-        name: 'Genesis Pillar',
-        kind: 'sky-break',
-        damage: 64,
-        cooldown: 10,
-        range: 680,
-        guardBreak: true,
-        unblockable: true,
-        color: '#A855F7',
-        accentColor: '#38BDF8',
-        summary: 'Calls down an unblockable radiant pillar.',
-        recipe: defaultMoveRecipe({
-          delivery: 'sky-drop',
-          shape: 'pillar',
-          hitCount: 3,
-          size: 98,
-          status: 'blind-invert',
-          shake: 26,
-          hitstop: true,
-          callout: 'GENESIS PILLAR!',
-        }),
-      },
-      {
-        name: 'Siphon Rift',
-        kind: 'target-swarm',
-        damage: 34,
-        cooldown: 10,
-        range: 520,
-        guardBreak: true,
-        unblockable: true,
-        color: '#EC4899',
-        accentColor: '#FDE047',
-        summary: 'Drains enemy health and heals you on every hit.',
-        recipe: defaultMoveRecipe({
-          delivery: 'trap-zone',
-          shape: 'vortex',
-          hitCount: 4,
-          size: 86,
-          status: 'heal-caster',
-          callout: 'SIPHON RIFT!',
-        }),
-      },
-      {
-        name: 'Phantom Sever',
-        kind: 'world-slash',
-        damage: 70,
-        cooldown: 11,
-        range: 680,
-        guardBreak: true,
-        unblockable: true,
-        color: '#EF4444',
-        accentColor: '#FFFFFF',
-        summary: 'Blinks behind enemy with a full-screen bisect.',
-        recipe: defaultMoveRecipe({
-          delivery: 'teleport-ambush',
-          shape: 'cross-slash',
-          hitCount: 2,
-          size: 82,
-          status: 'guard-shatter',
-          shake: 28,
-          hitstop: true,
-          callout: 'PHANTOM SEVER!',
-        }),
-      },
-      {
-        name: 'Omega Ring',
-        kind: 'supernova-burst',
-        damage: 62,
-        cooldown: 10,
-        range: 420,
-        guardBreak: true,
-        unblockable: true,
-        color: '#22D3EE',
-        accentColor: '#FFFFFF',
-        summary: 'Expanding ring blast that speeds you up.',
-        recipe: defaultMoveRecipe({
-          delivery: 'self-aura',
-          shape: 'ring',
-          hitCount: 3,
-          size: 120,
-          status: 'speed-buff',
-          shake: 24,
-          hitstop: true,
-          callout: 'OMEGA RING!',
-        }),
-      },
+      makeBlankCustomMove(1),
+      makeBlankCustomMove(2),
+      makeBlankCustomMove(3),
+      makeBlankCustomMove(4),
     ],
     superUlt: {
       title: 'ZERO HOUR OVERDRIVE',
@@ -950,15 +775,22 @@ export function getPresetMaps(): CustomMapDef[] {
 }
 
 function toMoveDef(key: '1' | '2' | '3' | '4', idPrefix: string, m: CustomMoveDef): MoveDefinition {
+  const steps = m.recipe?.steps ?? [];
+  const hasSteps = steps.length > 0;
   const isBF = m.recipe?.enabled
-    ? m.recipe.status === 'black-flash-chain'
+    ? hasSteps
+      ? steps.some((s) => s.status === 'black-flash-chain')
+      : m.recipe.status === 'black-flash-chain'
     : m.kind === 'divergent-hit';
+  const stepDmgSum = hasSteps
+    ? steps.reduce((acc, s) => acc + (s.action === 'heal-self' ? 0 : Math.max(0, s.damage) * Math.max(1, s.count)), 0)
+    : m.damage;
   return {
     key,
     id: `${idPrefix}-${key}`,
-    name: m.name.trim() || `Skill ${key}`,
+    name: m.name.trim() || `Custom Move ${key}`,
     cooldown: Math.max(1, Math.min(30, m.cooldown)),
-    damage: Math.max(1, Math.min(180, m.damage)),
+    damage: hasSteps ? Math.max(1, Math.min(260, Math.round(stepDmgSum || 1))) : Math.max(0, Math.min(180, m.damage)),
     guardBreak: m.guardBreak,
     unblockable: m.unblockable,
     holdable: m.holdable,
@@ -970,11 +802,13 @@ function toMoveDef(key: '1' | '2' | '3' | '4', idPrefix: string, m: CustomMoveDe
     knockbackY: m.recipe ? m.recipe.knockbackY : m.kind === 'launcher-kick' ? -520 : -220,
     windup: 0.08,
     duration: 0.48,
-    range: Math.max(80, Math.min(760, m.range)),
+    range: Math.max(80, Math.min(960, m.range)),
     kind: m.kind,
-    color: m.color,
-    accentColor: m.accentColor,
-    summary: m.summary.trim() || 'Original custom technique.',
+    color: hasSteps ? steps[0].color : m.color,
+    accentColor: hasSteps ? steps[0].accentColor : m.accentColor,
+    summary: hasSteps
+      ? `${steps.length}-step custom move built from scratch.`
+      : m.summary.trim() || 'Empty move — add steps in Build Studio.',
   };
 }
 
@@ -1044,7 +878,11 @@ export function buildCustomSuperUltConfig(def: CustomCharacterDef): SuperUltConf
 
 function deriveMoveRecipeFromKind(m: CustomMoveDef): CustomMoveRecipe {
   if (m.recipe) {
-    return defaultMoveRecipe({ ...m.recipe, enabled: true });
+    return defaultMoveRecipe({
+      ...m.recipe,
+      enabled: true,
+      steps: Array.isArray(m.recipe.steps) ? m.recipe.steps.map((s) => ({ ...s })) : undefined,
+    });
   }
   const byKind: Partial<Record<MoveKind, Partial<CustomMoveRecipe>>> = {
     beam: { delivery: 'beam', shape: 'beam', hitCount: 3, size: 42, status: 'guard-shatter', shake: 18, hitstop: true },

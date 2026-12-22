@@ -15,6 +15,8 @@ import {
   CustomMoveRecipe,
   CustomMoveShape,
   CustomMoveStatus,
+  CustomMoveStep,
+  CustomMoveStepAction,
   CustomSureHitForm,
   CustomSureHitRecipe,
   CustomSureHitStatus,
@@ -26,6 +28,7 @@ import {
   MOVE_DELIVERY_OPTIONS,
   MOVE_SHAPE_OPTIONS,
   MOVE_STATUS_OPTIONS,
+  MOVE_STEP_ACTION_OPTIONS,
   SUPER_ULT_STYLE_OPTIONS,
   SURE_HIT_FORM_OPTIONS,
   SURE_HIT_STATUS_OPTIONS,
@@ -36,6 +39,7 @@ import {
   getPresetCharacters,
   getPresetMaps,
   makeBlankCustomMove,
+  makeCustomMoveStep,
   makeDefaultCustomCharacter,
   makeDefaultCustomMap,
   normalizeCustomCharacter,
@@ -157,6 +161,92 @@ export function CreatorStudioModal({
     });
   };
 
+  const addMoveStep = (
+    group: 'baseMoves' | 'awakenedMoves' | 'superAwakenedMoves',
+    idx: 0 | 1 | 2 | 3,
+    action: CustomMoveStepAction
+  ) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const nextGroup = [...prev[group]] as [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef];
+      const current = nextGroup[idx];
+      const recipe = defaultMoveRecipe(current.recipe);
+      const existingSteps = recipe.steps ?? [];
+      const lastDelay = existingSteps.length > 0 ? existingSteps[existingSteps.length - 1].delay : -0.25;
+      const nextDelay = existingSteps.length === 0 ? 0 : Math.min(1.5, Number((lastDelay + 0.25).toFixed(2)));
+      const newStep = makeCustomMoveStep(action, current.color, current.accentColor, nextDelay);
+      nextGroup[idx] = {
+        ...current,
+        recipe: { ...recipe, enabled: true, steps: [...existingSteps, newStep] },
+      };
+      return { ...prev, [group]: nextGroup };
+    });
+  };
+
+  const updateMoveStep = (
+    group: 'baseMoves' | 'awakenedMoves' | 'superAwakenedMoves',
+    idx: 0 | 1 | 2 | 3,
+    stepId: string,
+    patch: Partial<CustomMoveStep>
+  ) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const nextGroup = [...prev[group]] as [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef];
+      const current = nextGroup[idx];
+      const recipe = defaultMoveRecipe(current.recipe);
+      const nextSteps = (recipe.steps ?? []).map((s) => (s.id === stepId ? { ...s, ...patch } : s));
+      nextGroup[idx] = {
+        ...current,
+        recipe: { ...recipe, enabled: true, steps: nextSteps },
+      };
+      return { ...prev, [group]: nextGroup };
+    });
+  };
+
+  const removeMoveStep = (
+    group: 'baseMoves' | 'awakenedMoves' | 'superAwakenedMoves',
+    idx: 0 | 1 | 2 | 3,
+    stepId: string
+  ) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const nextGroup = [...prev[group]] as [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef];
+      const current = nextGroup[idx];
+      const recipe = defaultMoveRecipe(current.recipe);
+      const nextSteps = (recipe.steps ?? []).filter((s) => s.id !== stepId);
+      nextGroup[idx] = {
+        ...current,
+        recipe: { ...recipe, enabled: true, steps: nextSteps },
+      };
+      return { ...prev, [group]: nextGroup };
+    });
+  };
+
+  const moveStepOrder = (
+    group: 'baseMoves' | 'awakenedMoves' | 'superAwakenedMoves',
+    idx: 0 | 1 | 2 | 3,
+    stepIndex: number,
+    delta: -1 | 1
+  ) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const nextGroup = [...prev[group]] as [CustomMoveDef, CustomMoveDef, CustomMoveDef, CustomMoveDef];
+      const current = nextGroup[idx];
+      const recipe = defaultMoveRecipe(current.recipe);
+      const steps = [...(recipe.steps ?? [])];
+      const target = stepIndex + delta;
+      if (target < 0 || target >= steps.length) return prev;
+      const tmp = steps[stepIndex];
+      steps[stepIndex] = steps[target];
+      steps[target] = tmp;
+      nextGroup[idx] = {
+        ...current,
+        recipe: { ...recipe, enabled: true, steps },
+      };
+      return { ...prev, [group]: nextGroup };
+    });
+  };
+
   const getDomainWorld = (d: CustomCharacterDef): CustomDomainWorld =>
     d.domain.world ?? defaultDomainWorld(d.domain.color);
 
@@ -264,13 +354,27 @@ export function CreatorStudioModal({
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       {draft[group].map((move, i) => {
         const idx = i as 0 | 1 | 2 | 3;
-        const recipe = move.recipe ?? defaultMoveRecipe();
+        const recipe = move.recipe ?? defaultMoveRecipe({ steps: [] });
+        const steps = recipe.steps ?? [];
+        const totalDmg = steps.reduce(
+          (acc, s) => acc + (s.action === 'heal-self' ? 0 : Math.max(0, s.damage) * Math.max(1, s.count)),
+          0
+        );
         return (
-          <div key={`${group}-${idx}`} className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/85 p-3.5">
+          <div key={`${group}-${idx}`} className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/90 p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-white">
-                {label} · Key {idx + 1}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-white">
+                  {label} · Key {idx + 1}
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    steps.length > 0 ? 'bg-sky-500/20 text-sky-300' : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  {steps.length > 0 ? `${steps.length} step${steps.length === 1 ? '' : 's'} · ${totalDmg} dmg` : 'EMPTY'}
+                </span>
+              </div>
               <div className="flex items-center gap-2 text-[11px] text-slate-400">
                 <label className="flex items-center gap-1">
                   Main
@@ -297,70 +401,25 @@ export function CreatorStudioModal({
 
             <CustomMovePreviewCanvas move={move} />
 
+            {/* Move name, callout, cooldown, range */}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
                 type="text"
                 value={move.name}
                 onChange={(e) => updateMove(group, idx, { name: e.target.value })}
-                placeholder="Move name"
-                className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                placeholder={`Name your Key ${idx + 1} move...`}
+                className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white outline-none focus:border-sky-400"
               />
               <input
                 type="text"
                 value={recipe.callout}
                 onChange={(e) => updateMoveRecipe(group, idx, { callout: e.target.value })}
-                placeholder="Callout text (e.g. VOID SLASH!)"
+                placeholder="Battle shout (optional)"
                 className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <label className="flex flex-col gap-1 text-slate-400">
-                How It Fires (Delivery)
-                <select
-                  value={recipe.delivery}
-                  onChange={(e) =>
-                    updateMoveRecipe(group, idx, { delivery: e.target.value as CustomMoveDelivery })
-                  }
-                  className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
-                >
-                  {MOVE_DELIVERY_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-slate-400">
-                Visual Shape
-                <select
-                  value={recipe.shape}
-                  onChange={(e) =>
-                    updateMoveRecipe(group, idx, { shape: e.target.value as CustomMoveShape })
-                  }
-                  className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
-                >
-                  {MOVE_SHAPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <label className="flex flex-col gap-1 text-slate-400">
-                Damage
-                <input
-                  type="number"
-                  min={1}
-                  max={180}
-                  value={move.damage}
-                  onChange={(e) => updateMove(group, idx, { damage: Number(e.target.value) || 1 })}
-                  className="font-mono-tabular rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-white outline-none focus:border-sky-400"
-                />
-              </label>
+            <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
               <label className="flex flex-col gap-1 text-slate-400">
                 Cooldown (s)
                 <input
@@ -379,148 +438,11 @@ export function CreatorStudioModal({
                   min={80}
                   max={960}
                   value={move.range}
-                  onChange={(e) => updateMove(group, idx, { range: Number(e.target.value) || 180 })}
+                  onChange={(e) => updateMove(group, idx, { range: Number(e.target.value) || 240 })}
                   className="font-mono-tabular rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-white outline-none focus:border-sky-400"
                 />
               </label>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5 text-[11px] text-slate-300">
-              <label className="flex flex-col gap-1">
-                <span className="flex justify-between">
-                  <span>Hits</span>
-                  <span className="font-mono-tabular text-sky-300">{recipe.hitCount}x</span>
-                </span>
-                <input
-                  type="range"
-                  min={1}
-                  max={8}
-                  value={recipe.hitCount}
-                  onChange={(e) => updateMoveRecipe(group, idx, { hitCount: Number(e.target.value) })}
-                  className="accent-sky-400"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="flex justify-between">
-                  <span>Speed</span>
-                  <span className="font-mono-tabular text-sky-300">{recipe.speed}</span>
-                </span>
-                <input
-                  type="range"
-                  min={200}
-                  max={1400}
-                  step={20}
-                  value={recipe.speed}
-                  onChange={(e) => updateMoveRecipe(group, idx, { speed: Number(e.target.value) })}
-                  className="accent-sky-400"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="flex justify-between">
-                  <span>Size</span>
-                  <span className="font-mono-tabular text-sky-300">{recipe.size}</span>
-                </span>
-                <input
-                  type="range"
-                  min={18}
-                  max={145}
-                  value={recipe.size}
-                  onChange={(e) => updateMoveRecipe(group, idx, { size: Number(e.target.value) })}
-                  className="accent-sky-400"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-slate-400">
-                On-Hit Effect
-                <select
-                  value={recipe.status}
-                  onChange={(e) =>
-                    updateMoveRecipe(group, idx, { status: e.target.value as CustomMoveStatus })
-                  }
-                  className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400"
-                >
-                  {MOVE_STATUS_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-slate-400">
-                <span className="flex justify-between">
-                  <span>Screen Shake</span>
-                  <span className="font-mono-tabular text-sky-300">{recipe.shake}</span>
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={30}
-                  value={recipe.shake}
-                  onChange={(e) => updateMoveRecipe(group, idx, { shake: Number(e.target.value) })}
-                  className="mt-1.5 accent-sky-400"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 text-[11px] text-slate-300">
-              <label className="flex flex-col gap-1">
-                <span className="flex justify-between">
-                  <span>Pull / Push</span>
-                  <span className="font-mono-tabular text-sky-300">{recipe.knockbackX}</span>
-                </span>
-                <input
-                  type="range"
-                  min={-450}
-                  max={750}
-                  step={25}
-                  value={recipe.knockbackX}
-                  onChange={(e) =>
-                    updateMoveRecipe(group, idx, { knockbackX: Number(e.target.value) })
-                  }
-                  className="accent-sky-400"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="flex justify-between">
-                  <span>Lift / Slam</span>
-                  <span className="font-mono-tabular text-sky-300">{recipe.knockbackY}</span>
-                </span>
-                <input
-                  type="range"
-                  min={-650}
-                  max={500}
-                  step={25}
-                  value={recipe.knockbackY}
-                  onChange={(e) =>
-                    updateMoveRecipe(group, idx, { knockbackY: Number(e.target.value) })
-                  }
-                  className="accent-sky-400"
-                />
-              </label>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3.5 text-xs text-slate-300">
-              <label className="flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={recipe.homing}
-                  onChange={(e) => updateMoveRecipe(group, idx, { homing: e.target.checked })}
-                  className="accent-cyan-400"
-                />
-                Homing
-              </label>
-              <label className="flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={recipe.hitstop}
-                  onChange={(e) => updateMoveRecipe(group, idx, { hitstop: e.target.checked })}
-                  className="accent-amber-400"
-                />
-                Impact flash
-              </label>
-              <label className="flex cursor-pointer items-center gap-1.5">
+              <label className="flex cursor-pointer items-center gap-1.5 pt-4 text-[11px] text-slate-300">
                 <input
                   type="checkbox"
                   checked={move.guardBreak}
@@ -529,7 +451,7 @@ export function CreatorStudioModal({
                 />
                 Guard break
               </label>
-              <label className="flex cursor-pointer items-center gap-1.5">
+              <label className="flex cursor-pointer items-center gap-1.5 pt-4 text-[11px] text-slate-300">
                 <input
                   type="checkbox"
                   checked={move.unblockable}
@@ -539,6 +461,289 @@ export function CreatorStudioModal({
                 Unblockable
               </label>
             </div>
+
+            {/* FROM-SCRATCH STEP TIMELINE */}
+            <div className="flex flex-col gap-2 rounded-lg border border-sky-500/25 bg-slate-900/60 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                  Step Timeline (Fires In Exact Order)
+                </span>
+                {steps.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => updateMoveRecipe(group, idx, { steps: [] })}
+                    className="text-[10px] font-semibold text-rose-300 hover:text-rose-200 cursor-pointer"
+                  >
+                    Clear All Steps
+                  </button>
+                )}
+              </div>
+
+              {steps.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-amber-400/40 bg-amber-500/10 px-3 py-3 text-center text-xs text-amber-200">
+                  Empty move — click <strong>+ Add Step</strong> below to build your own move from scratch!
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {steps.map((step, sIdx) => (
+                    <div
+                      key={step.id}
+                      className="flex flex-col gap-2 rounded-lg border border-slate-700/80 bg-slate-950/90 p-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                            Step {sIdx + 1} · {step.delay.toFixed(2)}s
+                          </span>
+                          <select
+                            value={step.action}
+                            onChange={(e) =>
+                              updateMoveStep(group, idx, step.id, {
+                                action: e.target.value as CustomMoveStepAction,
+                              })
+                            }
+                            className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white outline-none focus:border-sky-400"
+                          >
+                            {MOVE_STEP_ACTION_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="color"
+                            value={step.color}
+                            onChange={(e) => updateMoveStep(group, idx, step.id, { color: e.target.value })}
+                            className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
+                            title="Step main color"
+                          />
+                          <input
+                            type="color"
+                            value={step.accentColor}
+                            onChange={(e) => updateMoveStep(group, idx, step.id, { accentColor: e.target.value })}
+                            className="h-5 w-6 cursor-pointer rounded border border-slate-700 bg-transparent"
+                            title="Step glow color"
+                          />
+                          <button
+                            type="button"
+                            disabled={sIdx === 0}
+                            onClick={() => moveStepOrder(group, idx, sIdx, -1)}
+                            className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-30 cursor-pointer"
+                            title="Move earlier"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sIdx === steps.length - 1}
+                            onClick={() => moveStepOrder(group, idx, sIdx, 1)}
+                            className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-30 cursor-pointer"
+                            title="Move later"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeMoveStep(group, idx, step.id)}
+                            className="rounded bg-rose-500/20 p-1 text-rose-300 hover:bg-rose-500/35 cursor-pointer"
+                            title="Delete step"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300 sm:grid-cols-4">
+                        <label className="flex flex-col gap-0.5">
+                          <span className="flex justify-between">
+                            <span>Delay</span>
+                            <span className="font-mono-tabular text-sky-300">{step.delay.toFixed(2)}s</span>
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1.5}
+                            step={0.05}
+                            value={step.delay}
+                            onChange={(e) =>
+                              updateMoveStep(group, idx, step.id, { delay: Number(e.target.value) })
+                            }
+                            className="accent-sky-400"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5">
+                          <span className="flex justify-between">
+                            <span>{step.action === 'heal-self' ? 'Heal HP' : 'Damage'}</span>
+                            <span className="font-mono-tabular text-sky-300">{step.damage}</span>
+                          </span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={120}
+                            value={step.damage}
+                            onChange={(e) =>
+                              updateMoveStep(group, idx, step.id, { damage: Number(e.target.value) })
+                            }
+                            className="accent-sky-400"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5">
+                          <span className="flex justify-between">
+                            <span>Size</span>
+                            <span className="font-mono-tabular text-sky-300">{step.size}</span>
+                          </span>
+                          <input
+                            type="range"
+                            min={18}
+                            max={150}
+                            value={step.size}
+                            onChange={(e) =>
+                              updateMoveStep(group, idx, step.id, { size: Number(e.target.value) })
+                            }
+                            className="accent-sky-400"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5">
+                          <span className="flex justify-between">
+                            <span>Count</span>
+                            <span className="font-mono-tabular text-sky-300">{step.count}x</span>
+                          </span>
+                          <input
+                            type="range"
+                            min={1}
+                            max={6}
+                            value={step.count}
+                            onChange={(e) =>
+                              updateMoveStep(group, idx, step.id, { count: Number(e.target.value) })
+                            }
+                            className="accent-sky-400"
+                          />
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-300">
+                        <select
+                          value={step.status}
+                          onChange={(e) =>
+                            updateMoveStep(group, idx, step.id, {
+                              status: e.target.value as CustomMoveStatus,
+                            })
+                          }
+                          className="rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[10px] text-slate-100 outline-none"
+                        >
+                          {MOVE_STATUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              Effect: {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        {step.action === 'projectile' && (
+                          <label className="flex cursor-pointer items-center gap-1">
+                            <input
+                              type="checkbox"
+                              checked={step.homing}
+                              onChange={(e) =>
+                                updateMoveStep(group, idx, step.id, { homing: e.target.checked })
+                              }
+                              className="accent-cyan-400"
+                            />
+                            Homing
+                          </label>
+                        )}
+                        <label className="flex items-center gap-1">
+                          KB X
+                          <input
+                            type="number"
+                            min={-450}
+                            max={750}
+                            step={25}
+                            value={step.knockbackX}
+                            onChange={(e) =>
+                              updateMoveStep(group, idx, step.id, { knockbackX: Number(e.target.value) || 0 })
+                            }
+                            className="w-14 rounded border border-slate-800 bg-slate-900 px-1 py-0.5 text-center font-mono-tabular text-white"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1">
+                          KB Y
+                          <input
+                            type="number"
+                            min={-650}
+                            max={500}
+                            step={25}
+                            value={step.knockbackY}
+                            onChange={(e) =>
+                              updateMoveStep(group, idx, step.id, { knockbackY: Number(e.target.value) || 0 })
+                            }
+                            className="w-14 rounded border border-slate-800 bg-slate-900 px-1 py-0.5 text-center font-mono-tabular text-white"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Quick + Add Step Block Palette */}
+              <div className="flex flex-col gap-1.5 pt-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  + Add Step Block:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {MOVE_STEP_ACTION_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => addMoveStep(group, idx, opt.value)}
+                      title={opt.desc}
+                      className="rounded-md border border-slate-700 bg-slate-800/90 px-2 py-1 text-[10px] font-semibold text-slate-100 transition hover:border-sky-400 hover:bg-sky-500/20 hover:text-white cursor-pointer"
+                    >
+                      + {opt.shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {steps.length === 0 && (
+              <details className="rounded-lg border border-slate-800/70 bg-slate-900/40 px-2.5 py-2 text-[11px] text-slate-400">
+                <summary className="cursor-pointer font-semibold text-slate-300">
+                  Optional: Simple 1-part settings
+                </summary>
+                <div className="mt-2 flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={recipe.delivery}
+                      onChange={(e) =>
+                        updateMoveRecipe(group, idx, { delivery: e.target.value as CustomMoveDelivery, steps: undefined })
+                      }
+                      className="rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-100"
+                    >
+                      {MOVE_DELIVERY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={recipe.shape}
+                      onChange={(e) =>
+                        updateMoveRecipe(group, idx, { shape: e.target.value as CustomMoveShape, steps: undefined })
+                      }
+                      className="rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-100"
+                    >
+                      {MOVE_SHAPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </details>
+            )}
           </div>
         );
       })}

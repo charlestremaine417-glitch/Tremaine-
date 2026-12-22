@@ -8,6 +8,7 @@ import {
   CustomMapDef,
   CustomMoveDef,
   CustomMoveRecipe,
+  CustomMoveStep,
   CustomSureHitStatus,
   buildCustomCharacterConfig,
   buildCustomSuperUltConfig,
@@ -66,6 +67,7 @@ export class GameEngine {
   private customCfgCache: { p1: CharacterConfig | null; p2: CharacterConfig | null } = { p1: null, p2: null };
   private customSuperUltCache: { p1: ReturnType<typeof buildCustomSuperUltConfig> | null; p2: ReturnType<typeof buildCustomSuperUltConfig> | null } = { p1: null, p2: null };
   private formCfgCache: { p1Key: string; p1: CharacterConfig | null; p2Key: string; p2: CharacterConfig | null } = { p1Key: '', p1: null, p2Key: '', p2: null };
+  private pendingCustomSteps: Array<{ delay: number; ownerSlot: 'p1' | 'p2'; move: MoveDefinition; step: CustomMoveStep }> = [];
   public particles: Particle[] = [];
   public debris: Array<{
     x: number;
@@ -508,6 +510,7 @@ export class GameEngine {
     this.updateFighter(this.p2, this.p1, p2Input, dt);
     this.updateShadowClones(dt);
     this.updateProjectiles(dt);
+    this.updatePendingCustomSteps(dt);
     this.updateDomainClash(dt, p1Input, p2Input);
     this.updateDomainEffects(dt);
 
@@ -2564,7 +2567,10 @@ export class GameEngine {
       } else {
         f.facing = foe.x >= f.x ? 1 : -1;
       }
-      if (customDef.recipe.status === 'black-flash-chain') {
+      const hasBfStep = customDef.recipe.steps && customDef.recipe.steps.length > 0
+        ? customDef.recipe.steps.some((s) => s.status === 'black-flash-chain')
+        : customDef.recipe.status === 'black-flash-chain';
+      if (hasBfStep) {
         f.multiUseSlot = {
           index,
           remaining: 3,
@@ -4437,6 +4443,41 @@ export class GameEngine {
     const shake = Math.max(0, Math.min(30, recipe.shake ?? 8));
     const dir = f.facing;
 
+    // If this move was authored with the From-Scratch Step Composer, run its exact timeline!
+    if (Array.isArray(recipe.steps)) {
+      if (recipe.steps.length === 0) {
+        this.spawnRing(f.x + dir * 28, f.y - 48, col, 48);
+        this.spawnFloatingText(f.x, f.y - 104, 'EMPTY — ADD STEPS IN BUILD', '#FBBF24');
+        f.cooldowns[index] = Math.min(1.5, move.cooldown);
+        return;
+      }
+      if (recipe.callout?.trim() && !isFollowUp) {
+        this.triggerCallout(callout, col, 1.15);
+      }
+      let maxDelay = 0.25;
+      for (const step of recipe.steps) {
+        const d = Math.max(0, Math.min(1.5, step.delay || 0));
+        if (d > maxDelay) maxDelay = d;
+        if (d <= 0.01) {
+          this.executeCustomMoveStep(f, foe, move, step);
+        } else {
+          this.pendingCustomSteps.push({ delay: d, ownerSlot: f.slot, move, step });
+        }
+      }
+      f.activeAction = {
+        type: 'move',
+        moveId: move.id,
+        moveIndex: index,
+        moveKind: move.kind,
+        elapsed: 0,
+        windup: 0.04,
+        duration: Math.min(0.65, 0.26 + maxDelay * 0.25),
+        hasHit: true,
+        multiHitCount: 0,
+      };
+      return;
+    }
+
     soundEngine.playSlash();
     if (recipe.callout?.trim() && !isFollowUp) {
       this.triggerCallout(callout, col, 1.1);
@@ -4749,6 +4790,352 @@ export class GameEngine {
       hasHit: true,
       multiHitCount: 0,
     };
+  }
+
+  private updatePendingCustomSteps(dt: number) {
+    if (this.pendingCustomSteps.length === 0) return;
+    for (let i = this.pendingCustomSteps.length - 1; i >= 0; i--) {
+      const entry = this.pendingCustomSteps[i];
+      entry.delay -= dt;
+      if (entry.delay <= 0) {
+        this.pendingCustomSteps.splice(i, 1);
+        const f = entry.ownerSlot === 'p1' ? this.p1 : this.p2;
+        const foe = entry.ownerSlot === 'p1' ? this.p2 : this.p1;
+        if (f.hp > 0 && !this.winner) {
+          f.facing = foe.x >= f.x ? 1 : -1;
+          this.executeCustomMoveStep(f, foe, entry.move, entry.step);
+        }
+      }
+    }
+  }
+
+  private executeCustomMoveStep(
+    f: FighterState,
+    foe: FighterState,
+    move: MoveDefinition,
+    step: CustomMoveStep
+  ) {
+    const col = step.color || move.color || '#38BDF8';
+    const acc = step.accentColor || move.accentColor || '#FFFFFF';
+    const size = Math.max(18, Math.min(150, step.size || 48));
+    const speed = Math.max(200, Math.min(1400, step.speed || 820));
+    const count = Math.max(1, Math.min(6, Math.round(step.count || 1)));
+    const dmg = Math.max(0, Math.min(120, step.damage || 0));
+    const dir = f.facing;
+    const label = move.name.toUpperCase();
+
+    if (step.action === 'projectile') {
+      soundEngine.playSlash();
+      for (let b = 0; b < count; b++) {
+        const yOff = count === 1 ? 0 : (b - (count - 1) / 2) * (size * 0.55);
+        this.projectiles.push({
+          id: this.nextProjId++,
+          ownerSlot: f.slot,
+          moveId: move.id,
+          kind: 'slash-wave',
+          x: f.x + dir * (38 + b * 14),
+          y: f.y - 52 + yOff,
+          vx: dir * speed * (0.94 + b * 0.04),
+          vy: 0,
+          homing: Boolean(step.homing),
+          radius: size * 0.72,
+          damage: Math.max(1, dmg),
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          hitstun: 0.34,
+          knockbackX: step.knockbackX,
+          knockbackY: step.knockbackY,
+          life: 1.9,
+          maxLife: 1.9,
+          color: col,
+          accentColor: acc,
+          multiHitTick: 0,
+          hitTargets: new Set<string>(),
+          customMeta: {
+            shape: 'orb',
+            status: step.status,
+            hitsRemaining: 1,
+            hitInterval: 0.14,
+            callout: label,
+            shake: 8,
+            hitstop: dmg >= 22,
+          },
+        });
+      }
+      this.spawnRing(f.x + dir * 28, f.y - 52, col, size);
+    } else if (step.action === 'beam') {
+      soundEngine.playSlash();
+      const beamLen = Math.max(320, Math.min(980, move.range || 720));
+      this.projectiles.push({
+        id: this.nextProjId++,
+        ownerSlot: f.slot,
+        moveId: move.id,
+        kind: 'beam-ray',
+        x: f.x + dir * 32,
+        y: f.y - 50,
+        originX: f.x + dir * 32,
+        originY: f.y - 50,
+        beamDir: dir,
+        beamLength: beamLen,
+        vx: 0,
+        vy: 0,
+        radius: Math.max(20, size * 0.72),
+        damage: Math.max(1, dmg),
+        guardBreak: move.guardBreak,
+        unblockable: move.unblockable,
+        hitstun: 0.3,
+        knockbackX: step.knockbackX,
+        knockbackY: step.knockbackY,
+        life: Math.max(0.4, 0.3 + count * 0.14),
+        maxLife: Math.max(0.4, 0.3 + count * 0.14),
+        color: col,
+        accentColor: acc,
+        multiHitTick: 0,
+        hitTargets: new Set<string>(),
+        customMeta: {
+          shape: 'beam',
+          status: step.status,
+          hitsRemaining: count,
+          hitInterval: Math.max(0.08, 0.55 / count),
+          callout: label,
+          isBeam: true,
+          shake: 14,
+          hitstop: dmg >= 20,
+        },
+      });
+      this.shakeAmount = Math.max(this.shakeAmount, 12);
+      this.spawnRing(f.x + dir * 32, f.y - 50, acc, size * 1.3);
+    } else if (step.action === 'dash-forward') {
+      soundEngine.playDash();
+      const startX = f.x;
+      const dist = Math.min(move.range || 360, Math.max(130, Math.abs(foe.x - f.x) + 34));
+      const destX = Math.max(STAGE_LEFT + 18, Math.min(STAGE_RIGHT - 18, f.x + dir * dist));
+      f.x = destX;
+      f.vx = dir * Math.min(520, speed * 0.55);
+      for (let t = 0; t < 4; t++) {
+        this.spawnRing(startX + ((destX - startX) * t) / 4, f.y - 48, col, size * (0.4 + t * 0.14));
+      }
+      if (Math.abs(foe.x - f.x) <= size * 2.1 + 78 && Math.abs(foe.y - f.y) <= 135 && dmg > 0) {
+        this.applyHit(f, foe, {
+          damage: dmg * count,
+          hitstun: 0.42,
+          knockbackX: step.knockbackX * dir,
+          knockbackY: step.knockbackY,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: dmg >= 16,
+          color: col,
+          label,
+        });
+        this.applyCustomMoveStatus(f, foe, step.status, col, dmg * count);
+      }
+    } else if (step.action === 'teleport-behind') {
+      soundEngine.playDash();
+      this.spawnRing(f.x, f.y - 48, col, 72);
+      f.x = Math.max(STAGE_LEFT + 22, Math.min(STAGE_RIGHT - 22, foe.x - foe.facing * 64));
+      f.y = foe.y;
+      f.facing = (foe.x >= f.x ? 1 : -1) as 1 | -1;
+      this.spawnRing(f.x, f.y - 48, acc, size * 1.4);
+      if (dmg > 0) {
+        this.applyHit(f, foe, {
+          damage: dmg * count,
+          hitstun: 0.44,
+          knockbackX: step.knockbackX * f.facing,
+          knockbackY: step.knockbackY,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: dmg >= 16,
+          color: col,
+          label,
+        });
+        this.applyCustomMoveStatus(f, foe, step.status, col, dmg * count);
+      }
+    } else if (step.action === 'explosion') {
+      soundEngine.playHit(true);
+      const tx = Math.abs(foe.x - f.x) < 280 ? foe.x : f.x + dir * 160;
+      const ty = Math.abs(foe.x - f.x) < 280 ? foe.y - 48 : f.y - 48;
+      const blastRadius = Math.max(85, Math.min(320, size * 2.1));
+      this.spawnExplosion(tx, ty, col, acc, 16 + count * 3);
+      this.spawnRing(tx, ty, col, blastRadius);
+      this.spawnRing(tx, ty, acc, blastRadius * 0.6);
+      this.shakeAmount = Math.max(this.shakeAmount, 16);
+      if (Math.hypot(foe.x - tx, foe.y - 48 - ty) <= blastRadius + 42 && dmg > 0) {
+        const kbDir = foe.x >= tx ? 1 : -1;
+        this.applyHit(f, foe, {
+          damage: dmg * count,
+          hitstun: 0.46,
+          knockbackX: step.knockbackX * kbDir,
+          knockbackY: step.knockbackY,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: true,
+          color: col,
+          label,
+        });
+        this.applyCustomMoveStatus(f, foe, step.status, col, dmg * count);
+      }
+    } else if (step.action === 'sky-bolt') {
+      soundEngine.playSlash();
+      for (let d = 0; d < count; d++) {
+        const tx = Math.max(
+          STAGE_LEFT + 30,
+          Math.min(STAGE_RIGHT - 30, foe.x + (count === 1 ? 0 : (d - (count - 1) / 2) * 72))
+        );
+        this.projectiles.push({
+          id: this.nextProjId++,
+          ownerSlot: f.slot,
+          moveId: move.id,
+          kind: 'meteor-drop',
+          x: tx,
+          y: 35 - d * 90,
+          vx: 0,
+          vy: Math.max(540, speed),
+          radius: size * 0.85,
+          damage: Math.max(1, dmg),
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          hitstun: 0.4,
+          knockbackX: step.knockbackX,
+          knockbackY: step.knockbackY,
+          life: 1.8,
+          maxLife: 1.8,
+          color: col,
+          accentColor: acc,
+          multiHitTick: 0,
+          hitTargets: new Set<string>(),
+          customMeta: {
+            shape: 'lightning',
+            status: step.status,
+            hitsRemaining: 1,
+            hitInterval: 0.2,
+            callout: label,
+            isSkyDrop: true,
+            shake: 14,
+            hitstop: dmg >= 16,
+          },
+        });
+      }
+    } else if (step.action === 'vortex-pull') {
+      const tx = Math.max(STAGE_LEFT + 40, Math.min(STAGE_RIGHT - 40, foe.x));
+      this.projectiles.push({
+        id: this.nextProjId++,
+        ownerSlot: f.slot,
+        moveId: move.id,
+        kind: 'pull-orb',
+        x: tx,
+        y: GROUND_Y - Math.max(42, size * 0.65),
+        vx: 0,
+        vy: 0,
+        radius: Math.max(52, size * 1.5),
+        damage: Math.max(1, dmg),
+        guardBreak: move.guardBreak,
+        unblockable: move.unblockable,
+        hitstun: 0.22,
+        knockbackX: -Math.abs(step.knockbackX || 220),
+        knockbackY: step.knockbackY,
+        life: Math.max(1.1, 0.9 + count * 0.35),
+        maxLife: Math.max(1.1, 0.9 + count * 0.35),
+        color: col,
+        accentColor: acc,
+        multiHitTick: 0,
+        hitTargets: new Set<string>(),
+        customMeta: {
+          shape: 'vortex',
+          status: step.status === 'none' ? 'pull-in' : step.status,
+          hitsRemaining: Math.max(2, count + 1),
+          hitInterval: 0.28,
+          callout: label,
+          isZone: true,
+          shake: 10,
+          hitstop: false,
+        },
+      });
+      this.spawnRing(tx, GROUND_Y - 12, col, size * 1.6);
+    } else if (step.action === 'cross-slash') {
+      soundEngine.playSlash();
+      for (let h = 0; h < count; h++) {
+        this.particles.push({
+          x: foe.x + (Math.random() - 0.5) * 44,
+          y: foe.y - 48 + (Math.random() - 0.5) * 44,
+          vx: 0,
+          vy: 0,
+          size: size * 1.35,
+          life: 0.28,
+          maxLife: 0.28,
+          color: h % 2 === 0 ? col : acc,
+          shape: 'cross-slash',
+          angle: Math.random() * Math.PI,
+        });
+      }
+      if (Math.abs(foe.x - f.x) <= Math.max(320, move.range) && dmg > 0) {
+        this.applyHit(f, foe, {
+          damage: dmg * count,
+          hitstun: 0.42,
+          knockbackX: step.knockbackX * dir,
+          knockbackY: step.knockbackY,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: dmg >= 14,
+          color: col,
+          label,
+        });
+        this.applyCustomMoveStatus(f, foe, step.status, col, dmg * count);
+      }
+    } else if (step.action === 'ring-wave') {
+      soundEngine.playHit(true);
+      const rad = Math.max(95, Math.min(340, size * 2.2));
+      this.spawnRing(f.x, f.y - 48, col, rad);
+      this.spawnRing(f.x, f.y - 48, acc, rad * 0.65);
+      if (Math.hypot(foe.x - f.x, foe.y - f.y) <= rad + 42 && dmg > 0) {
+        const kbDir = foe.x >= f.x ? 1 : -1;
+        this.applyHit(f, foe, {
+          damage: dmg * count,
+          hitstun: 0.42,
+          knockbackX: step.knockbackX * kbDir,
+          knockbackY: step.knockbackY,
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: true,
+          color: col,
+          label,
+        });
+        this.applyCustomMoveStatus(f, foe, step.status, col, dmg * count);
+      }
+    } else if (step.action === 'spikes') {
+      soundEngine.playHit(true);
+      for (let s = 0; s < count; s++) {
+        const sx = Math.max(
+          STAGE_LEFT + 30,
+          Math.min(STAGE_RIGHT - 30, foe.x + (count === 1 ? 0 : (s - (count - 1) / 2) * 58))
+        );
+        this.spawnExplosion(sx, GROUND_Y - 12, col, acc, 7);
+        this.spawnRing(sx, GROUND_Y - 8, col, size * 0.9);
+      }
+      if (Math.abs(foe.x - f.x) <= Math.max(420, move.range) && dmg > 0) {
+        this.applyHit(f, foe, {
+          damage: dmg * count,
+          hitstun: 0.48,
+          knockbackX: step.knockbackX * dir,
+          knockbackY: Math.min(-280, step.knockbackY),
+          guardBreak: move.guardBreak,
+          unblockable: move.unblockable,
+          heavy: true,
+          color: col,
+          label,
+        });
+        this.applyCustomMoveStatus(f, foe, step.status, col, dmg * count);
+      }
+    } else if (step.action === 'heal-self') {
+      const healAmt = Math.max(8, Math.round(dmg || 20));
+      f.hp = Math.min(f.maxHp, f.hp + healAmt);
+      f.buffTimer = Math.max(f.buffTimer, 4.0);
+      this.spawnRing(f.x, f.y - 48, col, size * 1.6);
+      this.spawnRing(f.x, f.y - 48, acc, size * 1.1);
+      this.spawnFloatingText(f.x, f.y - 110, `+${healAmt} HP`, '#10B981');
+      if (step.status !== 'none' && step.status !== 'heal-caster') {
+        this.applyCustomMoveStatus(f, foe, step.status, col, healAmt);
+      }
+    }
   }
 
   private updateCustomProjectile(

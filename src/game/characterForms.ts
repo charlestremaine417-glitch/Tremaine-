@@ -395,14 +395,151 @@ export const TANJIRO_FORMS: CharacterFormDef[] = [
   },
 ];
 
+// ── LUFFY: GEARS SWITCHER (Base / Gear 2 / Gear 3 / Bounce-Man / Snake-Man / Gear 5) ──
+export const LUFFY_GEARS: CharacterFormDef[] = [
+  {
+    id: 'luffy-base',
+    label: 'Base',
+    shortLabel: 'BASE',
+    color: '#EF4444',
+    secondaryColor: '#FACC15',
+    glowColor: 'rgba(239,68,68,0.58)',
+    hairColor: '#09090B',
+    outfitColor: '#DC2626',
+    accentOutfitColor: '#FACC15',
+    speedMult: 1.0,
+    damageMult: 1.0,
+    callout: 'LUFFY · BASE FORM',
+    powerNote: 'Classic Gum-Gum Rubber Moves',
+    moves: [
+      fm('1', 'lf-b-gatling', 'Jet Gatling', 'rapid-rush', 34, 6.2, 245, '#EF4444', '#FFFFFF', 'Blazing flurry of rubber punches shredding guard.'),
+      fm('2', 'lf-b-pistol', 'Gum-Gum Pistol', 'blitz-tackle', 34, 6.0, 420, '#DC2626', '#FDE047', 'Long-range snapping rubber punch!', { guardBreak: true }),
+      fm('3', 'lf-b-bazooka', 'Gum-Gum Bazooka', 'repel-blast', 38, 7.0, 320, '#EF4444', '#FDE047', 'Twin-palm cannon launching the foe across the stage!', { guardBreak: true, knockbackX: 600 }),
+      fm('4', 'lf-b-whip', 'Gum-Gum Whip', 'slash-wave', 32, 6.4, 480, '#F59E0B', '#FFFFFF', 'Sweeping long rubber kick across the arena.'),
+    ],
+  },
+  {
+    id: 'luffy-g2',
+    label: 'Gear 2',
+    shortLabel: 'G2',
+    color: '#FB7185',
+    secondaryColor: '#FDE047',
+    glowColor: 'rgba(251,113,133,0.7)',
+    hairColor: '#09090B',
+    outfitColor: '#BE123C',
+    accentOutfitColor: '#FECDD3',
+    speedMult: 1.24,
+    damageMult: 1.12,
+    jumpMult: 1.1,
+    callout: 'GEAR SECOND!',
+    powerNote: 'Steam Speed & Red Hawk',
+    moves: [
+      fm('1', 'lf-g2-jet', 'Jet Pistol', 'target-slash', 40, 5.2, 520, '#FB7185', '#FFFFFF', 'Blazing steam-speed punch appearing instantly on target!', { targetHoming: true, guardBreak: true }),
+      fm('2', 'lf-g2-gatling', 'Jet Gatling Storm', 'rapid-rush', 44, 5.8, 300, '#F43F5E', '#FECDD3', 'Superheated invisible barrage of steam punches!'),
+      fm('3', 'lf-g2-redhawk', 'Red Hawk', 'divergent-hit', 48, 6.6, 360, '#F97316', '#EF4444', 'Ignites a flaming vulcanized punch exploding on impact!', { guardBreak: true }),
+      fm('4', 'lf-g2-soru', 'Soru Jet Bazooka', 'blitz-tackle', 46, 6.4, 480, '#E11D48', '#FDE047', 'Instant Soru blitz launching rivals skyward!', { guardBreak: true }),
+    ],
+  },
+  {
+    id: 'luffy-g3',
+    label: 'Gear 3',
+    shortLabel: 'G3',
+    color: '#18181B',
+    secondaryColor: '#EF4444',
+    glowColor: 'rgba(239,68,68,0.68)',
+    hairColor: '#09090B',
+    outfitColor: '#991B1B',
+    accentOutfitColor: '#FACC15',
+    speedMult: 0.96,
+    damageMult: 1.26,
+    callout: 'GEAR THIRD · HAKI!',
+    powerNote: 'Giant Haki Fists & Heavy Smash',
+    moves: [
+      fm('1', 'lf-g3-ele', 'Elephant Gun', 'ground-slam', 52, 6.6, 320, '#18181B', '#EF4444', 'Drops a colossal Haki-coated fist crushing the floor!', { guardBreak: true, knockbackY: 400 }),
+      fm('2', 'lf-g3-gat', 'Elephant Gatling', 'combo-rush', 54, 7.2, 340, '#27272A', '#F97316', 'Swarms the foe with massive black Haki barrage fists!', { guardBreak: true }),
+      fm('3', 'lf-g3-grizz', 'Grizzly Magnum', 'repel-blast', 58, 7.6, 440, '#09090B', '#EF4444', 'Giant twin-hand shockwave shattering every guard!', { guardBreak: true, knockbackX: 700 }),
+      fm('4', 'lf-g3-thor', 'Thor Elephant Gun', 'sky-break', 60, 8.6, 560, '#FACC15', '#18181B', 'Lightning-charged giant fist crashing straight down!', { guardBreak: true, unblockable: true }),
+    ],
+  },
+  {
+    id: 'luffy-g4-bounce',
+    label: 'Gear 4: Bounce-Man',
+    shortLabel: 'G4 BOUNCE',
+    color: '#DC2626',
+    secondaryColor: '#18181B',
+    glowColor: 'rgba(220,38,38,0.78)',
+    hairColor: '#09090B',
+    outfitColor: '#18181B',
+    accentOutfitColor: '#DC2626',
+    speedMult: 1.16,
+    damageMult: 1.32,
+    jumpMult: 1.22,
+    callout: 'GEAR FOURTH: BOUNCE-MAN!',
+    powerNote: 'Maximum Power & Kong Gun',
+    moves: [
+      fm('1', 'lf-g4b-kong', 'Kong Gun', 'blitz-tackle', 56, 6.0, 460, '#DC2626', '#FDE047', 'Spring-loaded cannon fist blasting enemies across the map!', { guardBreak: true, knockbackX: 720 }),
+      fm('2', 'lf-g4b-rhino', 'Rhino Schneider', 'launcher-kick', 54, 6.4, 340, '#18181B', '#EF4444', 'Double-footed spring kick sending rivals flying!', { guardBreak: true, knockbackY: -500 }),
+      fm('3', 'lf-g4b-organ', 'Kong Organ', 'rapid-rush', 58, 6.8, 360, '#991B1B', '#FFFFFF', 'Multi-arm illusion barrage of heavy Kong punches!', { guardBreak: true }),
+      fm('4', 'lf-g4b-king', 'King Kong Gun', 'meteor-drop', 72, 9.6, 560, '#DC2626', '#FDE047', 'Sky-shattering mega Haki punch obliterating the stage!', { guardBreak: true, unblockable: true }),
+    ],
+  },
+  {
+    id: 'luffy-g4-snake',
+    label: 'Gear 4: Snake-Man',
+    shortLabel: 'G4 SNAKE',
+    color: '#9333EA',
+    secondaryColor: '#F43F5E',
+    glowColor: 'rgba(192,132,252,0.76)',
+    hairColor: '#18181B',
+    outfitColor: '#3B0764',
+    accentOutfitColor: '#FB7185',
+    speedMult: 1.28,
+    damageMult: 1.24,
+    jumpMult: 1.15,
+    callout: 'GEAR FOURTH: SNAKE-MAN!',
+    powerNote: 'Homing Speed & Black Mamba',
+    moves: [
+      fm('1', 'lf-g4s-culv', 'Jet Culverin', 'target-slash', 48, 5.0, 580, '#F43F5E', '#FDE047', 'Homing punch curving wildly straight onto the rival!', { targetHoming: true, guardBreak: true }),
+      fm('2', 'lf-g4s-mamba', 'Black Mamba', 'multi-strike', 54, 5.8, 460, '#A855F7', '#F43F5E', 'Unpredictable blinding strike storm from all angles!', { guardBreak: true }),
+      fm('3', 'lf-g4s-python', 'Python Chase', 'target-swarm', 52, 6.2, 620, '#9333EA', '#FFFFFF', 'Bouncing accelerated fists locking onto the enemy!', { guardBreak: true }),
+      fm('4', 'lf-g4s-cobra', 'King Cobra', 'beam', 68, 8.2, 780, '#EC4899', '#FDE047', 'Compressed sonic-speed dragon strike piercing everything!', { guardBreak: true, unblockable: true }),
+    ],
+  },
+  {
+    id: 'luffy-g5',
+    label: 'Gear 5: Nika',
+    shortLabel: 'GEAR 5',
+    color: '#F8FAFC',
+    secondaryColor: '#FACC15',
+    glowColor: 'rgba(248,250,252,0.85)',
+    hairColor: '#F8FAFC',
+    outfitColor: '#F8FAFC',
+    accentOutfitColor: '#A855F7',
+    speedMult: 1.3,
+    damageMult: 1.36,
+    jumpMult: 1.25,
+    regenPerSec: 12,
+    callout: 'DRUMS OF LIBERATION · GEAR 5!',
+    powerNote: 'Sun God Nika & Bajrang Gun',
+    moves: [
+      fm('1', 'lf-g5-star', 'White Star Gun', 'divergent-hit', 60, 5.4, 420, '#F8FAFC', '#FACC15', 'Cartoon stars erupt after a blinding Nika punch!', { guardBreak: true, unblockable: true }),
+      fm('2', 'lf-g5-gat', 'Dawn Gatling', 'rapid-rush', 58, 5.8, 380, '#FFFFFF', '#C084FC', 'Dozens of giant cloud-wrapped fists with total freedom!', { guardBreak: true }),
+      fm('3', 'lf-g5-bolt', 'Grab Lightning', 'sky-break', 60, 6.4, 660, '#FDE047', '#FFFFFF', 'Plucks a lightning bolt from the sky and hurls it down!', { guardBreak: true }),
+      fm('4', 'lf-g5-baj', 'Bajrang Gun', 'meteor-drop', 78, 9.2, 700, '#EF4444', '#FDE047', 'Island-sized Conqueror Haki fist crashing from the clouds!', { guardBreak: true, unblockable: true }),
+    ],
+  },
+];
+
 export function getCharacterForms(charId: CharacterId): CharacterFormDef[] | null {
   if (charId === 'sonic') return SONIC_EMERALDS;
   if (charId === 'goku') return GOKU_FORMS;
   if (charId === 'tanjiro') return TANJIRO_FORMS;
+  if (charId === 'luffy') return LUFFY_GEARS;
   return null;
 }
 
 export function getFormLabelTitle(charId: CharacterId): string {
   if (charId === 'sonic') return 'EMERALDS';
+  if (charId === 'luffy') return 'GEARS';
   return 'FORMS';
 }

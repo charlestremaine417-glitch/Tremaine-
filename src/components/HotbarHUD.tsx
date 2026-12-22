@@ -276,8 +276,8 @@ export function HotbarHUD({
           </div>
         )}
 
-        {/* Goku & Tanjiro Forms Switcher Button + Expandable Bar */}
-        {!isCustom && (character.id === 'goku' || character.id === 'tanjiro') && charForms && onSelectForm && (
+        {/* Goku, Tanjiro & Luffy Forms / Gears Switcher Button + Expandable Bar */}
+        {!isCustom && (character.id === 'goku' || character.id === 'tanjiro' || character.id === 'luffy') && charForms && onSelectForm && (
           <div className="pointer-events-auto flex flex-col items-center gap-1">
             {formsOpen && (
               <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border border-slate-700/80 bg-[#080d18]/95 px-2 py-1.5 shadow-xl">

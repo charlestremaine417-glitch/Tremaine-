@@ -214,11 +214,50 @@ export interface BloxFruitsStats {
 export interface ActiveQuestState {
   islandId: string;
   targetName: string;
+  kind?: 'kill' | 'boss' | 'seabeast' | 'chest';
   progress: number;
   goal: number;
   rewardXp: number;
   rewardBeli: number;
+  rewardFragments?: number;
 }
+
+export interface SpecialQuestDef {
+  id: string;
+  title: string;
+  desc: string;
+  kind: 'seabeast' | 'chest';
+  targetName: string;
+  goal: number;
+  rewardXp: number;
+  rewardBeli: number;
+  rewardFragments: number;
+}
+
+export const SPECIAL_QUESTS: SpecialQuestDef[] = [
+  {
+    id: 'sq-chests',
+    title: 'Treasure Hunter',
+    desc: 'Open 3 Treasure Chests scattered across the islands.',
+    kind: 'chest',
+    targetName: 'Treasure Chests',
+    goal: 3,
+    rewardXp: 420,
+    rewardBeli: 2800,
+    rewardFragments: 80,
+  },
+  {
+    id: 'sq-seabeast',
+    title: 'Sea Beast Slayer',
+    desc: 'Hunt down and defeat the colossal roaming Sea Beast.',
+    kind: 'seabeast',
+    targetName: 'Sea Beast',
+    goal: 1,
+    rewardXp: 1650,
+    rewardBeli: 9500,
+    rewardFragments: 300,
+  },
+];
 
 export interface BloxFruitsSave {
   level: number;
@@ -861,99 +900,99 @@ export const BOAT_BY_ID: Record<string, BoatDef> = Object.fromEntries(BOATS.map(
 export const ISLANDS: IslandDef[] = [
   {
     id: 'starter', name: 'Pirate Starter', theme: 'starter',
-    x: 0, z: 0, y: 2.4, radius: 36, levelRange: 'Lv. 1–10', recommendedLevel: 1,
+    x: 0, z: 0, y: 2.6, radius: 60, levelRange: 'Lv. 1–10', recommendedLevel: 1,
     groundColor: '#56a844', beachColor: '#f2d9a0', cliffColor: '#786652', accentColor: '#ef4444',
     dockAngle: Math.PI * 0.5,
     hasFruitDealer: true, hasBoatDealer: true, hasRaceDealer: true, hasSwordDealer: true, hasStyleTeacher: true,
-    questKills: 4, questRewardXp: 130, questRewardBeli: 700,
-    enemy: { id: 'bandit', name: 'Bandit', level: 5, hp: 90, damage: 9, xp: 48, beli: 160, bounty: 800, bodyColor: '#b91c1c', accentColor: '#fde68a', scale: 1.0, count: 5 },
+    questKills: 4, questRewardXp: 150, questRewardBeli: 850,
+    enemy: { id: 'bandit', name: 'Bandit', level: 5, hp: 90, damage: 9, xp: 48, beli: 160, bounty: 800, bodyColor: '#b91c1c', accentColor: '#fde68a', scale: 1.0, count: 6 },
   },
   {
     id: 'jungle', name: 'Jungle', theme: 'jungle',
-    x: -98, z: -74, y: 3.0, radius: 37, levelRange: 'Lv. 15–30', recommendedLevel: 15,
+    x: -172, z: -130, y: 3.2, radius: 62, levelRange: 'Lv. 15–30', recommendedLevel: 15,
     groundColor: '#2f8a39', beachColor: '#ecd297', cliffColor: '#696254', accentColor: '#f59e0b',
     dockAngle: Math.PI * 0.25,
     hasFruitDealer: true, hasBoatDealer: true,
-    questKills: 4, questRewardXp: 260, questRewardBeli: 1200,
-    enemy: { id: 'monkey', name: 'Monkey', level: 18, hp: 160, damage: 14, xp: 85, beli: 290, bounty: 1600, bodyColor: '#78350f', accentColor: '#f59e0b', scale: 0.96, count: 5 },
+    questKills: 4, questRewardXp: 290, questRewardBeli: 1400,
+    enemy: { id: 'monkey', name: 'Monkey', level: 18, hp: 160, damage: 14, xp: 85, beli: 290, bounty: 1600, bodyColor: '#78350f', accentColor: '#f59e0b', scale: 0.96, count: 6 },
     boss: { id: 'gorilla-king', name: 'Gorilla King', level: 25, hp: 560, damage: 24, xp: 360, beli: 2000, bounty: 12000, isBoss: true, bodyColor: '#27272a', accentColor: '#facc15', scale: 1.7, count: 1 },
   },
   {
     id: 'pirate-village', name: 'Pirate Village', theme: 'pirate',
-    x: 108, z: -70, y: 2.6, radius: 35, levelRange: 'Lv. 30–55', recommendedLevel: 30,
+    x: 188, z: -124, y: 2.8, radius: 58, levelRange: 'Lv. 30–55', recommendedLevel: 30,
     groundColor: '#5da14a', beachColor: '#ebd29d', cliffColor: '#736556', accentColor: '#dc2626',
     dockAngle: Math.PI * 0.72,
     hasBoatDealer: true, hasSwordDealer: true, hasStyleTeacher: true,
-    questKills: 5, questRewardXp: 440, questRewardBeli: 1900,
-    enemy: { id: 'pirate', name: 'Pirate', level: 35, hp: 250, damage: 18, xp: 135, beli: 450, bounty: 2800, bodyColor: '#1d4ed8', accentColor: '#ef4444', scale: 1.05, count: 5 },
+    questKills: 5, questRewardXp: 480, questRewardBeli: 2100,
+    enemy: { id: 'pirate', name: 'Pirate', level: 35, hp: 250, damage: 18, xp: 135, beli: 450, bounty: 2800, bodyColor: '#1d4ed8', accentColor: '#ef4444', scale: 1.05, count: 6 },
     boss: { id: 'clown-boss', name: 'Bobby the Clown', level: 55, hp: 900, damage: 30, xp: 640, beli: 3400, bounty: 22000, isBoss: true, bodyColor: '#dc2626', accentColor: '#38bdf8', scale: 1.55, count: 1 },
   },
   {
     id: 'desert', name: 'Desert', theme: 'desert',
-    x: 162, z: 60, y: 2.7, radius: 39, levelRange: 'Lv. 60–90', recommendedLevel: 60,
+    x: 284, z: 105, y: 2.9, radius: 66, levelRange: 'Lv. 60–90', recommendedLevel: 60,
     groundColor: '#e5b869', beachColor: '#f3d89c', cliffColor: '#b58040', accentColor: '#d97706',
     dockAngle: Math.PI,
     hasBoatDealer: true,
-    questKills: 5, questRewardXp: 700, questRewardBeli: 2800,
-    enemy: { id: 'desert-bandit', name: 'Desert Bandit', level: 65, hp: 380, damage: 24, xp: 205, beli: 650, bounty: 4200, bodyColor: '#b45309', accentColor: '#fef3c7', scale: 1.05, count: 5 },
+    questKills: 5, questRewardXp: 760, questRewardBeli: 3100,
+    enemy: { id: 'desert-bandit', name: 'Desert Bandit', level: 65, hp: 380, damage: 24, xp: 205, beli: 650, bounty: 4200, bodyColor: '#b45309', accentColor: '#fef3c7', scale: 1.05, count: 6 },
   },
   {
     id: 'frozen', name: 'Frozen Village', theme: 'frozen',
-    x: -18, z: -188, y: 3.6, radius: 36, levelRange: 'Lv. 90–120', recommendedLevel: 90,
+    x: -32, z: -326, y: 3.8, radius: 60, levelRange: 'Lv. 90–120', recommendedLevel: 90,
     groundColor: '#eaf6ff', beachColor: '#cae6fc', cliffColor: '#5f91be', accentColor: '#0ea5e9',
     dockAngle: Math.PI * 0.5,
     hasBoatDealer: true, hasRaceDealer: true, hasStyleTeacher: true,
-    questKills: 5, questRewardXp: 1020, questRewardBeli: 3900,
-    enemy: { id: 'snow-bandit', name: 'Snow Bandit', level: 95, hp: 540, damage: 30, xp: 290, beli: 900, bounty: 6500, bodyColor: '#0284c7', accentColor: '#f0f9ff', scale: 1.08, count: 5 },
+    questKills: 5, questRewardXp: 1120, questRewardBeli: 4300,
+    enemy: { id: 'snow-bandit', name: 'Snow Bandit', level: 95, hp: 540, damage: 30, xp: 290, beli: 900, bounty: 6500, bodyColor: '#0284c7', accentColor: '#f0f9ff', scale: 1.08, count: 6 },
     boss: { id: 'yeti-boss', name: 'Yeti Boss', level: 110, hp: 1650, damage: 42, xp: 1020, beli: 5800, bounty: 42000, isBoss: true, bodyColor: '#e0f2fe', accentColor: '#38bdf8', scale: 1.88, count: 1 },
   },
   {
     id: 'marine-fortress', name: 'Marine Fortress', theme: 'marine',
-    x: 94, z: 148, y: 3.2, radius: 38, levelRange: 'Lv. 120–150', recommendedLevel: 120,
+    x: 165, z: 256, y: 3.4, radius: 64, levelRange: 'Lv. 120–150', recommendedLevel: 120,
     groundColor: '#8193a5', beachColor: '#ded0b2', cliffColor: '#475569', accentColor: '#2563eb',
     dockAngle: -Math.PI * 0.72,
     hasBoatDealer: true, hasSwordDealer: true,
-    questKills: 5, questRewardXp: 1400, questRewardBeli: 5200,
-    enemy: { id: 'marine', name: 'Petty Officer', level: 125, hp: 760, damage: 36, xp: 400, beli: 1250, bounty: 9500, bodyColor: '#f8fafc', accentColor: '#1d4ed8', scale: 1.06, count: 5 },
+    questKills: 5, questRewardXp: 1520, questRewardBeli: 5700,
+    enemy: { id: 'marine', name: 'Petty Officer', level: 125, hp: 760, damage: 36, xp: 400, beli: 1250, bounty: 9500, bodyColor: '#f8fafc', accentColor: '#1d4ed8', scale: 1.06, count: 6 },
     boss: { id: 'vice-admiral', name: 'Vice Admiral', level: 140, hp: 2200, damage: 50, xp: 1450, beli: 7800, bounty: 65000, isBoss: true, bodyColor: '#1e3a8a', accentColor: '#facc15', scale: 1.65, count: 1 },
   },
   {
     id: 'skylands', name: 'Skylands', theme: 'sky',
-    x: -172, z: 24, y: 13.0, radius: 37, levelRange: 'Lv. 150–200', recommendedLevel: 150,
+    x: -298, z: 42, y: 14.5, radius: 62, levelRange: 'Lv. 150–200', recommendedLevel: 150,
     groundColor: '#ffffff', beachColor: '#e0f2fe', cliffColor: '#cbd5e1', accentColor: '#facc15',
     dockAngle: 0,
     hasFruitDealer: true, hasStyleTeacher: true,
-    questKills: 5, questRewardXp: 1950, questRewardBeli: 6900,
-    enemy: { id: 'sky-bandit', name: 'Sky Bandit', level: 155, hp: 960, damage: 42, xp: 540, beli: 1600, bounty: 14000, bodyColor: '#eab308', accentColor: '#ffffff', scale: 1.08, count: 5 },
+    questKills: 5, questRewardXp: 2150, questRewardBeli: 7500,
+    enemy: { id: 'sky-bandit', name: 'Sky Bandit', level: 155, hp: 960, damage: 42, xp: 540, beli: 1600, bounty: 14000, bodyColor: '#eab308', accentColor: '#ffffff', scale: 1.08, count: 6 },
     boss: { id: 'thunder-god', name: 'Thunder God', level: 200, hp: 3100, damage: 64, xp: 2300, beli: 12000, bounty: 110000, isBoss: true, bodyColor: '#38bdf8', accentColor: '#fde047', scale: 1.78, count: 1 },
   },
   {
     id: 'colosseum', name: 'Colosseum', theme: 'colosseum',
-    x: -110, z: 145, y: 3.0, radius: 35, levelRange: 'Lv. 225–275', recommendedLevel: 225,
+    x: -192, z: 252, y: 3.2, radius: 59, levelRange: 'Lv. 225–275', recommendedLevel: 225,
     groundColor: '#d1ad72', beachColor: '#ead6ac', cliffColor: '#8d7355', accentColor: '#ef4444',
     dockAngle: -Math.PI * 0.25,
     hasSwordDealer: true,
-    questKills: 5, questRewardXp: 2550, questRewardBeli: 9000,
-    enemy: { id: 'gladiator', name: 'Gladiator', level: 250, hp: 1350, damage: 52, xp: 740, beli: 2250, bounty: 22000, bodyColor: '#7f1d1d', accentColor: '#fbbf24', scale: 1.12, count: 5 },
+    questKills: 5, questRewardXp: 2800, questRewardBeli: 9800,
+    enemy: { id: 'gladiator', name: 'Gladiator', level: 250, hp: 1350, damage: 52, xp: 740, beli: 2250, bounty: 22000, bodyColor: '#7f1d1d', accentColor: '#fbbf24', scale: 1.12, count: 6 },
   },
   {
     id: 'magma-village', name: 'Magma Village', theme: 'magma',
-    x: -198, z: -148, y: 3.4, radius: 38, levelRange: 'Lv. 300–375', recommendedLevel: 300,
+    x: -344, z: -258, y: 3.6, radius: 64, levelRange: 'Lv. 300–375', recommendedLevel: 300,
     groundColor: '#3f2c2c', beachColor: '#5c4138', cliffColor: '#231717', accentColor: '#f97316',
     dockAngle: Math.PI * 0.22,
     hasBoatDealer: true,
-    questKills: 5, questRewardXp: 3500, questRewardBeli: 12500,
-    enemy: { id: 'military-soldier', name: 'Magma Guard', level: 325, hp: 1850, damage: 64, xp: 1020, beli: 3000, bounty: 32000, bodyColor: '#1c1917', accentColor: '#f97316', scale: 1.12, count: 5 },
+    questKills: 5, questRewardXp: 3850, questRewardBeli: 13500,
+    enemy: { id: 'military-soldier', name: 'Magma Guard', level: 325, hp: 1850, damage: 64, xp: 1020, beli: 3000, bounty: 32000, bodyColor: '#1c1917', accentColor: '#f97316', scale: 1.12, count: 6 },
     boss: { id: 'magma-admiral', name: 'Magma Admiral', level: 360, hp: 4600, damage: 78, xp: 3500, beli: 17500, bounty: 165000, isBoss: true, bodyColor: '#7c2d12', accentColor: '#facc15', scale: 1.85, count: 1 },
   },
   {
     id: 'fountain-city', name: 'Fountain City', theme: 'fountain',
-    x: 162, z: -178, y: 3.2, radius: 39, levelRange: 'Lv. 625–700', recommendedLevel: 600,
+    x: 282, z: -310, y: 3.4, radius: 66, levelRange: 'Lv. 625–700', recommendedLevel: 600,
     groundColor: '#66b06e', beachColor: '#e3dbc7', cliffColor: '#64748b', accentColor: '#38bdf8',
     dockAngle: Math.PI * 0.65,
     hasFruitDealer: true, hasBoatDealer: true, hasRaceDealer: true, hasSwordDealer: true, hasStyleTeacher: true,
-    questKills: 5, questRewardXp: 5400, questRewardBeli: 19500,
-    enemy: { id: 'galley-pirate', name: 'Galley Captain', level: 650, hp: 2800, damage: 82, xp: 1700, beli: 4800, bounty: 52000, bodyColor: '#0f172a', accentColor: '#38bdf8', scale: 1.15, count: 5 },
+    questKills: 5, questRewardXp: 5900, questRewardBeli: 21500,
+    enemy: { id: 'galley-pirate', name: 'Galley Captain', level: 650, hp: 2800, damage: 82, xp: 1700, beli: 4800, bounty: 52000, bodyColor: '#0f172a', accentColor: '#38bdf8', scale: 1.15, count: 6 },
     boss: { id: 'cyborg-boss', name: 'Cyborg King', level: 700, hp: 6800, damage: 98, xp: 5500, beli: 26000, bounty: 280000, isBoss: true, bodyColor: '#0ea5e9', accentColor: '#f43f5e', scale: 1.92, count: 1 },
   },
 ];

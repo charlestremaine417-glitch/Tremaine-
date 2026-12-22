@@ -16,6 +16,7 @@ import {
   LogOut,
   Plus,
   RotateCcw,
+  ScrollText,
   Shield,
   Sparkles,
   Sword,
@@ -48,6 +49,7 @@ import {
   RACE_ROLL_COST,
   RACES,
   RARITY_COLORS,
+  SPECIAL_QUESTS,
   STYLE_BY_ID,
   SWORD_BY_ID,
   SWORDS,
@@ -310,8 +312,10 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       }
 
       let activeQuest = prev.activeQuest ? { ...prev.activeQuest } : null;
-      if (fromEnemyDef && island && activeQuest && activeQuest.islandId === island.id) {
-        if (fromEnemyDef.name === activeQuest.targetName || fromEnemyDef.isBoss) {
+      if (fromEnemyDef && island && activeQuest && activeQuest.islandId === island.id && (activeQuest.kind === 'kill' || activeQuest.kind === 'boss' || !activeQuest.kind)) {
+        const matchesBoss = activeQuest.kind === 'boss' && fromEnemyDef.isBoss && fromEnemyDef.name === activeQuest.targetName;
+        const matchesKill = (!activeQuest.kind || activeQuest.kind === 'kill') && (fromEnemyDef.name === activeQuest.targetName || fromEnemyDef.isBoss);
+        if (matchesBoss || matchesKill) {
           activeQuest.progress += 1;
           if (activeQuest.progress >= activeQuest.goal) {
             questDone = true;
@@ -319,7 +323,8 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
             bonusBeli = activeQuest.rewardBeli;
             xp += bonusXp;
             beli += bonusBeli;
-            bounty += 2500;
+            fragments += activeQuest.rewardFragments ?? (activeQuest.kind === 'boss' ? 95 : 35);
+            bounty += activeQuest.kind === 'boss' ? 12000 : 2500;
             activeQuest = null;
           }
         }
@@ -377,13 +382,13 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#6dbef0');
-    scene.fog = new THREE.FogExp2('#98d4f5', 0.0022);
+    scene.fog = new THREE.FogExp2('#98d4f5', 0.00125);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(58, width / height, 0.5, 1000);
+    const camera = new THREE.PerspectiveCamera(58, width / height, 0.5, 1650);
 
     // Vivid Tropical Atmospheric Sky Dome!
     scene.add(buildSkyDome());
@@ -411,8 +416,8 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
     rim.position.set(-120, 52, -110);
     scene.add(rim);
 
-    // ── Sparkling Turquoise-to-Cobalt Ocean Shader (optimized vertex density) ──
-    const oceanGeo = new THREE.PlaneGeometry(1350, 1350, 44, 44);
+    // ── Sparkling Turquoise-to-Cobalt Ocean Shader (expanded map & optimized vertices) ──
+    const oceanGeo = new THREE.PlaneGeometry(2400, 2400, 52, 52);
     oceanGeo.rotateX(-Math.PI / 2);
     const waveUniform = { value: 0 };
     const oceanMat = new THREE.MeshStandardMaterial({
@@ -455,8 +460,8 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
     for (let i = 0; i < 24; i++) {
       const c = new THREE.Group();
       const angle = (i / 24) * Math.PI * 2;
-      const dist = 140 + (i % 5) * 62;
-      c.position.set(Math.cos(angle) * dist, 56 + (i % 5) * 9, Math.sin(angle) * dist);
+      const dist = 240 + (i % 5) * 115;
+      c.position.set(Math.cos(angle) * dist, 68 + (i % 5) * 10, Math.sin(angle) * dist);
       for (let p = 0; p < 4; p++) {
         const m = new THREE.Mesh(cloudGeo, cloudMat);
         m.scale.set(11 + (p % 2) * 4.5, 4.4, 8.5 + (p % 3) * 2.5);
@@ -750,7 +755,31 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         seaBeast.respawnTimer = 42;
         seaBeastMesh.visible = false;
         const drop = rollRandomFruit();
-        updateSave((p) => ({ ...p, storedFruits: [drop.id, ...p.storedFruits], seaBeastsSlain: p.seaBeastsSlain + 1 }));
+        updateSave((p) => {
+          let activeQuest = p.activeQuest ? { ...p.activeQuest } : null;
+          let extraXp = 0;
+          let extraBeli = 0;
+          let extraFrags = 0;
+          if (activeQuest && activeQuest.kind === 'seabeast') {
+            activeQuest.progress += 1;
+            if (activeQuest.progress >= activeQuest.goal) {
+              extraXp = activeQuest.rewardXp;
+              extraBeli = activeQuest.rewardBeli;
+              extraFrags = activeQuest.rewardFragments ?? 300;
+              activeQuest = null;
+              window.setTimeout(() => pushToast('SEA BEAST QUEST COMPLETE!', '#facc15'), 120);
+            }
+          }
+          return {
+            ...p,
+            xp: p.xp + extraXp,
+            beli: p.beli + extraBeli,
+            fragments: p.fragments + extraFrags,
+            storedFruits: [drop.id, ...p.storedFruits],
+            seaBeastsSlain: p.seaBeastsSlain + 1,
+            activeQuest,
+          };
+        });
         grantRewards(1600, 15000, 45000, 250);
         soundEngine.playAwaken(true);
         pushToast(`SEA BEAST SLAIN! +$15,000 · +250 Frag · Dropped ${drop.name}!`, '#38bdf8');
@@ -964,7 +993,30 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           if (!ch.opened && Math.hypot(player.x - ch.x, player.z - ch.z) <= 6.5) {
             ch.opened = true; ch.respawnTimer = 45; ch.mesh.visible = false;
             const reward = Math.round(450 + ch.island.recommendedLevel * 25);
-            updateSave((p) => ({ ...p, beli: p.beli + reward, chestsOpened: p.chestsOpened + 1 }));
+            updateSave((p) => {
+              let activeQuest = p.activeQuest ? { ...p.activeQuest } : null;
+              let extraXp = 0;
+              let extraBeli = 0;
+              let extraFrags = 0;
+              if (activeQuest && activeQuest.kind === 'chest') {
+                activeQuest.progress += 1;
+                if (activeQuest.progress >= activeQuest.goal) {
+                  extraXp = activeQuest.rewardXp;
+                  extraBeli = activeQuest.rewardBeli;
+                  extraFrags = activeQuest.rewardFragments ?? 80;
+                  activeQuest = null;
+                  window.setTimeout(() => pushToast('TREASURE QUEST COMPLETE!', '#facc15'), 120);
+                }
+              }
+              return {
+                ...p,
+                xp: p.xp + extraXp,
+                beli: p.beli + reward + extraBeli,
+                fragments: p.fragments + extraFrags,
+                chestsOpened: p.chestsOpened + 1,
+                activeQuest,
+              };
+            });
             soundEngine.playAwaken(true);
             pushToast(`Treasure Chest! +$${reward.toLocaleString()} Beli`, '#facc15');
             return;
@@ -1046,7 +1098,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       ctx.clearRect(0, 0, w, h);
       ctx.fillStyle = '#063d61';
       ctx.fillRect(0, 0, w, h);
-      const scale = w / 520;
+      const scale = w / 860;
       const cx = w / 2;
       const cy = h / 2;
       for (const isl of ISLANDS) {
@@ -1137,7 +1189,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           if (isl.theme === 'sky') continue;
           if (Math.hypot(nx - isl.x, nz - isl.z) < isl.radius * 1.1) { blocked = true; break; }
         }
-        if (!blocked) { boat.x = THREE.MathUtils.clamp(nx, -280, 280); boat.z = THREE.MathUtils.clamp(nz, -280, 280); }
+        if (!blocked) { boat.x = THREE.MathUtils.clamp(nx, -485, 485); boat.z = THREE.MathUtils.clamp(nz, -485, 485); }
         boat.y = Math.sin(totalTime * 2.2) * 0.25;
         boatObj.group.position.set(boat.x, boat.y, boat.z);
         boatObj.group.rotation.y = boat.yaw;
@@ -1159,8 +1211,8 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         const moveSpeed = 16.5 * speedMult;
         if (mLen > 0.01) {
           mx /= mLen; mz /= mLen;
-          player.x = THREE.MathUtils.clamp(player.x + mx * moveSpeed * dt, -275, 275);
-          player.z = THREE.MathUtils.clamp(player.z + mz * moveSpeed * dt, -275, 275);
+          player.x = THREE.MathUtils.clamp(player.x + mx * moveSpeed * dt, -480, 480);
+          player.z = THREE.MathUtils.clamp(player.z + mz * moveSpeed * dt, -480, 480);
           player.yaw = Math.atan2(mx, mz);
           player.animTime += dt * (player.dashTimer > 0 ? 18 : 10);
         } else if (player.dashTimer > 0) {
@@ -1597,11 +1649,51 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           </div>
         </div>
 
-        {save.activeQuest && (
-          <div className="w-[252px] rounded-lg border border-amber-400/50 bg-[#0a1220]/90 px-2.5 py-1.5 text-[11px]">
-            <div className="font-bold text-amber-300">QUEST: {save.activeQuest.targetName}</div>
-            <div className="text-slate-200">{save.activeQuest.progress} / {save.activeQuest.goal} · +${save.activeQuest.rewardBeli.toLocaleString()}</div>
+        {save.activeQuest ? (
+          <div className="pointer-events-auto w-[258px] rounded-xl border border-amber-400/60 bg-[#0a1220]/92 px-3 py-2 text-[11px] shadow-lg">
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-extrabold text-amber-300 truncate">QUEST: {save.activeQuest.targetName}</div>
+              <button
+                type="button"
+                onClick={() => updateSave((p) => ({ ...p, activeQuest: null }))}
+                className="text-[10px] font-bold text-slate-400 hover:text-rose-300 cursor-pointer"
+                title="Abandon Quest"
+              >
+                Abandon
+              </button>
+            </div>
+            <div className="mt-1 flex items-center justify-between text-[10px] text-slate-200">
+              <span className="font-bold">{save.activeQuest.progress} / {save.activeQuest.goal}</span>
+              <span>
+                +{save.activeQuest.rewardXp.toLocaleString()} XP · +${save.activeQuest.rewardBeli.toLocaleString()}
+                {save.activeQuest.rewardFragments ? ` · +${save.activeQuest.rewardFragments}ƒ` : ''}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded bg-slate-900">
+              <div
+                className="h-full bg-amber-400 transition-all"
+                style={{ width: `${Math.min(100, (save.activeQuest.progress / Math.max(1, save.activeQuest.goal)) * 100)}%` }}
+              />
+            </div>
+            {save.activeQuest.islandId !== 'sea' && (
+              <button
+                type="button"
+                onClick={() => actionsRef.current?.teleportToIsland(save.activeQuest!.islandId)}
+                className="mt-1.5 w-full rounded bg-sky-500/20 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500/35 cursor-pointer"
+              >
+                Sail To Target Island
+              </button>
+            )}
           </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => { setQuestNpcIsland(ISLANDS.find((i) => i.recommendedLevel <= save.level) ?? ISLANDS[0]); setModal('quest'); }}
+            className="pointer-events-auto flex w-[258px] items-center justify-center gap-1.5 rounded-xl border border-amber-400/50 bg-[#0a1220]/90 px-3 py-1.5 text-xs font-extrabold text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+          >
+            <ScrollText className="h-3.5 w-3.5" />
+            Open Quest Board
+          </button>
         )}
       </div>
 
@@ -1615,14 +1707,18 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         </div>
       )}
 
-      {/* Top-Right Compact Minimap + Compass */}
+      {/* Top-Right Compact Minimap + Compass + Quests */}
       <div className="pointer-events-auto absolute top-3 right-3 z-20 flex flex-col items-end gap-1.5">
         <div className="overflow-hidden rounded-xl border border-sky-300/40 bg-[#063d61] shadow-lg">
           <canvas ref={minimapRef} width={132} height={132} className="block" />
         </div>
-        <button type="button" onClick={() => setModal('guide')} className="flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0a1220]/90 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-slate-800 cursor-pointer">
+        <button type="button" onClick={() => setModal('quest')} className="flex w-[132px] items-center justify-center gap-1 rounded-lg border border-amber-400/60 bg-amber-500/90 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer">
+          <ScrollText className="h-3.5 w-3.5" />
+          Quest Board
+        </button>
+        <button type="button" onClick={() => setModal('guide')} className="flex w-[132px] items-center justify-center gap-1 rounded-lg border border-slate-700 bg-[#0a1220]/90 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-slate-800 cursor-pointer">
           <Compass className="h-3.5 w-3.5" />
-          Islands & All Fruits
+          Islands & Fruits
         </button>
       </div>
 
@@ -1957,12 +2053,157 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
             )}
 
             {modal === 'quest' && (
-              <div className="flex flex-col gap-3">
-                <h2 className="font-display text-2xl font-extrabold text-amber-300">{questNpcIsland.name.toUpperCase()} QUEST</h2>
-                <div className="rounded-xl border border-slate-700 bg-slate-900 p-4 text-sm">
-                  <div className="font-bold text-white">Defeat {questNpcIsland.questKills} {questNpcIsland.enemy.name}s ({questNpcIsland.levelRange})</div>
-                  <div className="mt-1 text-xs text-slate-300">Reward: <strong className="text-sky-300">+{questNpcIsland.questRewardXp.toLocaleString()} XP</strong> · <strong className="text-amber-300">+${questNpcIsland.questRewardBeli.toLocaleString()} Beli</strong></div>
-                  <button type="button" onClick={() => { updateSave((p) => ({ ...p, activeQuest: { islandId: questNpcIsland.id, targetName: questNpcIsland.enemy.name, progress: 0, goal: questNpcIsland.questKills, rewardXp: questNpcIsland.questRewardXp, rewardBeli: questNpcIsland.questRewardBeli } })); setModal(null); pushToast('Quest Accepted!', '#facc15'); }} className="mt-3 rounded-lg bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer">Accept Quest</button>
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="font-display text-2xl font-extrabold text-amber-300">QUEST BOARD</h2>
+                  <p className="text-xs text-slate-400">Accept island hunts, boss bounties, treasure quests, or the Sea Beast hunt to earn XP, Beli & Fragments.</p>
+                </div>
+
+                {/* Featured Current Island Quest */}
+                <div className="rounded-xl border border-amber-400/60 bg-amber-950/25 p-3.5 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[10px] font-extrabold tracking-wider text-amber-300">FEATURED · {questNpcIsland.name.toUpperCase()}</div>
+                      <div className="font-bold text-white">Defeat {questNpcIsland.questKills} {questNpcIsland.enemy.name}s ({questNpcIsland.levelRange})</div>
+                      <div className="mt-0.5 text-xs text-slate-300">Reward: <strong className="text-sky-300">+{questNpcIsland.questRewardXp.toLocaleString()} XP</strong> · <strong className="text-amber-300">+${questNpcIsland.questRewardBeli.toLocaleString()}</strong> · <strong className="text-purple-300">+35ƒ</strong></div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateSave((p) => ({
+                          ...p,
+                          activeQuest: {
+                            islandId: questNpcIsland.id,
+                            targetName: questNpcIsland.enemy.name,
+                            kind: 'kill',
+                            progress: 0,
+                            goal: questNpcIsland.questKills,
+                            rewardXp: questNpcIsland.questRewardXp,
+                            rewardBeli: questNpcIsland.questRewardBeli,
+                            rewardFragments: 35,
+                          },
+                        }));
+                        setModal(null);
+                        pushToast('Quest Accepted!', '#facc15');
+                      }}
+                      className="rounded-lg bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer"
+                    >
+                      Accept
+                    </button>
+                  </div>
+                </div>
+
+                {/* Special Sea & Treasure Quests */}
+                <div>
+                  <h3 className="mb-1.5 text-xs font-extrabold tracking-wider text-sky-300">SPECIAL SEA & TREASURE QUESTS</h3>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {SPECIAL_QUESTS.map((sq) => (
+                      <div key={sq.id} className="flex flex-col justify-between gap-2 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs">
+                        <div>
+                          <div className="font-extrabold text-white">{sq.title}</div>
+                          <div className="text-[11px] text-slate-400">{sq.desc}</div>
+                          <div className="mt-1 text-[10px] text-slate-300">+{sq.rewardXp.toLocaleString()} XP · +${sq.rewardBeli.toLocaleString()} · <span className="text-purple-300">+{sq.rewardFragments}ƒ</span></div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateSave((p) => ({
+                              ...p,
+                              activeQuest: {
+                                islandId: 'sea',
+                                targetName: sq.targetName,
+                                kind: sq.kind,
+                                progress: 0,
+                                goal: sq.goal,
+                                rewardXp: sq.rewardXp,
+                                rewardBeli: sq.rewardBeli,
+                                rewardFragments: sq.rewardFragments,
+                              },
+                            }));
+                            setModal(null);
+                            pushToast(`Accepted: ${sq.title}!`, '#38bdf8');
+                          }}
+                          className="rounded-lg bg-sky-500 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-sky-400 cursor-pointer"
+                        >
+                          Accept Special Quest
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* All Island Quests & Boss Bounties */}
+                <div>
+                  <h3 className="mb-1.5 text-xs font-extrabold tracking-wider text-emerald-300">ALL ISLAND & BOSS QUESTS</h3>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {ISLANDS.map((isl) => (
+                      <div key={isl.id} className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-white">{isl.name} <span className="text-[10px] text-slate-400">({isl.levelRange})</span></div>
+                            <div className="text-[10px] text-slate-300">{isl.questKills}× {isl.enemy.name} · +${isl.questRewardBeli.toLocaleString()} · +35ƒ</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => { actionsRef.current?.teleportToIsland(isl.id); setModal(null); }}
+                            className="rounded border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500/30 cursor-pointer"
+                          >
+                            Sail To
+                          </button>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateSave((p) => ({
+                                ...p,
+                                activeQuest: {
+                                  islandId: isl.id,
+                                  targetName: isl.enemy.name,
+                                  kind: 'kill',
+                                  progress: 0,
+                                  goal: isl.questKills,
+                                  rewardXp: isl.questRewardXp,
+                                  rewardBeli: isl.questRewardBeli,
+                                  rewardFragments: 35,
+                                },
+                              }));
+                              setModal(null);
+                              pushToast(`${isl.name} Quest Accepted!`, '#facc15');
+                            }}
+                            className="flex-1 rounded-lg bg-amber-400 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer"
+                          >
+                            Take Quest
+                          </button>
+                          {isl.boss && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateSave((p) => ({
+                                  ...p,
+                                  activeQuest: {
+                                    islandId: isl.id,
+                                    targetName: isl.boss!.name,
+                                    kind: 'boss',
+                                    progress: 0,
+                                    goal: 1,
+                                    rewardXp: isl.boss!.xp * 2,
+                                    rewardBeli: isl.boss!.beli * 2,
+                                    rewardFragments: 95,
+                                  },
+                                }));
+                                setModal(null);
+                                pushToast(`Boss Hunt: ${isl.boss!.name}!`, '#fb7185');
+                              }}
+                              className="flex-1 rounded-lg bg-rose-500 py-1 text-[11px] font-extrabold text-white hover:bg-rose-400 cursor-pointer"
+                            >
+                              Boss Hunt
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
