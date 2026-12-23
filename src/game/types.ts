@@ -204,7 +204,11 @@ export interface FighterState {
   blackHoleUsed?: boolean;
   hInvulnActive?: boolean;
   dashCooldown: number;
+  dashCharges?: number;
+  maxDashCharges?: number;
   evasiveCooldown: number;
+  evasiveCharges?: number;
+  maxEvasiveCharges?: number;
   specialCooldown: number;
   cooldowns: [number, number, number, number];
   m1Step: number;
@@ -371,7 +375,11 @@ export interface HudSnapshot {
     cooldowns: [number, number, number, number];
     specialCooldown: number;
     dashCooldown: number;
+    dashCharges?: number;
+    maxDashCharges?: number;
     evasiveCooldown: number;
+    evasiveCharges?: number;
+    maxEvasiveCharges?: number;
     specialMeter: number;
     specialLabel: string;
     blocking: boolean;

@@ -120,6 +120,8 @@ export function CharacterSelect({
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
   const [rosterFilter, setRosterFilter] = useState<'all' | 'jjk' | 'crossover'>('all');
   const [privateCodeInput, setPrivateCodeInput] = useState('');
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [joiningRoom, setJoiningRoom] = useState(false);
   const [servers, setServers] = useState<ServerListing[]>([]);
 
   useEffect(() => {
@@ -137,12 +139,54 @@ export function CharacterSelect({
       }
     };
     loadServers();
-    const timer = window.setInterval(loadServers, 5000);
+    const timer = window.setInterval(loadServers, 4000);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
   }, []);
+
+  const handleJoinByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = privateCodeInput.trim();
+    if (!raw || joiningRoom) return;
+    setJoinError(null);
+    setJoiningRoom(true);
+    try {
+      let extracted = raw;
+      if (/^https?:\/\//i.test(raw) || raw.includes('?room=')) {
+        const match = raw.match(/[?&]room=([^&#]+)/i);
+        if (match?.[1]) {
+          extracted = decodeURIComponent(match[1]);
+        }
+      }
+      const cleaned = extracted.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (!cleaned) {
+        setJoinError('Paste a valid room code (e.g. JJS-AB12 or SHIBUYA-1).');
+        return;
+      }
+      const res = await fetch(`/api/rooms/${encodeURIComponent(cleaned)}`);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.found) {
+        setJoinError(data?.message || `Room "${cleaned}" not found or expired.`);
+        return;
+      }
+      if (data.full) {
+        setJoinError(`Room "${data.code}" is currently full (${data.playerCount}/${data.maxPlayers}).`);
+        return;
+      }
+      if (data.kind === 'public') {
+        onEnter3DPublic(data.code);
+      } else {
+        onJoin3DPrivate(data.code);
+      }
+    } catch {
+      // Fall back to WebSocket join if HTTP pre-check fails transiently
+      onJoin3DPrivate(raw.toUpperCase());
+    } finally {
+      setJoiningRoom(false);
+    }
+  };
   const customP1 = selectedCustomP1Id ? customFighters.find((c) => c.id === selectedCustomP1Id) ?? null : null;
   const activeChar = customP1 ? buildCustomCharacterConfig(customP1) : CHARACTERS[selectedP1];
   const superUlt = customP1 ? buildCustomSuperUltConfig(customP1) : SUPER_ULTIMATES[selectedP1];
@@ -593,30 +637,39 @@ export function CharacterSelect({
                   <div className="mt-1 text-[10px] text-purple-300/85">Host w/ PS+ Admin</div>
                 </button>
 
-                {/* Join Private Server by Code */}
+                {/* Join Private or Public Server by Code / Invite Link */}
                 <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (privateCodeInput.trim()) onJoin3DPrivate(privateCodeInput.trim().toUpperCase());
-                  }}
-                  className="sm:col-span-4 flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 p-1.5"
+                  onSubmit={handleJoinByCode}
+                  className={`sm:col-span-4 flex items-center gap-1.5 rounded-xl border bg-slate-950/90 p-1.5 ${
+                    joinError ? 'border-rose-500/70' : 'border-slate-800'
+                  }`}
                 >
                   <Lock className="ml-1.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <input
                     type="text"
                     value={privateCodeInput}
-                    onChange={(e) => setPrivateCodeInput(e.target.value.toUpperCase())}
-                    placeholder="Room Code (JJS-...)"
+                    onChange={(e) => {
+                      setPrivateCodeInput(e.target.value);
+                      if (joinError) setJoinError(null);
+                    }}
+                    placeholder="Code or Invite URL"
                     className="min-w-0 flex-1 bg-transparent px-1 text-xs font-bold text-white outline-none placeholder:text-slate-500"
                   />
                   <button
                     type="submit"
-                    className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-700 cursor-pointer"
+                    disabled={joiningRoom}
+                    className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
                   >
-                    Join
+                    {joiningRoom ? '...' : 'Join'}
                   </button>
                 </form>
               </div>
+
+              {joinError && (
+                <div className="mt-2 rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-1.5 text-[11px] font-semibold text-rose-200">
+                  {joinError}
+                </div>
+              )}
 
               {/* Active Public Servers Strip */}
               {servers.length > 0 && (
@@ -655,7 +708,7 @@ export function CharacterSelect({
                       {activeChar.name.toUpperCase()}
                     </h3>
                     <span className="font-mono-tabular text-xs font-semibold text-slate-400">
-                      {Math.round(activeChar.maxHp * 2.95)} HP · {activeChar.barLabel}
+                      1000 HP · {activeChar.barLabel}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-400">

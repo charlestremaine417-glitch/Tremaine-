@@ -402,18 +402,34 @@ export function HotbarHUD({
             </span>
           </button>
 
-          {/* Authentic JJS Twin Sub-Bars: Left = Dash/Evasive, Right = Passive/Projection/Special Meter */}
+          {/* Authentic JJS Twin Sub-Bars: Left = Multi-Dash Charges, Right = Passive/Projection/Special Meter */}
           <div className="grid w-full grid-cols-2 gap-1.5">
             <div
-              className="relative h-2 overflow-hidden rounded-[2px] border border-white/35 bg-black/65"
-              title="Dash Readiness"
+              className="relative flex h-2 gap-0.5 overflow-hidden rounded-[2px] border border-white/35 bg-black/65 p-[1px]"
+              title="Dash Charges (Q)"
             >
-              <div
-                className="h-full bg-gradient-to-r from-sky-600 to-cyan-300 transition-all duration-75"
-                style={{
-                  width: `${Math.max(0, Math.min(100, (1 - p1.dashCooldown / 1.5) * 100))}%`,
-                }}
-              />
+              {Array.from({ length: p1.maxDashCharges ?? 3 }).map((_, idx) => {
+                const charges = p1.dashCharges ?? (p1.dashCooldown > 0.05 ? 0 : (p1.maxDashCharges ?? 3));
+                const filled = idx < charges;
+                const recharging = idx === charges && p1.dashCooldown > 0.05;
+                const fillPct = filled
+                  ? 100
+                  : recharging
+                  ? Math.max(0, Math.min(100, (1 - p1.dashCooldown / 1.0) * 100))
+                  : 0;
+                return (
+                  <div key={idx} className="h-full flex-1 overflow-hidden bg-slate-900">
+                    <div
+                      className={`h-full transition-all duration-75 ${
+                        filled
+                          ? 'bg-gradient-to-r from-sky-500 to-cyan-200'
+                          : 'bg-sky-600/75'
+                      }`}
+                      style={{ width: `${fillPct}%` }}
+                    />
+                  </div>
+                );
+              })}
             </div>
             <div
               className="relative h-2 overflow-hidden rounded-[2px] border border-white/35 bg-black/65"
@@ -429,7 +445,10 @@ export function HotbarHUD({
             </div>
           </div>
           <div className="flex w-full items-center justify-between px-0.5 text-[9px] font-bold tracking-wider text-slate-300/90 drop-shadow">
-            <span>DASH {p1.dashCooldown > 0.05 ? `${p1.dashCooldown.toFixed(1)}s` : 'READY'}</span>
+            <span>
+              DASH {p1.dashCharges ?? 3}/{p1.maxDashCharges ?? 3}
+              {p1.dashCooldown > 0.05 ? ` · ${p1.dashCooldown.toFixed(1)}s` : ' READY'}
+            </span>
             <span style={{ color: character.primaryColor }}>{p1.specialLabel}</span>
           </div>
         </div>
@@ -594,13 +613,19 @@ export function HotbarHUD({
                 e.preventDefault();
                 onTriggerDash();
               }}
-              className="flex h-[68px] sm:h-[74px] w-[46px] sm:w-[58px] flex-col items-center justify-between rounded border border-white/25 bg-black/50 p-1.5 text-center transition-transform hover:-translate-y-0.5 hover:border-white/60 cursor-pointer touch-none"
-              title="Dash / Evasive Roll (Q)"
+              className="flex h-[68px] sm:h-[74px] w-[52px] sm:w-[64px] flex-col items-center justify-between rounded border border-white/25 bg-black/50 p-1.5 text-center transition-transform hover:-translate-y-0.5 hover:border-white/60 cursor-pointer touch-none"
+              title="Dash / Combo Escape Roll (Q) — 3 Dashes & 3 Escapes"
             >
-              <span className="font-display text-sm font-extrabold text-slate-300">Q</span>
+              <span className="font-display text-sm font-extrabold text-sky-300">
+                Q · {p1.dashCharges ?? 3}
+              </span>
               <span className="font-display text-[10px] sm:text-xs font-bold text-white">Dash</span>
-              <span className="font-mono-tabular text-[9px] text-slate-300">
-                {p1.evasiveCooldown > 0.05 ? `${p1.evasiveCooldown.toFixed(0)}s` : 'EVA OK'}
+              <span className="font-mono-tabular text-[9px] text-slate-300 whitespace-nowrap">
+                {(p1.evasiveCharges ?? 3) > 0
+                  ? `EVA ${p1.evasiveCharges ?? 3}/${p1.maxEvasiveCharges ?? 3}`
+                  : p1.evasiveCooldown > 0.05
+                  ? `${p1.evasiveCooldown.toFixed(0)}s`
+                  : 'EVA OK'}
               </span>
             </button>
 

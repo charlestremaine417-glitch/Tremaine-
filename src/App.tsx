@@ -28,7 +28,7 @@ import { TowerDefenseView } from './components/TowerDefenseView';
 import { ShinobiVillageView } from './components/ShinobiVillageView';
 import { GameWorldsModal } from './components/GameWorldsModal';
 import { setArcadeMuted } from './game/synthSfx';
-import { ServerKind } from './game3d/netTypes';
+import { JoinRoomMode } from './game3d/netTypes';
 import { AIDifficulty, CharacterId, GameMode, GameScreenState, HudSnapshot } from './game/types';
 
 const STORAGE_KEY_STATS = 'shibuya_shenanigans_stats_v1';
@@ -103,15 +103,15 @@ export default function App() {
     }
   });
   const [server3D, setServer3D] = useState<{
-    kind: ServerKind;
+    kind: JoinRoomMode;
     roomCode?: string;
     createPrivate?: boolean;
   } | null>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      const room = params.get('room');
+      const room = params.get('room')?.trim();
       if (room) {
-        return { kind: 'private', roomCode: room.toUpperCase(), createPrivate: false };
+        return { kind: 'auto', roomCode: room.toUpperCase(), createPrivate: false };
       }
     }
     return null;
@@ -549,7 +549,7 @@ export default function App() {
             setScreen('PLAYING_3D');
           }}
           onJoin3DPrivate={(code) => {
-            setServer3D({ kind: 'private', roomCode: code, createPrivate: false });
+            setServer3D({ kind: 'auto', roomCode: code.trim().toUpperCase(), createPrivate: false });
             setScreen('PLAYING_3D');
           }}
           onEnterBloxFruits={() => setScreen('PLAYING_BLOX_FRUITS')}

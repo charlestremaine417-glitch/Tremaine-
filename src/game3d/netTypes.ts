@@ -1,6 +1,7 @@
 import { CharacterId, MoveKind } from '../game/types';
 
 export type ServerKind = 'public' | 'private';
+export type JoinRoomMode = ServerKind | 'auto';
 
 export interface PrivateServerSettings {
   noCooldowns: boolean;
@@ -103,6 +104,7 @@ export interface ServerListing {
 }
 
 export interface RoomStatePayload {
+  ownerId?: string | null;
   players: NetPlayerState[];
   dummies: NetPlayerState[];
   domainActive: NetDomainState | null;

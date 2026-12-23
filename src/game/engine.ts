@@ -347,7 +347,7 @@ export class GameEngine {
   private createFighter(slot: 'p1' | 'p2', characterId: CharacterId, x: number, facing: 1 | -1): FighterState {
     const custom = this.customFighters[slot];
     const cfg = custom ? buildCustomCharacterConfig(custom) : CHARACTERS[characterId];
-    const scaledMaxHp = Math.round(cfg.maxHp * 2.95);
+    const scaledMaxHp = 1000;
     return {
       slot,
       characterId,
@@ -393,7 +393,11 @@ export class GameEngine {
       parthenogenesisUsed: false,
       burnTimer: 0,
       dashCooldown: 0,
+      dashCharges: 3,
+      maxDashCharges: 3,
       evasiveCooldown: 0,
+      evasiveCharges: 3,
+      maxEvasiveCharges: 3,
       specialCooldown: 0,
       cooldowns: [0, 0, 0, 0],
       m1Step: 0,
@@ -806,8 +810,27 @@ export class GameEngine {
     }
     if (f.specialCooldown > 0) f.specialCooldown = Math.max(0, f.specialCooldown - dt * cdRate);
     if (this.emoteCooldowns[f.slot] > 0) this.emoteCooldowns[f.slot] = Math.max(0, this.emoteCooldowns[f.slot] - dt);
-    if (f.dashCooldown > 0) f.dashCooldown = Math.max(0, f.dashCooldown - dt);
-    if (f.evasiveCooldown > 0) f.evasiveCooldown = Math.max(0, f.evasiveCooldown - dt);
+    const maxDashes = f.maxDashCharges ?? 3;
+    if ((f.dashCharges ?? maxDashes) < maxDashes) {
+      f.dashCooldown = Math.max(0, f.dashCooldown - dt);
+      if (f.dashCooldown <= 0) {
+        f.dashCharges = Math.min(maxDashes, (f.dashCharges ?? 0) + 1);
+        f.dashCooldown = f.dashCharges < maxDashes ? (f.characterId === 'naoya' ? 0.75 : 1.0) : 0;
+      }
+    } else {
+      f.dashCooldown = 0;
+    }
+
+    const maxEvasives = f.maxEvasiveCharges ?? 3;
+    if ((f.evasiveCharges ?? maxEvasives) < maxEvasives) {
+      f.evasiveCooldown = Math.max(0, f.evasiveCooldown - dt);
+      if (f.evasiveCooldown <= 0) {
+        f.evasiveCharges = Math.min(maxEvasives, (f.evasiveCharges ?? 0) + 1);
+        f.evasiveCooldown = f.evasiveCharges < maxEvasives ? 4.5 : 0;
+      }
+    } else {
+      f.evasiveCooldown = 0;
+    }
     if (f.m1Cooldown > 0) f.m1Cooldown = Math.max(0, f.m1Cooldown - dt);
     if (f.invulnTimer > 0) f.invulnTimer = Math.max(0, f.invulnTimer - dt);
     if (f.airHangTimer > 0) f.airHangTimer = Math.max(0, f.airHangTimer - dt);
@@ -1073,26 +1096,31 @@ export class GameEngine {
       }
     }
 
-    // Evasive Roll (Q) out of ragdoll (blocked inside Gojo's Infinite Void)
+    // Evasive Escape (Q) out of hitstun OR ragdoll (3 rechargeable chances, blocked inside Gojo's Infinite Void)
+    const curEvasives = f.evasiveCharges ?? (f.maxEvasiveCharges ?? 3);
     if (
       inp.dashPressed &&
-      f.ragdollTimer > 0 &&
+      (f.ragdollTimer > 0 || f.hitstunTimer > 0.08 || f.guardBrokenTimer > 0.08) &&
       f.framedTimer <= 0 &&
       !inGojoVoid &&
-      f.evasiveCooldown <= 0 &&
+      curEvasives > 0 &&
       !this.winner
     ) {
+      const maxEva = f.maxEvasiveCharges ?? 3;
       f.ragdollTimer = 0;
       f.hitstunTimer = 0;
-      f.invulnTimer = 0.45;
-      f.evasiveCooldown = 10;
+      f.guardBrokenTimer = 0;
+      f.activeAction = null;
+      f.invulnTimer = 0.55;
+      f.evasiveCharges = Math.max(0, curEvasives - 1);
+      if (f.evasiveCooldown <= 0) f.evasiveCooldown = 4.5;
       const dir = inp.left ? -1 : inp.right ? 1 : -f.facing;
-      f.vx = dir * 640;
-      f.vy = -260;
+      f.vx = dir * 720;
+      f.vy = -240;
       f.grounded = false;
       soundEngine.playDash();
-      this.spawnRing(f.x, f.y - 45, '#E2E8F0', 52);
-      this.spawnFloatingText(f.x, f.y - 95, 'EVASIVE!', '#E2E8F0');
+      this.spawnRing(f.x, f.y - 45, '#38BDF8', 58);
+      this.spawnFloatingText(f.x, f.y - 95, `EVASIVE! (${f.evasiveCharges}/${maxEva})`, '#38BDF8');
     }
 
     const canAct =
@@ -1206,10 +1234,14 @@ export class GameEngine {
 
       if (inp.specialPressed && f.specialCooldown <= 0) {
         this.startSpecial(f, foe);
-      } else if (inp.dashPressed && f.dashCooldown <= 0) {
-        f.dashCooldown = f.characterId === 'naoya' ? 1.1 : 1.5;
+      } else if (inp.dashPressed && (f.dashCharges ?? (f.maxDashCharges ?? 3)) > 0) {
+        const curDashes = f.dashCharges ?? (f.maxDashCharges ?? 3);
+        f.dashCharges = Math.max(0, curDashes - 1);
+        if (f.dashCooldown <= 0) {
+          f.dashCooldown = f.characterId === 'naoya' ? 0.75 : 1.0;
+        }
         const dashDir = moveDir !== 0 ? moveDir : f.facing;
-        f.vx = dashDir * (f.characterId === 'naoya' ? 960 : 820);
+        f.vx = dashDir * (f.characterId === 'naoya' ? 980 : 850);
         if (f.characterId === 'naoya') {
           f.afterimages.push({ x: f.x, y: f.y, facing: f.facing, alpha: 0.9, color: '#F59E0B' });
         }
@@ -8093,7 +8125,11 @@ export class GameEngine {
         cooldowns: [...this.p1.cooldowns] as [number, number, number, number],
         specialCooldown: this.p1.specialCooldown,
         dashCooldown: this.p1.dashCooldown,
+        dashCharges: this.p1.dashCharges ?? 3,
+        maxDashCharges: this.p1.maxDashCharges ?? 3,
         evasiveCooldown: this.p1.evasiveCooldown,
+        evasiveCharges: this.p1.evasiveCharges ?? 3,
+        maxEvasiveCharges: this.p1.maxEvasiveCharges ?? 3,
         specialMeter: p1Spec.meter,
         specialLabel: p1Spec.label,
         blocking: this.p1.blocking,

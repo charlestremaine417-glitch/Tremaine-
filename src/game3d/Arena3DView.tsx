@@ -14,6 +14,7 @@ import {
   Lock,
   LogOut,
   MessageSquare,
+  RefreshCw,
   Send,
   Shield,
   Sliders,
@@ -32,6 +33,7 @@ import { CharacterId, HudSnapshot, MoveDefinition } from '../game/types';
 import { createFighterRig3D, FighterRig3D, updateFighterRigAnimation } from './fighterMesh3d';
 import {
   ChatMessage,
+  JoinRoomMode,
   NetDomainState,
   NetPlayerState,
   NetVfxEvent,
@@ -45,10 +47,51 @@ import { VfxManager3D } from './vfx3d';
 interface Arena3DViewProps {
   initialCharacter: CharacterId;
   playerName: string;
-  serverKind: ServerKind;
+  serverKind: JoinRoomMode;
   roomCode?: string;
   createPrivate?: boolean;
   onExit: () => void;
+}
+
+function getOrCreateClientId(): string {
+  const key = 'shibuya_client_id_v1';
+  try {
+    const existing = window.sessionStorage.getItem(key);
+    if (existing && /^[a-zA-Z0-9_-]{6,40}$/.test(existing)) return existing;
+    const generated = `c_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+    window.sessionStorage.setItem(key, generated);
+    return generated;
+  } catch {
+    return `c_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+async function copyTextWithFallback(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback for sandboxed iframes
+    }
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 const _camTarget = new THREE.Vector3();
@@ -227,11 +270,25 @@ export function Arena3DView({
   const [charId, setCharId] = useState<CharacterId>(initialCharacter);
   const charIdRef = useRef<CharacterId>(initialCharacter);
 
-  const [connState, setConnState] = useState<'connecting' | 'connected' | 'error'>('connecting');
+  const [connState, setConnState] = useState<'connecting' | 'connected' | 'reconnecting' | 'error'>('connecting');
   const [connError, setConnError] = useState<string | null>(null);
   const [activeRoomCode, setActiveRoomCode] = useState(roomCode || 'SHIBUYA-1');
-  const [activeRoomKind, setActiveRoomKind] = useState<ServerKind>(serverKind);
+  const [activeRoomKind, setActiveRoomKind] = useState<ServerKind>(serverKind === 'private' ? 'private' : 'public');
   const [isOwner, setIsOwner] = useState(false);
+  const [reconnectTick, setReconnectTick] = useState(0);
+  const clientIdRef = useRef<string>('');
+  if (!clientIdRef.current && typeof window !== 'undefined') {
+    clientIdRef.current = getOrCreateClientId();
+  }
+  const activeRoomRef = useRef<{
+    roomType: JoinRoomMode;
+    roomCode?: string;
+    createPrivate?: boolean;
+  }>({
+    roomType: serverKind,
+    roomCode,
+    createPrivate,
+  });
   const [psSettings, setPsSettings] = useState<PrivateServerSettings>({
     noCooldowns: false,
     infiniteUlt: false,
@@ -244,6 +301,7 @@ export function Arena3DView({
   const [playerCount, setPlayerCount] = useState(1);
   const [kills, setKills] = useState(0);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedRoomId, setCopiedRoomId] = useState(false);
   const [shiftLock, setShiftLock] = useState(false);
   const shiftLockRef = useRef(false);
   const [lockedTargetName, setLockedTargetName] = useState<string | null>(null);
@@ -282,8 +340,8 @@ export function Arena3DView({
     vy: 0,
     vz: 0,
     grounded: true,
-    hp: Math.round(CHARACTERS[initialCharacter].maxHp * 3.13),
-    maxHp: Math.round(CHARACTERS[initialCharacter].maxHp * 3.13),
+    hp: 1000,
+    maxHp: 1000,
     ult: 0,
     awakened: false,
     awakenedTimer: 0,
@@ -299,7 +357,13 @@ export function Arena3DView({
     hitstunTimer: 0,
     framedTimer: 0,
     dashCooldown: 0,
+    dashCharges: 3,
+    maxDashCharges: 3,
+    pivotCooldown: 0,
     evasiveCooldown: 0,
+    evasiveCharges: 3,
+    maxEvasiveCharges: 3,
+    evasiveInvulnTimer: 0,
     specialCooldown: 0,
     cooldowns: [0, 0, 0, 0] as [number, number, number, number],
     m1Step: 0,
@@ -359,8 +423,8 @@ export function Arena3DView({
 
   const [hud, setHud] = useState<HudSnapshot>(() => ({
     p1: {
-      hp: Math.round(CHARACTERS[initialCharacter].maxHp * 3.13),
-      maxHp: Math.round(CHARACTERS[initialCharacter].maxHp * 3.13),
+      hp: 1000,
+      maxHp: 1000,
       ult: 0,
       awakened: false,
       awakenedTimer: 0,
@@ -370,7 +434,11 @@ export function Arena3DView({
       cooldowns: [0, 0, 0, 0],
       specialCooldown: 0,
       dashCooldown: 0,
+      dashCharges: 3,
+      maxDashCharges: 3,
       evasiveCooldown: 0,
+      evasiveCharges: 3,
+      maxEvasiveCharges: 3,
       specialMeter: 100,
       specialLabel: CHARACTERS[initialCharacter].specialName.toUpperCase(),
       blocking: false,
@@ -384,8 +452,8 @@ export function Arena3DView({
       mahoragaActive: false,
     },
     p2: {
-      hp: 736,
-      maxHp: 736,
+      hp: 1000,
+      maxHp: 1000,
       ult: 0,
       awakened: false,
       awakenedTimer: 0,
@@ -1201,15 +1269,30 @@ export function Arena3DView({
     });
   }, [findNearestTarget, playerName, sendCastMove, showBanner]);
 
-  // Trigger Q Directional Dash / Side-Step / Evasive
+  // Trigger Q Multi-Dash / Side-Step / Combo Escape Evasive (3 charges each!)
   const triggerDash = useCallback(() => {
     const loc = localRef.current;
-    if (loc.dashCooldown > 0.05) return;
-    loc.dashCooldown = psSettingsRef.current.noCooldowns ? 0.2 : 1.4;
-    if (loc.hitstunTimer > 0 && loc.evasiveCooldown <= 0) {
+    const isTrapped = loc.hitstunTimer > 0.05 || loc.guardBrokenTimer > 0.05 || loc.framedTimer > 0.05;
+    if (isTrapped && loc.evasiveCharges > 0) {
       loc.hitstunTimer = 0;
-      loc.evasiveCooldown = 8;
-      showBanner('EVASIVE!', '#38BDF8', 0.8);
+      loc.guardBrokenTimer = 0;
+      loc.framedTimer = 0;
+      loc.actionType = null;
+      loc.actionTimer = 0;
+      loc.evasiveCharges = Math.max(0, loc.evasiveCharges - 1);
+      if (loc.evasiveCooldown <= 0) {
+        loc.evasiveCooldown = psSettingsRef.current.noCooldowns ? 1.0 : 4.5;
+      }
+      loc.evasiveInvulnTimer = 0.55;
+      loc.invulnerable = true;
+      showBanner(`EVASIVE ESCAPE! (${loc.evasiveCharges}/${loc.maxEvasiveCharges})`, '#38BDF8', 0.9);
+    } else if (loc.dashCharges <= 0) {
+      return;
+    } else {
+      loc.dashCharges = Math.max(0, loc.dashCharges - 1);
+      if (loc.dashCooldown <= 0) {
+        loc.dashCooldown = psSettingsRef.current.noCooldowns ? 0.2 : 0.95;
+      }
     }
 
     const keys = keysRef.current;
@@ -1228,11 +1311,20 @@ export function Arena3DView({
       _moveDir.set(inX * cosY + inZ * sinY, 0, -inX * sinY + inZ * cosY).normalize();
       dx = _moveDir.x;
       dz = _moveDir.z;
+    } else if (isTrapped) {
+      // Back-dash away from threat on combo escape when no direction is held
+      dx = -dx;
+      dz = -dz;
     }
 
-    loc.vx = dx * 26;
-    loc.vz = dz * 26;
-    fovBoostRef.current = Math.max(fovBoostRef.current, 4.0);
+    const burstSpeed = isTrapped ? 31 : 27;
+    loc.vx = dx * burstSpeed;
+    loc.vz = dz * burstSpeed;
+    if (isTrapped) {
+      loc.vy = Math.max(loc.vy, 6.0);
+      loc.grounded = false;
+    }
+    fovBoostRef.current = Math.max(fovBoostRef.current, isTrapped ? 6.5 : 4.2);
     // Pivot toward nearest target within close dash range if side-dashing around them!
     const near = findNearestTarget(7.5);
     if (near && (inX !== 0 || inZ === 0)) {
@@ -1245,8 +1337,8 @@ export function Arena3DView({
   const triggerPivot = useCallback(() => {
     const loc = localRef.current;
     if (loc.hitstunTimer > 0 || loc.framedTimer > 0) return;
-    if (loc.dashCooldown > 0.15) return;
-    loc.dashCooldown = psSettingsRef.current.noCooldowns ? 0.15 : 0.7;
+    if (loc.pivotCooldown > 0.05) return;
+    loc.pivotCooldown = psSettingsRef.current.noCooldowns ? 0.15 : 0.65;
 
     const locked = lockedTargetIdRef.current ? findEntityById(lockedTargetIdRef.current) : findNearestTarget(9.5);
     if (locked) {
@@ -1478,27 +1570,56 @@ export function Arena3DView({
     showBanner(`${cfg.name.toUpperCase()} — ${cfg.title.toUpperCase()}`, cfg.primaryColor, 1.3);
   }, [showBanner]);
 
-  // Connect to Real-Time WebSocket Server
+  // Connect to Real-Time WebSocket Server (with keepalive & automatic reconnect)
   useEffect(() => {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${window.location.host}/ws`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    let disposed = false;
+    let reconnectTimer: number | null = null;
+    let pingTimer: number | null = null;
+    let attempts = 0;
+    let fatalRoomError = false;
+    const maxAttempts = 5;
+    let hasJoinedOnce = false;
 
-    ws.onopen = () => {
-      ws.send(
-        JSON.stringify({
-          type: 'join',
-          roomType: serverKind,
-          roomCode,
-          createPrivate,
-          playerName,
-          characterId: charIdRef.current,
-        })
-      );
+    activeRoomRef.current = {
+      roomType: serverKind,
+      roomCode,
+      createPrivate,
     };
 
-    ws.onmessage = (event) => {
+    const connect = () => {
+      if (disposed) return;
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${window.location.host}/ws`;
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (disposed) {
+          ws.close();
+          return;
+        }
+        attempts = 0;
+        const target = activeRoomRef.current;
+        ws.send(
+          JSON.stringify({
+            type: 'join',
+            roomType: target.roomType,
+            roomCode: target.roomCode,
+            createPrivate: target.createPrivate,
+            clientId: clientIdRef.current,
+            playerName,
+            characterId: charIdRef.current,
+          })
+        );
+        if (pingTimer !== null) window.clearInterval(pingTimer);
+        pingTimer = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 15000);
+      };
+
+      ws.onmessage = (event) => {
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(String(event.data));
@@ -1507,12 +1628,28 @@ export function Arena3DView({
       }
 
       const type = String(msg.type || '');
+      if (type === 'pong') return;
       if (type === 'joined') {
+        hasJoinedOnce = true;
+        fatalRoomError = false;
         const pid = String(msg.playerId || '');
+        const joinedCode = String(msg.roomCode || 'SHIBUYA-1');
+        const joinedKind: ServerKind = msg.roomKind === 'private' ? 'private' : 'public';
         localRef.current.id = pid;
-        setActiveRoomCode(String(msg.roomCode || 'SHIBUYA-1'));
-        setActiveRoomKind(msg.roomKind === 'private' ? 'private' : 'public');
+        setActiveRoomCode(joinedCode);
+        setActiveRoomKind(joinedKind);
         setIsOwner(Boolean(msg.isOwner));
+        setConnError(null);
+        // Lock reconnect target to this exact room so drops rejoin the same lobby instead of creating a new one
+        activeRoomRef.current = {
+          roomType: 'auto',
+          roomCode: joinedCode,
+          createPrivate: false,
+        };
+        if (typeof window !== 'undefined') {
+          const nextUrl = `${window.location.pathname}?room=${encodeURIComponent(joinedCode)}`;
+          window.history.replaceState({}, '', nextUrl);
+        }
         if (msg.psSettings) {
           setPsSettings(msg.psSettings as PrivateServerSettings);
         }
@@ -1711,17 +1848,54 @@ export function Arena3DView({
       } else if (type === 'chat_msg') {
         setChatMessages((prev) => [...prev.slice(-24), msg as unknown as ChatMessage]);
       } else if (type === 'error_msg') {
-        setConnError(String(msg.message || 'Server error'));
-        setConnState('error');
+        const message = String(msg.message || 'Server error');
+        // Room-level errors (not found, full, expired) should show right away without retrying infinitely
+        if (/not found|expired|full|valid room/i.test(message)) {
+          fatalRoomError = true;
+          setConnError(message);
+          setConnState('error');
+        } else {
+          showBanner(message, '#F43F5E', 2.2);
+        }
       }
+      };
+
+      ws.onerror = () => {
+        if (!hasJoinedOnce && attempts >= maxAttempts) {
+          setConnError('Unable to reach Shibuya 3D Server.');
+          setConnState('error');
+        }
+      };
+
+      ws.onclose = (ev) => {
+        if (pingTimer !== null) {
+          window.clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (disposed || fatalRoomError || ev.code === 4000) return;
+        if (attempts < maxAttempts) {
+          attempts += 1;
+          const delayMs = Math.min(5000, attempts * 1000);
+          setConnState(hasJoinedOnce ? 'reconnecting' : 'connecting');
+          setConnError(
+            hasJoinedOnce
+              ? `Connection lost. Rejoining ${activeRoomRef.current.roomCode || 'server'} (${attempts}/${maxAttempts})...`
+              : `Connecting to server (attempt ${attempts}/${maxAttempts})...`
+          );
+          reconnectTimer = window.setTimeout(connect, delayMs);
+        } else {
+          setConnError('Lost connection to the Shibuya 3D server.');
+          setConnState('error');
+        }
+      };
     };
 
-    ws.onerror = () => {
-      setConnError('Unable to reach Shibuya 3D Server.');
-      setConnState('error');
-    };
+    connect();
 
     function applySnapshot(snap: RoomStatePayload) {
+      if ('ownerId' in snap && localRef.current.id) {
+        setIsOwner(Boolean(snap.ownerId && snap.ownerId === localRef.current.id));
+      }
       const nextPlayers = new Map<string, NetPlayerState>();
       for (const p of snap.players) {
         if (p.id === localRef.current.id) {
@@ -1780,10 +1954,20 @@ export function Arena3DView({
     }
 
     return () => {
-      ws.close();
+      disposed = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      if (pingTimer !== null) window.clearInterval(pingTimer);
+      const ws = wsRef.current;
+      if (ws) {
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+      }
       wsRef.current = null;
     };
-  }, [createPrivate, playerName, roomCode, serverKind, showBanner, triggerCinematic]);
+  }, [createPrivate, playerName, reconnectTick, roomCode, serverKind, showBanner, triggerCinematic]);
 
   // Keyboard & Mouse Camera Controls
   useEffect(() => {
@@ -2099,8 +2283,31 @@ export function Arena3DView({
 
       // Cooldowns & status timers
       loc.m1Cooldown = Math.max(0, loc.m1Cooldown - dt);
-      loc.dashCooldown = Math.max(0, loc.dashCooldown - dt);
-      loc.evasiveCooldown = Math.max(0, loc.evasiveCooldown - dt);
+      loc.pivotCooldown = Math.max(0, loc.pivotCooldown - dt);
+      if (loc.dashCharges < loc.maxDashCharges) {
+        loc.dashCooldown = Math.max(0, loc.dashCooldown - dt);
+        if (loc.dashCooldown <= 0) {
+          loc.dashCharges = Math.min(loc.maxDashCharges, loc.dashCharges + 1);
+          loc.dashCooldown = loc.dashCharges < loc.maxDashCharges ? (ps.noCooldowns ? 0.2 : 0.95) : 0;
+        }
+      } else {
+        loc.dashCooldown = 0;
+      }
+      if (loc.evasiveCharges < loc.maxEvasiveCharges) {
+        loc.evasiveCooldown = Math.max(0, loc.evasiveCooldown - dt);
+        if (loc.evasiveCooldown <= 0) {
+          loc.evasiveCharges = Math.min(loc.maxEvasiveCharges, loc.evasiveCharges + 1);
+          loc.evasiveCooldown = loc.evasiveCharges < loc.maxEvasiveCharges ? (ps.noCooldowns ? 1.0 : 4.5) : 0;
+        }
+      } else {
+        loc.evasiveCooldown = 0;
+      }
+      if (loc.evasiveInvulnTimer > 0) {
+        loc.evasiveInvulnTimer = Math.max(0, loc.evasiveInvulnTimer - dt);
+        if (loc.evasiveInvulnTimer <= 0 && !blackHoleHeldRef.current && performance.now() >= hGuardUntilRef.current) {
+          loc.invulnerable = false;
+        }
+      }
       loc.specialCooldown =
         charIdRef.current === 'todo' && (loc.awakened || loc.superAwakened)
           ? 0
@@ -2584,7 +2791,11 @@ export function Arena3DView({
             cooldowns: [...loc.cooldowns] as [number, number, number, number],
             specialCooldown: loc.specialCooldown,
             dashCooldown: loc.dashCooldown,
+            dashCharges: loc.dashCharges,
+            maxDashCharges: loc.maxDashCharges,
             evasiveCooldown: loc.evasiveCooldown,
+            evasiveCharges: loc.evasiveCharges,
+            maxEvasiveCharges: loc.maxEvasiveCharges,
             specialMeter:
               charIdRef.current === 'todo' && (loc.awakened || loc.superAwakened)
                 ? 100
@@ -2606,8 +2817,8 @@ export function Arena3DView({
             mahoragaActive: loc.mahoragaActive,
           },
           p2: {
-            hp: 736,
-            maxHp: 736,
+            hp: 1000,
+            maxHp: 1000,
             ult: 0,
             awakened: false,
             awakenedTimer: 0,
@@ -2702,7 +2913,7 @@ export function Arena3DView({
     setCharId(nextId);
     charIdRef.current = nextId;
     const nextCfg = CHARACTERS[nextId];
-    const scaledHp = Math.round(nextCfg.maxHp * 3.13);
+    const scaledHp = 1000;
     localRef.current.maxHp = scaledHp;
     localRef.current.hp = scaledHp;
     localRef.current.awakened = false;
@@ -2713,27 +2924,54 @@ export function Arena3DView({
     localRef.current.blackHoleUsed = false;
     localRef.current.cooldowns = [0, 0, 0, 0];
     setShowCharSwitch(false);
-    wsRef.current?.send(JSON.stringify({ type: 'switch_character', characterId: nextId }));
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'switch_character', characterId: nextId }));
+    }
     showBanner(`EQUIPPED ${nextCfg.name.toUpperCase()}`, nextCfg.primaryColor, 1.3);
   };
 
   const sendPsCommand = (command: string) => {
-    wsRef.current?.send(JSON.stringify({ type: 'ps_command', command }));
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'ps_command', command }));
+    }
   };
 
-  const handleCopyInvite = () => {
-    const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(activeRoomCode)}`;
-    navigator.clipboard?.writeText(inviteUrl).catch(() => {});
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 1800);
+  const handleCopyInvite = async () => {
+    const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(activeRoomCode)}`;
+    const ok = await copyTextWithFallback(inviteUrl);
+    if (ok) {
+      setCopiedCode(true);
+      showBanner(`INVITE LINK COPIED — ROOM ${activeRoomCode}`, '#38BDF8', 1.8);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    } else {
+      showBanner(`SHARE CODE: ${activeRoomCode}`, '#FBBF24', 2.8);
+    }
+  };
+
+  const handleCopyRoomCode = async () => {
+    const ok = await copyTextWithFallback(activeRoomCode);
+    if (ok) {
+      setCopiedRoomId(true);
+      showBanner(`ROOM CODE COPIED: ${activeRoomCode}`, '#A855F7', 1.5);
+      window.setTimeout(() => setCopiedRoomId(false), 1500);
+    } else {
+      showBanner(`ROOM CODE: ${activeRoomCode}`, '#FBBF24', 2.4);
+    }
   };
 
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
     const txt = chatInput.trim();
     if (!txt) return;
-    wsRef.current?.send(JSON.stringify({ type: 'chat', text: txt }));
-    setChatInput('');
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'chat', text: txt }));
+      setChatInput('');
+    } else {
+      showBanner('Reconnecting to server chat...', '#FBBF24', 1.2);
+    }
   };
 
   const activeCfg = CHARACTERS[charId];
@@ -2774,28 +3012,35 @@ export function Arena3DView({
         {/* Center Server Info + Domain Banner */}
         <div className="pointer-events-auto flex flex-col items-center gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/90 px-2.5 py-1.5 text-xs shadow-xl">
-            <span className="flex items-center gap-1 font-bold text-white">
+            <button
+              type="button"
+              onClick={handleCopyRoomCode}
+              className="flex items-center gap-1 font-bold text-white hover:text-sky-300 cursor-pointer"
+              title="Click to copy room code"
+            >
               {activeRoomKind === 'private' ? (
                 <Lock className="h-3.5 w-3.5 text-purple-400" />
               ) : (
                 <Users className="h-3.5 w-3.5 text-sky-400" />
               )}
-              {activeRoomCode}
-            </span>
+              {copiedRoomId ? 'Copied!' : activeRoomCode}
+            </button>
             <span className="text-slate-600">|</span>
             <span className="font-mono-tabular text-slate-300">{playerCount} Online</span>
 
-            {activeRoomKind === 'private' && (
-              <button
-                type="button"
-                onClick={handleCopyInvite}
-                className="flex items-center gap-1 rounded bg-purple-500/20 px-2 py-0.5 text-[11px] font-bold text-purple-300 hover:bg-purple-500/30 cursor-pointer"
-                title="Copy Private Server Invite Link"
-              >
-                {copiedCode ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                {copiedCode ? 'Copied!' : 'Invite'}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleCopyInvite}
+              className={`flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold cursor-pointer ${
+                activeRoomKind === 'private'
+                  ? 'bg-purple-500/20 text-purple-300 hover:bg-purple-500/30'
+                  : 'bg-sky-500/20 text-sky-300 hover:bg-sky-500/30'
+              }`}
+              title={`Copy Invite Link for ${activeRoomCode}`}
+            >
+              {copiedCode ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              {copiedCode ? 'Copied!' : 'Invite'}
+            </button>
 
             {isOwner && (
               <button
@@ -3038,24 +3283,49 @@ export function Arena3DView({
         </div>
       )}
 
+      {/* Subtle non-blocking badge during quick background reconnect */}
+      {connState === 'reconnecting' && (
+        <div className="pointer-events-none absolute top-14 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-amber-400/50 bg-slate-950/95 px-3 py-1.5 text-xs font-bold text-amber-300 shadow-lg flex items-center gap-2">
+          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+          <span>{connError || 'Reconnecting...'}</span>
+        </div>
+      )}
+
       {/* Connection Banner / Error Modal */}
-      {connState !== 'connected' && (
+      {(connState === 'connecting' || connState === 'error') && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4">
           <div className="w-full max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-6 text-center shadow-2xl">
             <h2 className="font-display text-2xl font-extrabold text-white">
               {connState === 'connecting' ? 'ENTERING 3D SHIBUYA SERVER...' : 'SERVER CONNECTION FAILED'}
             </h2>
             <p className="mt-2 text-xs text-slate-300">
-              {connError || `Connecting to ${serverKind === 'private' ? 'Private Arena' : 'Public Shibuya Server'}...`}
+              {connError ||
+                `Connecting to ${
+                  serverKind === 'private' ? 'Private Arena' : roomCode ? `Room ${roomCode}` : 'Public Shibuya Server'
+                }...`}
             </p>
             {connState === 'error' && (
-              <button
-                type="button"
-                onClick={onExit}
-                className="mt-4 w-full rounded-lg bg-sky-500 py-2 text-sm font-bold text-slate-950 hover:bg-sky-400 cursor-pointer"
-              >
-                Back to Lobby
-              </button>
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConnError(null);
+                    setConnState('connecting');
+                    setReconnectTick((n) => n + 1);
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-500 py-2 text-sm font-bold text-slate-950 hover:bg-sky-400 cursor-pointer"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-800 py-2 text-sm font-bold text-white hover:bg-slate-700 cursor-pointer"
+                >
+                  Back to Lobby
+                </button>
+              </div>
             )}
           </div>
         </div>

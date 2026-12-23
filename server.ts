@@ -10,6 +10,7 @@ const PORT = Number(process.env.PORT) || 3000;
 
 interface PlayerRecord {
   id: string;
+  clientId?: string;
   name: string;
   characterId: string;
   x: number;
@@ -85,6 +86,8 @@ interface RoomState {
   kind: 'public' | 'private';
   name: string;
   ownerId: string | null;
+  ownerClientId: string | null;
+  emptySince: number | null;
   maxPlayers: number;
   players: Map<string, PlayerRecord>;
   dummies: Map<string, PlayerRecord>;
@@ -339,8 +342,8 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function getMaxHp(charId: string): number {
-  return Math.round((CHARACTER_HP[charId] ?? 575) * 1.28);
+function getMaxHp(_charId: string): number {
+  return 1000;
 }
 
 function makeRoomCode(): string {
@@ -404,6 +407,69 @@ function createDummy(index: number, charId?: string): PlayerRecord {
 
 const rooms = new Map<string, RoomState>();
 
+const PRIVATE_ROOM_EMPTY_TTL_MS = 5 * 60 * 1000;
+
+function normalizeRoomCode(raw: unknown): string {
+  let str = String(raw ?? '').trim();
+  if (!str) return '';
+  // Allow pasting full invite URLs like https://.../?room=JJS-AB12
+  try {
+    if (/^https?:\/\//i.test(str) || str.includes('?room=')) {
+      const parsed = new URL(str.startsWith('http') ? str : `http://local/${str.replace(/^\/+/, '')}`);
+      const param = parsed.searchParams.get('room');
+      if (param) str = param;
+    }
+  } catch {
+    const match = str.match(/[?&]room=([^&#]+)/i);
+    if (match?.[1]) {
+      try {
+        str = decodeURIComponent(match[1]);
+      } catch {
+        str = match[1];
+      }
+    }
+  }
+  return str
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .slice(0, 24);
+}
+
+function resolveRoomByCode(rawCode: unknown, preferred: 'public' | 'private' | 'auto'): RoomState | undefined {
+  const code = normalizeRoomCode(rawCode);
+  if (!code) return undefined;
+
+  const candidates: string[] = [];
+  if (preferred === 'public') {
+    candidates.push(`pub-${code}`, `priv-${code}`);
+  } else if (preferred === 'private') {
+    candidates.push(`priv-${code}`, `pub-${code}`);
+  } else {
+    candidates.push(`priv-${code}`, `pub-${code}`);
+  }
+
+  // Allow typing just the 4-char suffix (e.g. "AB12" -> "JJS-AB12")
+  if (!code.includes('-') && code.length === 4) {
+    candidates.push(`priv-JJS-${code}`);
+  }
+  // Allow typing just "1" or "2" for SHIBUYA-1 / SHIBUYA-2
+  if (/^\d+$/.test(code)) {
+    candidates.push(`pub-SHIBUYA-${code}`);
+  }
+
+  for (const key of candidates) {
+    const found = rooms.get(key);
+    if (found) return found;
+  }
+
+  // Case-insensitive exact fallback scan by normalized code
+  for (const room of rooms.values()) {
+    if (room.code.toUpperCase() === code) return room;
+  }
+  return undefined;
+}
+
 function createRoom(kind: 'public' | 'private', code: string, name: string, ownerId: string | null): RoomState {
   const room: RoomState = {
     roomId: kind === 'public' ? `pub-${code}` : `priv-${code}`,
@@ -411,6 +477,8 @@ function createRoom(kind: 'public' | 'private', code: string, name: string, owne
     kind,
     name,
     ownerId,
+    ownerClientId: null,
+    emptySince: kind === 'private' ? Date.now() : null,
     maxPlayers: kind === 'public' ? 20 : 12,
     players: new Map(),
     dummies: new Map(),
@@ -493,6 +561,7 @@ function serializePlayer(p: PlayerRecord) {
 
 function buildSnapshot(room: RoomState) {
   return {
+    ownerId: room.ownerId,
     players: Array.from(room.players.values()).map(serializePlayer),
     dummies: Array.from(room.dummies.values()).map(serializePlayer),
     domainActive: room.domainActive
@@ -546,7 +615,17 @@ setInterval(() => {
   const now = Date.now();
 
   for (const room of rooms.values()) {
-    // Clean up empty private rooms after creation if everyone left (only keep if players > 0)
+    // Clean up empty private rooms only after grace TTL expires so refreshes/blips don't kill lobbies
+    if (
+      room.kind === 'private' &&
+      room.players.size === 0 &&
+      room.emptySince !== null &&
+      now - room.emptySince >= PRIVATE_ROOM_EMPTY_TTL_MS
+    ) {
+      rooms.delete(room.roomId);
+      continue;
+    }
+
     // Respawn / restore destroyed props
     const restored: string[] = [];
     for (const [propId, restoreAt] of room.destroyedProps.entries()) {
@@ -982,6 +1061,32 @@ async function start() {
     res.json({ servers: list });
   });
 
+  app.get('/api/rooms/:code', (req, res) => {
+    const rawCode = String(req.params.code || '');
+    const room = resolveRoomByCode(rawCode, 'auto');
+    if (!room) {
+      const normalized = normalizeRoomCode(rawCode);
+      res.status(404).json({
+        found: false,
+        code: normalized,
+        message: normalized
+          ? `Room "${normalized}" was not found or expired.`
+          : 'Enter a valid room code or invite link.',
+      });
+      return;
+    }
+    res.json({
+      found: true,
+      roomId: room.roomId,
+      code: room.code,
+      kind: room.kind,
+      name: room.kind === 'public' ? room.name : `Private · ${room.code}`,
+      playerCount: room.players.size,
+      maxPlayers: room.maxPlayers,
+      full: room.players.size >= room.maxPlayers,
+    });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await createViteServerModule();
     const vite = await createViteServer({
@@ -999,12 +1104,36 @@ async function start() {
 
   const server = createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
+  const wsAlive = new WeakMap<WebSocket, boolean>();
+
+  // Heartbeat every 20s to keep reverse-proxy sockets healthy and prune dead peers
+  const heartbeatInterval = setInterval(() => {
+    for (const client of wss.clients) {
+      if (wsAlive.get(client) === false) {
+        client.terminate();
+        continue;
+      }
+      wsAlive.set(client, false);
+      try {
+        client.ping();
+      } catch {
+        client.terminate();
+      }
+    }
+  }, 20000);
+  wss.on('close', () => clearInterval(heartbeatInterval));
 
   wss.on('connection', (ws) => {
+    wsAlive.set(ws, true);
+    ws.on('pong', () => {
+      wsAlive.set(ws, true);
+    });
+
     let joinedRoom: RoomState | null = null;
     let playerId: string | null = null;
 
     ws.on('message', (raw) => {
+      wsAlive.set(ws, true);
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(String(raw));
@@ -1014,14 +1143,21 @@ async function start() {
 
       const type = String(msg.type || '');
 
+      if (type === 'ping') {
+        sendJson(ws, { type: 'pong', ts: Date.now() });
+        return;
+      }
+
       if (type === 'join') {
-        const roomType = msg.roomType === 'private' ? 'private' : 'public';
-        const requestedCode = String(msg.roomCode || '')
-          .trim()
-          .toUpperCase()
-          .replace(/[^A-Z0-9-]/g, '');
+        const roomType: 'public' | 'private' | 'auto' =
+          msg.roomType === 'private' ? 'private' : msg.roomType === 'auto' ? 'auto' : 'public';
+        const requestedCode = normalizeRoomCode(msg.roomCode);
         const createPrivate = Boolean(msg.createPrivate);
         const charId = String(msg.characterId || 'gojo');
+        const clientId = String(msg.clientId || '')
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+          .slice(0, 40) || undefined;
         const playerName =
           String(msg.playerName || 'Sorcerer')
             .trim()
@@ -1030,79 +1166,164 @@ async function start() {
         let targetRoom: RoomState | undefined;
         if (roomType === 'public') {
           if (requestedCode) {
-            targetRoom = rooms.get(`pub-${requestedCode}`);
+            targetRoom = resolveRoomByCode(requestedCode, 'public');
           }
           if (!targetRoom) {
             const publicRooms = Array.from(rooms.values()).filter((r) => r.kind === 'public');
-            targetRoom = publicRooms.find((r) => r.players.size < r.maxPlayers) || createRoom('public', `SHIBUYA-${publicRooms.length + 1}`, `Shibuya Crossing #${publicRooms.length + 1}`, null);
+            targetRoom =
+              publicRooms.find((r) => r.players.size < r.maxPlayers) ||
+              createRoom(
+                'public',
+                `SHIBUYA-${publicRooms.length + 1}`,
+                `Shibuya Crossing #${publicRooms.length + 1}`,
+                null
+              );
+          }
+        } else if (roomType === 'auto') {
+          if (createPrivate) {
+            let code = requestedCode || makeRoomCode();
+            while (rooms.has(`priv-${code}`) || rooms.has(`pub-${code}`)) {
+              code = makeRoomCode();
+            }
+            targetRoom = createRoom('private', code, `Private Arena (${code})`, null);
+          } else if (requestedCode) {
+            targetRoom = resolveRoomByCode(requestedCode, 'auto');
+            if (!targetRoom) {
+              sendJson(ws, {
+                type: 'error_msg',
+                message: `Room "${requestedCode}" was not found or expired. Double-check the code or ask your friend for a fresh invite link.`,
+              });
+              return;
+            }
+          } else {
+            const publicRooms = Array.from(rooms.values()).filter((r) => r.kind === 'public');
+            targetRoom =
+              publicRooms.find((r) => r.players.size < r.maxPlayers) ||
+              createRoom(
+                'public',
+                `SHIBUYA-${publicRooms.length + 1}`,
+                `Shibuya Crossing #${publicRooms.length + 1}`,
+                null
+              );
           }
         } else {
           if (createPrivate || !requestedCode) {
             let code = requestedCode || makeRoomCode();
-            while (rooms.has(`priv-${code}`)) {
+            while (rooms.has(`priv-${code}`) || rooms.has(`pub-${code}`)) {
               code = makeRoomCode();
             }
             targetRoom = createRoom('private', code, `Private Arena (${code})`, null);
           } else {
-            targetRoom = rooms.get(`priv-${requestedCode}`);
+            targetRoom = resolveRoomByCode(requestedCode, 'private');
             if (!targetRoom) {
-              sendJson(ws, { type: 'error_msg', message: `Private server "${requestedCode}" not found.` });
+              sendJson(ws, {
+                type: 'error_msg',
+                message: `Private server "${requestedCode}" not found or expired.`,
+              });
               return;
             }
           }
         }
 
-        if (targetRoom.players.size >= targetRoom.maxPlayers) {
+        // If this socket was previously attached to another room, clean it up cleanly
+        if (joinedRoom && playerId && joinedRoom !== targetRoom) {
+          joinedRoom.players.delete(playerId);
+          joinedRoom.sockets.delete(playerId);
+          if (joinedRoom.kind === 'private' && joinedRoom.players.size === 0) {
+            joinedRoom.emptySince = Date.now();
+          }
+        }
+
+        // Reconnect support: if same clientId is already inside targetRoom, replace stale socket and keep stats
+        let existingPlayer: PlayerRecord | undefined;
+        if (clientId) {
+          for (const p of targetRoom.players.values()) {
+            if (p.clientId === clientId) {
+              existingPlayer = p;
+              break;
+            }
+          }
+        }
+
+        if (!existingPlayer && targetRoom.players.size >= targetRoom.maxPlayers) {
           sendJson(ws, { type: 'error_msg', message: 'This Shibuya server is currently full.' });
           return;
         }
 
-        playerId = `p-${Math.random().toString(36).slice(2, 10)}`;
-        if (targetRoom.kind === 'private' && !targetRoom.ownerId) {
-          targetRoom.ownerId = playerId;
+        let isReconnect = false;
+        let player: PlayerRecord;
+        if (existingPlayer) {
+          isReconnect = true;
+          playerId = existingPlayer.id;
+          const oldWs = targetRoom.sockets.get(existingPlayer.id);
+          if (oldWs && oldWs !== ws) {
+            try {
+              oldWs.close(4000, 'Replaced by reconnect');
+            } catch {
+              // ignore
+            }
+          }
+          existingPlayer.name = playerName;
+          existingPlayer.characterId = charId;
+          player = existingPlayer;
+        } else {
+          playerId = `p-${Math.random().toString(36).slice(2, 10)}`;
+          const spawnAng = Math.random() * Math.PI * 2;
+          const maxHp = getMaxHp(charId);
+          player = {
+            id: playerId,
+            clientId,
+            name: playerName,
+            characterId: charId,
+            x: Math.cos(spawnAng) * 14,
+            y: 0,
+            z: Math.sin(spawnAng) * 14,
+            yaw: Math.atan2(-Math.cos(spawnAng), -Math.sin(spawnAng)),
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            hp: maxHp,
+            maxHp,
+            ult: targetRoom.psSettings.infiniteUlt ? 100 : 0,
+            awakened: false,
+            mahoragaActive: false,
+            superAwakened: false,
+            blocking: false,
+            invulnerable: false,
+            guardBrokenTimer: 0,
+            hitstunTimer: 0,
+            framedTimer: 0,
+            critMarkedTimer: 0,
+            actionType: null,
+            actionMoveId: null,
+            m1Step: 0,
+            actionElapsed: 0,
+            animTime: 0,
+            kills: 0,
+            deaths: 0,
+            isBot: false,
+            respawnTimer: 0,
+            lastMoveAt: {},
+          };
         }
 
-        const spawnAng = Math.random() * Math.PI * 2;
-        const maxHp = getMaxHp(charId);
-        const player: PlayerRecord = {
-          id: playerId,
-          name: playerName,
-          characterId: charId,
-          x: Math.cos(spawnAng) * 14,
-          y: 0,
-          z: Math.sin(spawnAng) * 14,
-          yaw: Math.atan2(-Math.cos(spawnAng), -Math.sin(spawnAng)),
-          vx: 0,
-          vy: 0,
-          vz: 0,
-          hp: maxHp,
-          maxHp,
-          ult: targetRoom.psSettings.infiniteUlt ? 100 : 0,
-          awakened: false,
-          mahoragaActive: false,
-          superAwakened: false,
-          blocking: false,
-          invulnerable: false,
-          guardBrokenTimer: 0,
-          hitstunTimer: 0,
-          framedTimer: 0,
-          critMarkedTimer: 0,
-          actionType: null,
-          actionMoveId: null,
-          m1Step: 0,
-          actionElapsed: 0,
-          animTime: 0,
-          kills: 0,
-          deaths: 0,
-          isBot: false,
-          respawnTimer: 0,
-          lastMoveAt: {},
-        };
+        // Assign or restore host ownership in private rooms
+        if (targetRoom.kind === 'private') {
+          if (!targetRoom.ownerId || (clientId && targetRoom.ownerClientId === clientId)) {
+            targetRoom.ownerId = playerId;
+            if (clientId) targetRoom.ownerClientId = clientId;
+          } else if (!targetRoom.players.has(targetRoom.ownerId)) {
+            targetRoom.ownerId = playerId;
+            if (clientId) targetRoom.ownerClientId = clientId;
+          }
+        }
 
         joinedRoom = targetRoom;
+        joinedRoom.emptySince = null;
         joinedRoom.players.set(playerId, player);
         joinedRoom.sockets.set(playerId, ws);
 
+        const snap = buildSnapshot(joinedRoom);
         sendJson(ws, {
           type: 'joined',
           playerId,
@@ -1111,17 +1332,24 @@ async function start() {
           roomKind: joinedRoom.kind,
           isOwner: joinedRoom.ownerId === playerId,
           psSettings: joinedRoom.psSettings,
-          snapshot: buildSnapshot(joinedRoom),
+          snapshot: snap,
         });
 
         broadcastRoom(joinedRoom, {
-          type: 'chat_msg',
-          id: `sys-${joinedRoom.chatSeq++}`,
-          sender: 'SHIBUYA SERVER',
-          text: `${player.name} (${charId.toUpperCase()}) entered ${joinedRoom.kind === 'public' ? joinedRoom.name : `Private Server ${joinedRoom.code}`}.`,
-          color: '#38BDF8',
-          system: true,
+          type: 'room_state',
+          ...snap,
         });
+
+        if (!isReconnect) {
+          broadcastRoom(joinedRoom, {
+            type: 'chat_msg',
+            id: `sys-${joinedRoom.chatSeq++}`,
+            sender: 'SHIBUYA SERVER',
+            text: `${player.name} (${charId.toUpperCase()}) entered ${joinedRoom.kind === 'public' ? joinedRoom.name : `Private Server ${joinedRoom.code}`}.`,
+            color: '#38BDF8',
+            system: true,
+          });
+        }
         return;
       }
 
@@ -1783,12 +2011,24 @@ async function start() {
 
     ws.on('close', () => {
       if (joinedRoom && playerId) {
+        // Ignore stale close if a newer socket replaced this playerId during reconnect
+        const activeSocket = joinedRoom.sockets.get(playerId);
+        if (activeSocket && activeSocket !== ws) return;
+
         const leaving = joinedRoom.players.get(playerId);
         joinedRoom.players.delete(playerId);
         joinedRoom.sockets.delete(playerId);
         if (joinedRoom.ownerId === playerId) {
           const nextOwner = joinedRoom.players.keys().next().value;
           joinedRoom.ownerId = nextOwner || null;
+          if (nextOwner) {
+            const nextPlayer = joinedRoom.players.get(nextOwner);
+            joinedRoom.ownerClientId = nextPlayer?.clientId ?? null;
+          }
+          // Preserve ownerClientId when room becomes temporarily empty so returning host regains PS+
+        }
+        if (joinedRoom.kind === 'private' && joinedRoom.players.size === 0) {
+          joinedRoom.emptySince = Date.now();
         }
         if (leaving) {
           broadcastRoom(joinedRoom, {
@@ -1800,8 +2040,11 @@ async function start() {
             system: true,
           });
         }
-        if (joinedRoom.kind === 'private' && joinedRoom.players.size === 0) {
-          rooms.delete(joinedRoom.roomId);
+        if (joinedRoom.sockets.size > 0) {
+          broadcastRoom(joinedRoom, {
+            type: 'room_state',
+            ...buildSnapshot(joinedRoom),
+          });
         }
       }
     });

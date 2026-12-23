@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronDown, ChevronUp, Flame, Shield, Sparkles, Swords, Zap
 import { arcadeSfx } from '../game/synthSfx';
 
 type DbFormId = 'base' | 'ssj' | 'ssj2' | 'ssj3' | 'ssj4' | 'ui';
-type DbBossId = 'emperor' | 'bio' | 'berserker' | 'pride';
+type DbBossId = 'emperor' | 'bio' | 'majin' | 'berserker' | 'hit' | 'rose' | 'pride' | 'destroyer' | 'beast' | 'angel';
 type DbArenaId = 'wasteland' | 'namek' | 'top';
 
 interface DbArenaSpec {
@@ -106,14 +106,34 @@ interface DbBossSpec {
   beamColor: number;
   skinColor: number;
   speed: number;
+  hairScaleY?: number;
+  longHair?: boolean;
+  fur?: boolean;
+  regen?: number;
+  vanishBonus?: number;
 }
 
 const DB_BOSSES: DbBossSpec[] = [
-  { id: 'emperor', name: 'Galactic Emperor', maxHp: 680, bodyColor: 0xf8fafc, accentColor: 0x9333ea, auraColor: 0xc084fc, beamColor: 0xe879f9, skinColor: 0xf1f5f9, speed: 15 },
-  { id: 'bio', name: 'Perfect Bio-Warrior', maxHp: 950, bodyColor: 0x15803d, accentColor: 0x0f172a, auraColor: 0xfacc15, beamColor: 0x38bdf8, skinColor: 0xd9f99d, speed: 17 },
-  { id: 'berserker', name: 'Legendary Berserker', maxHp: 1300, bodyColor: 0x14532d, accentColor: 0xd97706, auraColor: 0x4ade80, beamColor: 0x84cc16, skinColor: 0xf1c29b, speed: 19 },
-  { id: 'pride', name: 'Jiren-Class Titan', maxHp: 1700, bodyColor: 0xb91c1c, accentColor: 0x18181b, auraColor: 0xf97316, beamColor: 0xef4444, skinColor: 0xcbd5e1, speed: 22 },
+  { id: 'emperor', name: 'Galactic Emperor', maxHp: 1500, bodyColor: 0xf8fafc, accentColor: 0x9333ea, auraColor: 0xc084fc, beamColor: 0xe879f9, skinColor: 0xf1f5f9, speed: 20, hairScaleY: 0.7 },
+  { id: 'bio', name: 'Perfect Bio-Warrior', maxHp: 2100, bodyColor: 0x15803d, accentColor: 0x0f172a, auraColor: 0xfacc15, beamColor: 0x38bdf8, skinColor: 0xd9f99d, speed: 23, hairScaleY: 1.15 },
+  { id: 'majin', name: 'Chaos Majin', maxHp: 2550, bodyColor: 0xf472b6, accentColor: 0x1e293b, auraColor: 0xfb7185, beamColor: 0xec4899, skinColor: 0xf9a8d4, speed: 24, hairScaleY: 1.35, longHair: true, regen: 14 },
+  { id: 'berserker', name: 'Legendary Berserker', maxHp: 3000, bodyColor: 0x14532d, accentColor: 0xd97706, auraColor: 0x4ade80, beamColor: 0x84cc16, skinColor: 0xf1c29b, speed: 26, hairScaleY: 1.65 },
+  { id: 'hit', name: 'Time-Skip Assassin', maxHp: 3350, bodyColor: 0x312e81, accentColor: 0x7e22ce, auraColor: 0xa855f7, beamColor: 0xc084fc, skinColor: 0xa78bfa, speed: 30, hairScaleY: 0.65, vanishBonus: 0.14 },
+  { id: 'rose', name: 'Crimson God Rosé', maxHp: 3800, bodyColor: 0x111827, accentColor: 0xbe123c, auraColor: 0xf43f5e, beamColor: 0xe11d48, skinColor: 0xf3c6a0, speed: 29, hairScaleY: 1.4 },
+  { id: 'pride', name: 'Jiren-Class Titan', maxHp: 4300, bodyColor: 0xb91c1c, accentColor: 0x18181b, auraColor: 0xf97316, beamColor: 0xef4444, skinColor: 0xcbd5e1, speed: 30, hairScaleY: 0.6, vanishBonus: 0.06 },
+  { id: 'destroyer', name: 'Hakai Destroyer', maxHp: 4900, bodyColor: 0x4c1d95, accentColor: 0xf59e0b, auraColor: 0x9333ea, beamColor: 0x7e22ce, skinColor: 0x7c3aed, speed: 31, hairScaleY: 0.9, fur: true, vanishBonus: 0.08 },
+  { id: 'beast', name: 'Final Beast Rival', maxHp: 5500, bodyColor: 0x334155, accentColor: 0xe2e8f0, auraColor: 0xe11d48, beamColor: 0xf43f5e, skinColor: 0xf1c29b, speed: 33, hairScaleY: 2.0, longHair: true, regen: 8, vanishBonus: 0.1 },
+  { id: 'angel', name: 'Grand Priest UI', maxHp: 6400, bodyColor: 0x0ea5e9, accentColor: 0xf8fafc, auraColor: 0xe0f2fe, beamColor: 0xfef08a, skinColor: 0xc4b5fd, speed: 36, hairScaleY: 1.25, regen: 10, vanishBonus: 0.18 },
 ];
+
+type DbDifficultyId = 'normal' | 'hard' | 'zhard' | 'god';
+
+const DB_DIFFICULTY: Record<DbDifficultyId, { label: string; hpMult: number; dmgMult: number; rateMult: number; clashDrain: number; vanishChance: number; dmgReduce: number }> = {
+  normal: { label: 'Normal', hpMult: 0.9, dmgMult: 1.0, rateMult: 1.0, clashDrain: 0.28, vanishChance: 0.2, dmgReduce: 1.0 },
+  hard: { label: 'Hard', hpMult: 1.25, dmgMult: 1.42, rateMult: 0.72, clashDrain: 0.36, vanishChance: 0.34, dmgReduce: 0.9 },
+  zhard: { label: 'Z-Hard', hpMult: 1.65, dmgMult: 1.85, rateMult: 0.56, clashDrain: 0.45, vanishChance: 0.46, dmgReduce: 0.8 },
+  god: { label: 'GOD', hpMult: 2.2, dmgMult: 2.35, rateMult: 0.44, clashDrain: 0.56, vanishChance: 0.58, dmgReduce: 0.7 },
+};
 
 interface FighterRig {
   root: THREE.Group;
@@ -415,13 +435,16 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
   const [activeForm, setActiveForm] = useState<DbFormId>('base');
   const [bossId, setBossId] = useState<DbBossId>('emperor');
   const [arenaId, setArenaId] = useState<DbArenaId>('wasteland');
+  const [difficulty, setDifficulty] = useState<DbDifficultyId>('hard');
   const [hud, setHud] = useState({
-    hp: 400,
-    maxHp: 400,
+    hp: 360,
+    maxHp: 360,
     ki: 100,
     maxKi: 100,
-    bossHp: 680,
-    bossMaxHp: 680,
+    bossHp: 1875,
+    bossMaxHp: 1875,
+    bossEnraged: false,
+    bossPhase: 1 as 1 | 2 | 3,
     powerLevel: '3,000,000',
     charging: false,
     clashActive: false,
@@ -429,15 +452,22 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
     clashTimer: 0,
     wins: 0,
     outcome: null as 'win' | 'lose' | null,
+    showOutcomeCard: false,
+    koActive: false,
+    koFlash: 0,
+    koText: '',
     banner: '',
     altitude: 8,
     spiritReady: true,
     spiritCd: 0,
+    blinkCharges: 3,
   });
   const [dockOpen, setDockOpen] = useState(true);
 
   const formRef = useRef<DbFormId>('base');
   const bossIdRef = useRef<DbBossId>('emperor');
+  const diffRef = useRef<DbDifficultyId>('hard');
+  diffRef.current = difficulty;
   const actionRef = useRef({
     wantTransform: null as DbFormId | null,
     wantKiBlast: false,
@@ -572,6 +602,17 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
     spiritBomb.visible = false;
     scene.add(spiritBomb);
 
+    // Boss Death Ball / Hakai Nova projectile
+    const novaMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending });
+    const bossNova = new THREE.Mesh(new THREE.SphereGeometry(3.6, 18, 16), novaMat);
+    const bossNovaCore = new THREE.Mesh(
+      new THREE.SphereGeometry(2.1, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0x111827, transparent: true, opacity: 0.92 })
+    );
+    bossNova.add(bossNovaCore);
+    bossNova.visible = false;
+    scene.add(bossNova);
+
     const player = buildFighterRig(0xea580c, 0x1d4ed8, 0xf3c6a0, 0x161922, 0xfde047);
     player.root.position.set(0, 7, 18);
     scene.add(player.root, player.groundShadow);
@@ -625,16 +666,27 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
       projectiles.push({ mesh, vel, fromPlayer, damage, life: 2.6 });
     };
 
-    let hp = 400;
-    const maxHp = 400;
+    let hp = 360;
+    const maxHp = 360;
     let ki = 100;
     const maxKi = 100;
-    let bossHp = bossInit.maxHp;
-    let bossMaxHp = bossInit.maxHp;
-    let bossTimer = 1.2;
+    let bossHp = Math.round(bossInit.maxHp * DB_DIFFICULTY[diffRef.current].hpMult);
+    let bossMaxHp = bossHp;
+    let bossEnraged = false;
+    let bossPhase: 1 | 2 | 3 = 1;
+    let bossTimer = 0.72;
+    let bossSpecialCd = 3.2;
+    let bossRushWindup = 0;
+    let bossDoubleVanish = false;
+    let bossNovaActive = false;
+    let bossNovaTimer = 0;
+    const bossNovaVel = new THREE.Vector3();
+    let bossHitStreak = 0;
     let playerShotCd = 0;
     let meleeCd = 0;
     let teleportCd = 0;
+    let blinkCharges = 3;
+    const maxBlinkCharges = 3;
     let beamCd = 0;
     let spiritCd = 0;
     let spiritPhase: 'none' | 'charge' | 'drop' = 'none';
@@ -646,6 +698,16 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
     let shake = 0;
     let wins = 0;
     let outcome: 'win' | 'lose' | null = null;
+    let showOutcomeCard = false;
+    // Cinematic slow-motion & impact zoom state for the final hit
+    let koActive = false;
+    let koElapsed = 0;
+    let koHitstop = 0;
+    let koFlash = 0;
+    let koWinner: 'win' | 'lose' = 'win';
+    let koText = '';
+    const koFocusPos = new THREE.Vector3();
+    const koKnockDir = new THREE.Vector3(0, 0, -1);
     let banner = '';
     let bannerTimer = 0;
     let yawOffset = 0;
@@ -656,6 +718,51 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
     const keys = new Set<string>();
 
     const showBanner = (text: string, sec = 2.0) => { banner = text; bannerTimer = sec; };
+
+    const triggerFinalHit = (winner: 'win' | 'lose', label?: string) => {
+      if (koActive || outcome) return;
+      outcome = winner;
+      koWinner = winner;
+      koActive = true;
+      koElapsed = 0;
+      koHitstop = 0.18;
+      koFlash = 1.0;
+      showOutcomeCard = false;
+      clashActive = false;
+      pBeam.visible = false;
+      bBeam.visible = false;
+      clashOrb.visible = false;
+      clashHalo.visible = false;
+      spiritPhase = 'none';
+      spiritBomb.visible = false;
+      bossNovaActive = false;
+      bossNova.visible = false;
+
+      const loserRig = winner === 'win' ? boss : player;
+      const victorRig = winner === 'win' ? player : boss;
+      koFocusPos.copy(loserRig.root.position).add(_v1.set(0, 1.8, 0));
+      koKnockDir.copy(loserRig.root.position).sub(victorRig.root.position).normalize();
+      if (koKnockDir.lengthSq() < 0.01) koKnockDir.set(0, 0, -1);
+
+      shake = 2.6;
+      const fxColor = winner === 'win' ? 0xfde047 : 0xef4444;
+      spawnShockwave(koFocusPos, fxColor, 34);
+      spawnShockwave(koFocusPos, 0xffffff, 24);
+      spawnShockwave(koFocusPos, winner === 'win' ? 0x38bdf8 : 0x991b1b, 42);
+
+      if (winner === 'win') {
+        wins += 1;
+        koText = label || 'K.O.!';
+        arcadeSfx.thunder();
+        arcadeSfx.levelUp();
+        const curBossSpec = DB_BOSSES.find((b) => b.id === bossIdRef.current) || DB_BOSSES[0];
+        showBanner(`FINAL BLOW — ${curBossSpec.name.toUpperCase()} DEFEATED!`, 4.0);
+      } else {
+        koText = 'DEFEATED';
+        arcadeSfx.fail();
+        showBanner('DEFEATED — TRAIN HARDER & RETRY!', 4.0);
+      }
+    };
 
     const applyArena = (id: DbArenaId) => {
       const spec = DB_ARENAS.find((a) => a.id === id) || DB_ARENAS[0];
@@ -697,14 +804,33 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
       const targetId = nextBossId ?? bossIdRef.current;
       bossIdRef.current = targetId;
       const spec = DB_BOSSES.find((b) => b.id === targetId) || DB_BOSSES[0];
+      const diff = DB_DIFFICULTY[diffRef.current];
       hp = maxHp;
       ki = maxKi;
-      bossHp = spec.maxHp;
-      bossMaxHp = spec.maxHp;
+      bossHp = Math.round(spec.maxHp * diff.hpMult);
+      bossMaxHp = bossHp;
+      bossEnraged = false;
+      bossPhase = 1;
+      bossTimer = Math.max(0.45, 0.75 * diff.rateMult);
+      bossSpecialCd = Math.max(1.8, 3.2 * diff.rateMult);
+      bossRushWindup = 0;
+      bossDoubleVanish = false;
+      bossNovaActive = false;
+      bossNova.visible = false;
+      bossNovaTimer = 0;
+      bossHitStreak = 0;
       boss.torsoMat.color.setHex(spec.bodyColor);
       boss.hairMat.color.setHex(spec.accentColor);
       boss.auraMat.color.setHex(spec.auraColor);
+      boss.ringMat.color.setHex(spec.auraColor);
+      boss.hairGroup.scale.set(1, spec.hairScaleY ?? 1.0, 1);
+      boss.longHairMesh.visible = Boolean(spec.longHair);
+      boss.furMesh.visible = Boolean(spec.fur);
+      boss.boltsGroup.visible = false;
+      boss.bodyGroup.rotation.set(0, 0, 0);
+      player.bodyGroup.rotation.set(0, 0, 0);
       bBeamMat.color.setHex(spec.beamColor);
+      novaMat.color.setHex(spec.beamColor);
       player.root.position.set(0, 7, 18);
       boss.root.position.set(0, 8, -18);
       clashActive = false;
@@ -717,9 +843,17 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
       clashOrb.visible = false;
       clashHalo.visible = false;
       outcome = null;
+      showOutcomeCard = false;
+      koActive = false;
+      koElapsed = 0;
+      koHitstop = 0;
+      koFlash = 0;
+      koText = '';
+      camera.fov = 62;
+      camera.updateProjectionMatrix();
       for (const p of projectiles) scene.remove(p.mesh);
       projectiles.length = 0;
-      showBanner(`FIGHT ${spec.name.toUpperCase()}!`);
+      showBanner(`FIGHT ${spec.name.toUpperCase()} (${diff.label.toUpperCase()})!`);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -768,8 +902,13 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
 
     const handleBossSwitch = (e: Event) => resetMatch((e as CustomEvent<DbBossId>).detail);
     const handleArenaSwitch = (e: Event) => applyArena((e as CustomEvent<DbArenaId>).detail);
+    const handleDiffSwitch = (e: Event) => {
+      diffRef.current = (e as CustomEvent<DbDifficultyId>).detail;
+      resetMatch();
+    };
     window.addEventListener('db-switch-boss', handleBossSwitch);
     window.addEventListener('db-switch-arena', handleArenaSwitch);
+    window.addEventListener('db-switch-diff', handleDiffSwitch);
 
     const placeBeamBetween = (mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, thickness: number) => {
       const diff = _v2.copy(to).sub(from);
@@ -800,8 +939,27 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
 
     const tick = () => {
       const now = performance.now();
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+
+      // Update K.O. hitstop / slow-motion time scaling
+      let timeScale = 1.0;
+      if (koActive) {
+        koElapsed += rawDt;
+        koFlash = Math.max(0, koFlash - rawDt * 2.4);
+        if (koHitstop > 0) {
+          koHitstop -= rawDt;
+          timeScale = 0.02;
+        } else if (koElapsed < 2.2) {
+          timeScale = 0.14;
+        } else {
+          timeScale = THREE.MathUtils.lerp(0.14, 0.45, Math.min(1, (koElapsed - 2.2) / 1.4));
+        }
+        if (koElapsed >= 2.25 && !showOutcomeCard) {
+          showOutcomeCard = true;
+        }
+      }
+      const dt = rawDt * timeScale;
       t += dt;
 
       if (actionRef.current.wantRestart) { actionRef.current.wantRestart = false; resetMatch(); }
@@ -813,25 +971,34 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
 
       const form = DB_FORMS.find((f) => f.id === formRef.current) || DB_FORMS[0];
       const bossSpec = DB_BOSSES.find((b) => b.id === bossIdRef.current) || DB_BOSSES[0];
+      const diff = DB_DIFFICULTY[diffRef.current];
 
       playerShotCd = Math.max(0, playerShotCd - dt);
       meleeCd = Math.max(0, meleeCd - dt);
-      teleportCd = Math.max(0, teleportCd - dt);
+      if (blinkCharges < maxBlinkCharges) {
+        teleportCd = Math.max(0, teleportCd - dt);
+        if (teleportCd <= 0) {
+          blinkCharges = Math.min(maxBlinkCharges, blinkCharges + 1);
+          teleportCd = blinkCharges < maxBlinkCharges ? 1.4 : 0;
+        }
+      } else {
+        teleportCd = 0;
+      }
       beamCd = Math.max(0, beamCd - dt);
       spiritCd = Math.max(0, spiritCd - dt);
-      bannerTimer = Math.max(0, bannerTimer - dt);
+      bannerTimer = Math.max(0, bannerTimer - rawDt);
       if (bannerTimer <= 0) banner = '';
-      shake = Math.max(0, shake - dt * 2.8);
+      shake = Math.max(0, shake - rawDt * 3.1);
 
       const charging = !clashActive && !outcome && (keys.has('e') || actionRef.current.chargingBtn);
       if (charging) {
-        ki = Math.min(maxKi, ki + dt * 38);
+        ki = Math.min(maxKi, ki + dt * 36);
         shake = Math.max(shake, 0.25);
         if (Math.random() < 0.25) {
           spawnShockwave(player.root.position.clone().add(_v1.set(0, 0.4, 0)), form.auraColor, 5.5);
         }
       } else if (!outcome) {
-        ki = Math.max(0, Math.min(maxKi, ki + dt * (6.2 - form.kiDrain)));
+        ki = Math.max(0, Math.min(maxKi, ki + dt * (5.4 - form.kiDrain * 1.18)));
         if (ki <= 0 && form.id !== 'base') { applyForm('base'); showBanner('KI DEPLETED!'); }
       }
 
@@ -873,27 +1040,45 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
         player.root.position.y = THREE.MathUtils.clamp(player.root.position.y + moveY * 22 * dt, 1.5, 42);
       }
 
-      // Close-range Melee Vanish Rush!
-      if (actionRef.current.wantMelee && !clashActive && !outcome && meleeCd <= 0) {
+      const bossDmgScale = diff.dmgReduce * (bossPhase === 3 ? 0.78 : bossPhase === 2 ? 0.88 : 1.0);
+      const effVanishChance = Math.min(0.76, diff.vanishChance + (bossSpec.vanishBonus ?? 0) + (bossPhase === 3 ? 0.1 : 0));
+
+      // Close-range Melee Vanish Rush (balanced ki cost + boss vanish counter-play!)
+      if (actionRef.current.wantMelee && !clashActive && !outcome && meleeCd <= 0 && ki >= 16) {
         actionRef.current.wantMelee = false;
-        meleeCd = 0.85;
+        ki -= 16;
+        meleeCd = 1.65;
         const behind = boss.root.position.clone().addScaledVector(flatToBoss, -3.8);
         player.root.position.set(THREE.MathUtils.clamp(behind.x, -64, 64), THREE.MathUtils.clamp(boss.root.position.y, 2, 40), THREE.MathUtils.clamp(behind.z, -64, 64));
-        const dmg = Math.round(42 * form.mult);
-        bossHp = Math.max(0, bossHp - dmg);
-        spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), form.auraColor, 10);
-        arcadeSfx.hit(true);
-        shake = 0.7;
-        showBanner(`METEOR RUSH! -${dmg}`, 1.1);
+        if (bossHitStreak >= 1 && Math.random() < effVanishChance) {
+          bossHitStreak = 0;
+          const escapeOff = player.root.position.clone().addScaledVector(flatToBoss, -15);
+          boss.root.position.set(THREE.MathUtils.clamp(escapeOff.x, -62, 62), THREE.MathUtils.clamp(player.root.position.y + 3, 4, 38), THREE.MathUtils.clamp(escapeOff.z, -62, 62));
+          spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), bossSpec.auraColor, 9);
+          arcadeSfx.teleport();
+          // Punishing counter-shot on vanish!
+          spawnProjectile(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), player.root.position.clone().add(_v2.set(0, 1.5, 0)), bossSpec.beamColor, false, Math.round(22 * diff.dmgMult), 58);
+          showBanner('BOSS VANISHED & COUNTERED!', 0.95);
+        } else {
+          bossHitStreak += 1;
+          const dmg = Math.round(44 * form.mult * bossDmgScale);
+          bossHp = Math.max(0, bossHp - dmg);
+          spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), form.auraColor, 10);
+          arcadeSfx.hit(true);
+          shake = 0.7;
+          showBanner(`METEOR RUSH! -${dmg}`, 1.1);
+          if (bossHp <= 0) triggerFinalHit('win', 'METEOR FINISH!');
+        }
       } else {
         actionRef.current.wantMelee = false;
       }
 
-      // Instant Transmission
-      if (actionRef.current.wantTeleport && !clashActive && !outcome && teleportCd <= 0 && ki >= 12) {
+      // Instant Transmission (3 rechargeable Blink charges for combo/barrage escapes!)
+      if (actionRef.current.wantTeleport && !clashActive && !outcome && blinkCharges > 0 && ki >= 10) {
         actionRef.current.wantTeleport = false;
-        ki -= 12;
-        teleportCd = 0.65;
+        ki -= 10;
+        blinkCharges = Math.max(0, blinkCharges - 1);
+        if (teleportCd <= 0) teleportCd = 1.4;
         spawnShockwave(player.root.position.clone().add(_v1.set(0, 1.5, 0)), form.auraColor, 7);
         const behindOffset = boss.root.position.clone().sub(flatToBoss.clone().multiplyScalar(-5.8));
         player.root.position.set(
@@ -903,9 +1088,11 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
         );
         spawnShockwave(player.root.position.clone().add(_v1.set(0, 1.5, 0)), 0xffffff, 8);
         arcadeSfx.teleport();
-        bossHp = Math.max(0, bossHp - 32 * form.mult);
+        const dmg = Math.round(28 * form.mult * bossDmgScale);
+        bossHp = Math.max(0, bossHp - dmg);
         shake = 0.55;
-        showBanner('INSTANT TRANSMISSION!', 1.2);
+        showBanner(`INSTANT TRANSMISSION! (${blinkCharges}/${maxBlinkCharges})`, 1.1);
+        if (bossHp <= 0) triggerFinalHit('win', 'BLINK FINISH!');
       } else {
         actionRef.current.wantTeleport = false;
       }
@@ -917,7 +1104,7 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
         playerShotCd = 0.15;
         const start = player.root.position.clone().add(_v1.set(0, 2.0, 0));
         const aim = boss.root.position.clone().add(_v2.set(0, 1.6, 0));
-        spawnProjectile(start, aim, form.auraColor, true, 18 * form.mult, 60);
+        spawnProjectile(start, aim, form.auraColor, true, 16 * form.mult * bossDmgScale, 60);
         arcadeSfx.kiBlast();
         player.rightArm.rotation.x = -1.4;
       } else {
@@ -952,13 +1139,15 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
         if (spiritBomb.position.distanceTo(boss.root.position) < 4.5) {
           spiritPhase = 'none';
           spiritBomb.visible = false;
-          const dmg = Math.round(210 * form.mult);
+          const blocked = Math.random() < effVanishChance * 0.45;
+          const dmg = Math.round((blocked ? 95 : 180) * form.mult * bossDmgScale);
           bossHp = Math.max(0, bossHp - dmg);
-          spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.5, 0)), 0x38bdf8, 28);
+          spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.5, 0)), blocked ? bossSpec.auraColor : 0x38bdf8, 28);
           spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.5, 0)), 0xffffff, 20);
           arcadeSfx.thunder();
           shake = 1.8;
-          showBanner(`SPIRIT BOMB IMPACT! -${dmg}`, 2.0);
+          showBanner(blocked ? `BOSS RESISTED SPIRIT BOMB! -${dmg}` : `SPIRIT BOMB IMPACT! -${dmg}`, 2.0);
+          if (bossHp <= 0) triggerFinalHit('win', 'SPIRIT FINISH!');
         }
       }
 
@@ -986,7 +1175,8 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
       if (clashActive) {
         const mashes = actionRef.current.mashClash;
         actionRef.current.mashClash = 0;
-        clashRatio = THREE.MathUtils.clamp(clashRatio + mashes * 0.072 + (form.mult - 1.0) * 0.025 * dt - 0.19 * dt, 0.05, 0.95);
+        const bossPush = diff.clashDrain * (bossPhase === 3 ? 1.45 : bossEnraged ? 1.28 : 1.0);
+        clashRatio = THREE.MathUtils.clamp(clashRatio + mashes * 0.058 + (form.mult - 1.0) * 0.018 * dt - bossPush * dt, 0.05, 0.95);
         clashTimer -= dt;
         shake = Math.max(shake, 0.65);
 
@@ -1019,12 +1209,15 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
             showBanner(`CLASH WON! -${dmg}`, 2.0);
             arcadeSfx.hit(true);
             shake = 1.6;
+            if (bossHp <= 0) triggerFinalHit('win', 'KAMEHAMEHA K.O.!');
           } else {
-            hp = Math.max(0, hp - 90);
+            const dmg = Math.round(115 * diff.dmgMult);
+            hp = Math.max(0, hp - dmg);
             spawnShockwave(player.root.position.clone().add(_v1.set(0, 2, 0)), bossSpec.beamColor, 16);
-            showBanner('OVERPOWERED! -90', 2.0);
+            showBanner(`OVERPOWERED! -${dmg}`, 2.0);
             arcadeSfx.fail();
             shake = 1.4;
+            if (hp <= 0) triggerFinalHit('lose');
           }
         }
       } else if (singleBeamTimer > 0) {
@@ -1041,23 +1234,146 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
         if (singleBeamTimer <= 0) { pBeam.visible = false; clashOrb.visible = false; }
       }
 
+      // Trigger Boss Phase 2 Rage Mode (50% HP) & Phase 3 Overdrive (25% HP)
+      if (!bossEnraged && !outcome && bossHp > 0 && bossHp <= bossMaxHp * 0.5) {
+        bossEnraged = true;
+        bossPhase = 2;
+        boss.boltsGroup.visible = true;
+        spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), bossSpec.auraColor, 22);
+        arcadeSfx.transform();
+        shake = 1.4;
+        showBanner(`${bossSpec.name.toUpperCase()} FULL POWER — ENRAGED!`, 2.4);
+      } else if (bossPhase === 2 && !outcome && bossHp > 0 && bossHp <= bossMaxHp * 0.25) {
+        bossPhase = 3;
+        boss.auraMat.color.setHex(0xffffff);
+        boss.boltsGroup.visible = true;
+        spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), 0xffffff, 28);
+        spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), bossSpec.beamColor, 22);
+        arcadeSfx.thunder();
+        arcadeSfx.transform();
+        shake = 1.9;
+        showBanner(`${bossSpec.name.toUpperCase()} — LIMIT BREAKER OVERDRIVE!`, 2.6);
+      }
+
       if (!clashActive && !outcome) {
-        const orbitAngle = t * 0.55;
+        // Boss passive regeneration (Majin / Beast / Grand Priest UI)
+        if (bossSpec.regen && bossHp > 0 && bossHp < bossMaxHp) {
+          const regenAmt = bossSpec.regen * (bossPhase === 3 ? 1.4 : 1.0) * dt;
+          bossHp = Math.min(bossMaxHp, bossHp + regenAmt);
+        }
+
+        const rageMult = bossPhase === 3 ? 1.62 : bossEnraged ? 1.35 : 1.0;
+        const orbitAngle = t * (0.78 * rageMult);
+        const distDesired = bossPhase === 3 ? 18 : bossEnraged ? 20 : 23;
         const targetPos = _v1.set(
-          player.root.position.x + Math.sin(orbitAngle) * 24,
-          THREE.MathUtils.clamp(player.root.position.y + Math.sin(t * 1.1) * 6, 4, 34),
-          player.root.position.z - Math.cos(orbitAngle) * 24
+          player.root.position.x + Math.sin(orbitAngle) * distDesired,
+          THREE.MathUtils.clamp(player.root.position.y + Math.sin(t * 1.65) * 8.0, 4, 34),
+          player.root.position.z - Math.cos(orbitAngle) * distDesired
         );
-        boss.root.position.lerp(targetPos, Math.min(1, dt * (bossSpec.speed / 12)));
+        boss.root.position.lerp(targetPos, Math.min(1, dt * ((bossSpec.speed * rageMult) / 9.8)));
         boss.root.position.x = THREE.MathUtils.clamp(boss.root.position.x, -64, 64);
         boss.root.position.z = THREE.MathUtils.clamp(boss.root.position.z, -64, 64);
 
+        // Telegraphed Boss Instant Transmission Ambush (double-vanish in Phase 3!)
+        if (bossRushWindup > 0) {
+          bossRushWindup -= dt;
+          if (bossRushWindup <= 0) {
+            const ambush = player.root.position.clone().addScaledVector(flatToBoss, -4.3);
+            boss.root.position.set(THREE.MathUtils.clamp(ambush.x, -62, 62), THREE.MathUtils.clamp(player.root.position.y + 0.5, 2, 40), THREE.MathUtils.clamp(ambush.z, -62, 62));
+            spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), bossSpec.auraColor, 10);
+            arcadeSfx.teleport();
+            if (boss.root.position.distanceTo(player.root.position) < 10.2) {
+              if (form.id === 'ui' && Math.random() < 0.2) {
+                showBanner('UI AUTO-DODGE!', 0.8);
+              } else {
+                const dmg = Math.round((34 * rageMult) * diff.dmgMult);
+                hp = Math.max(0, hp - dmg);
+                shake = 1.15;
+                arcadeSfx.hit(true);
+                showBanner(`BOSS VANISH STRIKE! -${dmg}`, 1.1);
+                if (hp <= 0) triggerFinalHit('lose');
+              }
+            }
+            if (bossDoubleVanish && !outcome) {
+              bossDoubleVanish = false;
+              bossRushWindup = 0.42;
+              showBanner('DOUBLE VANISH INCOMING!', 0.5);
+            }
+          }
+        }
+
+        // Boss Death Ball / Hakai Nova projectile
+        if (bossNovaActive) {
+          bossNovaTimer -= dt;
+          const steer = player.root.position.clone().add(_v1.set(0, 1.5, 0)).sub(bossNova.position).normalize();
+          bossNovaVel.lerp(steer.multiplyScalar(28 * (bossPhase === 3 ? 1.25 : 1.0)), Math.min(1, dt * 1.9));
+          bossNova.position.addScaledVector(bossNovaVel, dt);
+          bossNova.rotation.y += dt * 4;
+          const pulse = 1 + Math.sin(t * 16) * 0.12;
+          bossNova.scale.setScalar(pulse);
+          if (bossNova.position.distanceTo(player.root.position.clone().add(_v1.set(0, 1.5, 0))) < 5.2) {
+            bossNovaActive = false;
+            bossNova.visible = false;
+            if (form.id === 'ui' && Math.random() < 0.18) {
+              showBanner('UI EVADED NOVA!', 0.9);
+            } else {
+              const dmg = Math.round(62 * diff.dmgMult * (bossPhase === 3 ? 1.22 : 1.0));
+              hp = Math.max(0, hp - dmg);
+              spawnShockwave(player.root.position.clone().add(_v1.set(0, 1.5, 0)), bossSpec.beamColor, 20);
+              arcadeSfx.thunder();
+              shake = 1.6;
+              showBanner(`DEATH BALL HIT! -${dmg}`, 1.4);
+              if (hp <= 0) triggerFinalHit('lose');
+            }
+          } else if (bossNovaTimer <= 0) {
+            bossNovaActive = false;
+            bossNova.visible = false;
+            spawnShockwave(bossNova.position, bossSpec.beamColor, 14);
+          }
+        }
+
+        // Boss Special Attack Cycle (Ambush Vanish OR Death Ball Nova OR Surprise Beam Clash)
+        bossSpecialCd -= dt;
+        if (bossSpecialCd <= 0 && !outcome) {
+          bossSpecialCd = Math.max(1.9, (bossPhase === 3 ? 3.2 : bossEnraged ? 3.9 : 5.0) * diff.rateMult);
+          const roll = Math.random();
+          if (roll < 0.38) {
+            bossRushWindup = 0.46;
+            bossDoubleVanish = bossPhase === 3 || diffRef.current === 'god';
+            spawnShockwave(boss.root.position.clone().add(_v1.set(0, 1.8, 0)), 0xef4444, 9);
+            showBanner(bossDoubleVanish ? 'DANGER! DOUBLE VANISH!' : 'DANGER! BOSS TELEPORTING!', 0.65);
+          } else if (roll < 0.68 && !bossNovaActive) {
+            bossNovaActive = true;
+            bossNovaTimer = 3.8;
+            bossNova.visible = true;
+            bossNova.position.copy(boss.root.position).add(_v1.set(0, 5.2, 0));
+            bossNovaVel.copy(player.root.position).sub(bossNova.position).normalize().multiplyScalar(26);
+            arcadeSfx.transform();
+            showBanner('DODGE! DEATH BALL INCOMING!', 1.2);
+          } else {
+            clashActive = true;
+            clashRatio = bossPhase === 3 ? 0.36 : 0.4;
+            clashTimer = 5.2;
+            arcadeSfx.beamFire();
+            shake = 1.1;
+            showBanner('BOSS BEAM! MASH SPACE / CLICK!', 2.0);
+          }
+        }
+
+        // Multi-shot Ki Barrage volleys (3 → 5 → 7 shots in Phase 3!)
         bossTimer -= dt;
-        if (bossTimer <= 0) {
-          bossTimer = Math.max(0.55, 1.45 - bossSpec.speed * 0.03);
+        if (bossTimer <= 0 && !clashActive) {
+          bossTimer = Math.max(0.32, (1.18 - bossSpec.speed * 0.019) * diff.rateMult / (bossPhase === 3 ? 1.35 : bossEnraged ? 1.2 : 1.0));
           const from = boss.root.position.clone().add(_v1.set(0, 2.0, 0));
-          const to = player.root.position.clone().add(_v2.set(0, 1.5, 0));
-          spawnProjectile(from, to, bossSpec.beamColor, false, 18, 42);
+          const baseAim = player.root.position.clone().add(_v2.set(0, 1.5, 0));
+          const volley = bossPhase === 3 ? 7 : bossEnraged ? 5 : 3;
+          const speed = (bossPhase === 3 ? 60 : bossEnraged ? 54 : 48) * (diffRef.current === 'god' ? 1.2 : diffRef.current === 'zhard' ? 1.14 : 1.0);
+          const dmg = Math.round(21 * diff.dmgMult * (bossPhase === 3 ? 1.32 : bossEnraged ? 1.18 : 1.0));
+          for (let s = 0; s < volley; s++) {
+            const spread = (s - (volley - 1) / 2) * 3.4;
+            const aim = baseAim.clone().addScaledVector(rightDir, spread);
+            spawnProjectile(from, aim, bossSpec.beamColor, false, dmg, speed);
+          }
           arcadeSfx.kiBlast();
         }
       }
@@ -1072,15 +1388,17 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
             bossHp = Math.max(0, bossHp - p.damage);
             spawnShockwave(p.mesh.position, form.auraColor, 5.2);
             arcadeSfx.hit(false);
+            if (bossHp <= 0) triggerFinalHit('win', 'KI FINISH!');
           } else {
-            if (form.id === 'ui' && Math.random() < 0.45) {
+            if (form.id === 'ui' && Math.random() < 0.2) {
               spawnShockwave(player.root.position.clone().add(_v1.set(0, 1.6, 0)), 0xe2e8f0, 4.5);
               showBanner('UI AUTO-DODGE!', 0.7);
             } else {
               hp = Math.max(0, hp - p.damage);
               spawnShockwave(p.mesh.position, bossSpec.beamColor, 5.0);
               arcadeSfx.hit(false);
-              shake = Math.max(shake, 0.35);
+              shake = Math.max(shake, 0.38);
+              if (hp <= 0) triggerFinalHit('lose');
             }
           }
           scene.remove(p.mesh);
@@ -1091,25 +1409,26 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
       }
 
       if (!outcome) {
-        if (bossHp <= 0) {
-          outcome = 'win';
-          wins += 1;
-          arcadeSfx.levelUp();
-          spawnShockwave(boss.root.position.clone().add(_v1.set(0, 2, 0)), 0xfde047, 26);
-          showBanner(`VICTORY! ${bossSpec.name.toUpperCase()} DEFEATED!`, 4);
-        } else if (hp <= 0) {
-          outcome = 'lose';
-          arcadeSfx.fail();
-          showBanner('DEFEATED — TRY AGAIN!', 4);
-        }
+        if (bossHp <= 0) triggerFinalHit('win');
+        else if (hp <= 0) triggerFinalHit('lose');
+      }
+
+      // Dramatic knockback & slow-mo tumble for defeated fighter
+      if (koActive) {
+        const loserRig = koWinner === 'win' ? boss : player;
+        loserRig.root.position.addScaledVector(koKnockDir, dt * 22);
+        loserRig.root.position.y = Math.max(2.0, loserRig.root.position.y - dt * 1.4);
+        loserRig.bodyGroup.rotation.x = Math.min(1.2, loserRig.bodyGroup.rotation.x + dt * 2.2);
+        loserRig.bodyGroup.rotation.z += dt * 1.8;
+        koFocusPos.copy(loserRig.root.position).add(_v1.set(0, 1.6, 0));
       }
 
       player.root.lookAt(boss.root.position.x, player.root.position.y, boss.root.position.z);
       boss.root.lookAt(player.root.position.x, player.root.position.y, player.root.position.z);
       player.bodyGroup.position.y = 1.6 + Math.sin(t * 4.5) * 0.2;
       boss.bodyGroup.position.y = 1.6 + Math.sin(t * 4.0 + 1.2) * 0.22;
-      player.rightArm.rotation.x = THREE.MathUtils.damp(player.rightArm.rotation.x, clashActive ? -1.45 : spiritPhase === 'charge' ? -2.9 : -0.2, 10, dt);
-      player.leftArm.rotation.x = THREE.MathUtils.damp(player.leftArm.rotation.x, clashActive ? -1.45 : spiritPhase === 'charge' ? -2.9 : 0.1, 10, dt);
+      player.rightArm.rotation.x = THREE.MathUtils.damp(player.rightArm.rotation.x, clashActive ? -1.45 : spiritPhase === 'charge' ? -2.9 : -0.2, 10, Math.max(dt, 0.008));
+      player.leftArm.rotation.x = THREE.MathUtils.damp(player.leftArm.rotation.x, clashActive ? -1.45 : spiritPhase === 'charge' ? -2.9 : 0.1, 10, Math.max(dt, 0.008));
       const auraVis = charging ? Math.max(0.6, form.auraIntensity) : form.auraIntensity;
       player.auraMat.opacity = auraVis * (0.28 + Math.sin(t * 18) * 0.12);
       player.ringMat.opacity = auraVis * (charging ? 0.6 : 0.22);
@@ -1119,7 +1438,10 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
       player.auraRing.scale.setScalar(1 + Math.sin(t * 14) * 0.15);
       auraLight.position.copy(player.root.position).add(_v1.set(0, 2.2, 0));
       auraLight.intensity = auraVis * (charging ? 3.8 : 1.8);
-      boss.auraMat.opacity = 0.22 + Math.sin(t * 12) * 0.08;
+      boss.auraMat.opacity = (bossEnraged ? 0.45 : 0.22) + Math.sin(t * (bossEnraged ? 20 : 12)) * 0.1;
+      boss.auraShell.rotation.y -= dt * (bossEnraged ? 7.5 : 3.2);
+      boss.boltsGroup.rotation.y -= dt * 11;
+      boss.boltsGroup.visible = bossEnraged;
       player.groundShadow.position.set(player.root.position.x, 0.08, player.root.position.z);
       boss.groundShadow.position.set(boss.root.position.x, 0.08, boss.root.position.z);
 
@@ -1128,15 +1450,32 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
         r.life -= dt;
         const p = 1 - r.life / r.maxLife;
         r.mesh.scale.setScalar(1 + p * (r.mesh.userData.maxScale || 8));
-        (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - p) * 0.8);
+        (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - p) * 0.85);
         r.mesh.lookAt(camera.position);
         if (r.life <= 0) { scene.remove(r.mesh); rings.splice(i, 1); }
       }
 
-      if (clashActive) {
+      // Camera: Cinematic K.O. Impact Zoom OR Beam Clash OR Dynamic Flight Follow
+      const targetFov = koActive ? 34 : clashActive ? 54 : charging ? 58 : 62;
+      if (Math.abs(camera.fov - targetFov) > 0.08) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, rawDt * (koActive ? 9.5 : 5)));
+        camera.updateProjectionMatrix();
+      }
+
+      if (koActive) {
+        const orbit = koElapsed * 0.72;
+        const zoomDist = THREE.MathUtils.lerp(13.5, 6.2, Math.min(1, koElapsed * 1.4));
+        const desiredCam = _v2.set(
+          koFocusPos.x + Math.sin(orbit) * zoomDist + (Math.random() - 0.5) * shake * 0.8,
+          Math.max(2.2, koFocusPos.y - 0.9 + (Math.random() - 0.5) * shake * 0.5),
+          koFocusPos.z + Math.cos(orbit) * zoomDist
+        );
+        camera.position.lerp(desiredCam, Math.min(1, rawDt * 8.5));
+        camera.lookAt(koFocusPos);
+      } else if (clashActive) {
         const mid = player.root.position.clone().lerp(boss.root.position, 0.5);
         const sideVec = new THREE.Vector3(flatToBoss.z, 0.35, -flatToBoss.x).normalize().multiplyScalar(28);
-        camera.position.lerp(mid.clone().add(sideVec), Math.min(1, dt * 6));
+        camera.position.lerp(mid.clone().add(sideVec), Math.min(1, rawDt * 6));
         camera.lookAt(mid.x, mid.y + 1.8, mid.z);
       } else {
         const behind = flatToBoss.clone().multiplyScalar(-15.5).applyAxisAngle(_up, yawOffset);
@@ -1145,7 +1484,7 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
           Math.max(3, player.root.position.y + 5.2 + (Math.random() - 0.5) * shake),
           player.root.position.z + behind.z
         );
-        camera.position.lerp(desiredCam, Math.min(1, dt * 7.5));
+        camera.position.lerp(desiredCam, Math.min(1, rawDt * 7.5));
         camera.lookAt(
           THREE.MathUtils.lerp(player.root.position.x, boss.root.position.x, 0.55),
           THREE.MathUtils.lerp(player.root.position.y + 1.8, boss.root.position.y + 1.6, 0.55),
@@ -1155,7 +1494,7 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
 
       renderer.render(scene, camera);
 
-      hudTimer += dt;
+      hudTimer += rawDt;
       if (hudTimer >= 0.08) {
         hudTimer = 0;
         const plNum = Math.round(3_000_000 * form.mult * (charging ? 1.4 : 1.0));
@@ -1166,6 +1505,8 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
           maxKi,
           bossHp: Math.round(bossHp),
           bossMaxHp,
+          bossEnraged,
+          bossPhase,
           powerLevel: plNum.toLocaleString(),
           charging,
           clashActive,
@@ -1173,10 +1514,15 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
           clashTimer,
           wins,
           outcome,
+          showOutcomeCard,
+          koActive,
+          koFlash,
+          koText,
           banner,
           altitude: Math.round(player.root.position.y),
           spiritReady: spiritCd <= 0 && ki >= 50,
           spiritCd: Math.ceil(spiritCd),
+          blinkCharges,
         });
       }
 
@@ -1198,6 +1544,7 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('db-switch-boss', handleBossSwitch);
       window.removeEventListener('db-switch-arena', handleArenaSwitch);
+      window.removeEventListener('db-switch-diff', handleDiffSwitch);
       renderer.dispose();
       mount.innerHTML = '';
     };
@@ -1267,19 +1614,51 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
           )}
         </div>
 
-        <div className="pointer-events-auto flex w-64 flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/90 p-2.5">
+        <div className="pointer-events-auto flex w-72 flex-col gap-2 rounded-xl border border-slate-800 bg-slate-950/90 p-2.5">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-rose-300">{curBoss.name}</span>
-            <span className="font-mono-tabular text-slate-400">Wins: {hud.wins}</span>
+            <span className="font-bold text-rose-300 truncate pr-2">
+              {curBoss.name} {hud.bossPhase === 3 ? '· OVERDRIVE' : hud.bossEnraged ? '· RAGE' : ''}
+            </span>
+            <span className="font-mono-tabular text-slate-400 shrink-0">Wins: {hud.wins}</span>
           </div>
-          <div className="h-2.5 overflow-hidden rounded bg-slate-800"><div className="h-full bg-rose-500 transition-all duration-100" style={{ width: `${(hud.bossHp / hud.bossMaxHp) * 100}%` }} /></div>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="h-2.5 overflow-hidden rounded bg-slate-800">
+            <div
+              className={`h-full transition-all duration-100 ${
+                hud.bossPhase === 3 ? 'bg-amber-300' : hud.bossEnraged ? 'bg-orange-500' : 'bg-rose-500'
+              }`}
+              style={{ width: `${(hud.bossHp / hud.bossMaxHp) * 100}%` }}
+            />
+          </div>
+          <div className="flex gap-1">
+            {(['normal', 'hard', 'zhard', 'god'] as DbDifficultyId[]).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => { setDifficulty(d); window.dispatchEvent(new CustomEvent('db-switch-diff', { detail: d })); }}
+                className={`flex-1 rounded py-0.5 text-[10px] font-extrabold cursor-pointer ${
+                  difficulty === d
+                    ? d === 'god'
+                      ? 'bg-fuchsia-500 text-white'
+                      : d === 'zhard'
+                      ? 'bg-rose-600 text-white'
+                      : d === 'hard'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-sky-500 text-slate-950'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {DB_DIFFICULTY[d].label}
+              </button>
+            ))}
+          </div>
+          <div className="grid max-h-36 grid-cols-2 gap-1 overflow-y-auto pr-0.5">
             {DB_BOSSES.map((b) => (
               <button
                 key={b.id}
                 type="button"
                 onClick={() => { setBossId(b.id); window.dispatchEvent(new CustomEvent('db-switch-boss', { detail: b.id })); }}
                 className={`rounded px-1.5 py-1 text-[10px] font-semibold truncate cursor-pointer ${bossId === b.id ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+                title={`${b.name} (${Math.round(b.maxHp * DB_DIFFICULTY[difficulty].hpMult)} HP)`}
               >
                 {b.name}
               </button>
@@ -1288,11 +1667,39 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
         </div>
       </div>
 
-      {hud.outcome && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/65">
-          <div className="flex flex-col items-center gap-3 rounded-2xl border border-amber-400/50 bg-slate-900 px-8 py-6 text-center">
+      {/* Cinematic Slow-Motion Letterbox Bars + Impact Flash + K.O. Stamp */}
+      {hud.koActive && (
+        <>
+          <div className="pointer-events-none fixed inset-x-0 top-0 z-[15] h-14 bg-black transition-all duration-300" />
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[15] h-14 bg-black transition-all duration-300" />
+          {hud.koFlash > 0.05 && (
+            <div
+              className="pointer-events-none fixed inset-0 z-[16]"
+              style={{
+                backgroundColor: hud.outcome === 'win' ? '#fef08a' : '#ef4444',
+                opacity: hud.koFlash * 0.65,
+              }}
+            />
+          )}
+          {!hud.showOutcomeCard && (
+            <div className="pointer-events-none fixed inset-0 z-[17] flex items-center justify-center">
+              <div
+                className={`font-display text-6xl sm:text-8xl font-black italic tracking-widest drop-shadow-[0_6px_28px_rgba(0,0,0,0.95)] ${
+                  hud.outcome === 'win' ? 'text-amber-300' : 'text-rose-500'
+                }`}
+              >
+                {hud.koText}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {hud.showOutcomeCard && hud.outcome && (
+        <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/60">
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-amber-400/50 bg-slate-900 px-8 py-6 text-center shadow-2xl">
             <h2 className="text-2xl font-black text-white">{hud.outcome === 'win' ? `${curBoss.name} Defeated!` : 'You Were Overwhelmed'}</h2>
-            <p className="text-xs text-slate-300">Peak Power Level: {hud.powerLevel}</p>
+            <p className="text-xs text-slate-300">Peak Power Level: {hud.powerLevel} · Difficulty: {DB_DIFFICULTY[difficulty].label}</p>
             <button type="button" onClick={() => { actionRef.current.wantRestart = true; }} className="rounded-lg bg-amber-400 px-5 py-2 text-xs font-black text-slate-950 cursor-pointer">Fight Again</button>
           </div>
         </div>
@@ -1320,7 +1727,7 @@ export function DragonBallKiView({ onExit }: DragonBallKiViewProps) {
                 <Swords className="h-3.5 w-3.5" /> [G] Rush
               </button>
               <button type="button" onClick={() => { actionRef.current.wantTeleport = true; }} className="flex items-center gap-1 rounded-lg bg-violet-500/20 px-2 py-1.5 text-[11px] font-bold text-violet-200 border border-violet-500/40 cursor-pointer">
-                <Sparkles className="h-3.5 w-3.5" /> [Q] Blink
+                <Sparkles className="h-3.5 w-3.5" /> [Q] Blink ({hud.blinkCharges}/3)
               </button>
               <button type="button" onClick={() => { actionRef.current.wantKiBlast = true; }} className="flex items-center gap-1 rounded-lg bg-sky-500/20 px-2 py-1.5 text-[11px] font-bold text-sky-200 border border-sky-500/40 cursor-pointer">
                 <Shield className="h-3.5 w-3.5" /> [F] Blast
