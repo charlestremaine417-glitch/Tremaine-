@@ -554,6 +554,7 @@ export default function App() {
           }}
           onEnterBloxFruits={() => setScreen('PLAYING_BLOX_FRUITS')}
           onOpenWorlds={() => setShowWorlds(true)}
+          onEnterWorld={(nextScreen) => setScreen(nextScreen)}
         />
         {showWorlds && (
           <GameWorldsModal

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -8,7 +8,7 @@ import {
   buildCustomSuperUltConfig,
 } from '../game/customStore';
 import { SUPER_ULTIMATES, getSuperAwakenedMoves } from '../game/superUltimates';
-import { AIDifficulty, CharacterId, GameMode } from '../game/types';
+import { AIDifficulty, CharacterId, GameMode, GameScreenState } from '../game/types';
 import { ServerListing } from '../game3d/netTypes';
 import { FighterPortrait } from './FighterPortrait';
 
@@ -40,7 +40,52 @@ interface CharacterSelectProps {
   onJoin3DPrivate: (code: string) => void;
   onEnterBloxFruits: () => void;
   onOpenWorlds: () => void;
+  onEnterWorld: (screen: GameScreenState) => void;
 }
+
+const HEADER_GAME_MODES: Array<{
+  screen: GameScreenState;
+  label: string;
+  icon: typeof Anchor;
+  className: string;
+}> = [
+  {
+    screen: 'PLAYING_BLOX_FRUITS',
+    label: 'Blox Fruits 3D',
+    icon: Anchor,
+    className: 'from-amber-400 to-orange-500 text-slate-950 shadow-amber-500/20',
+  },
+  {
+    screen: 'PLAYING_DRAGON_BALL',
+    label: 'Dragon Ball Ki 3D',
+    icon: Zap,
+    className: 'from-yellow-300 to-amber-500 text-slate-950 shadow-yellow-500/20',
+  },
+  {
+    screen: 'PLAYING_SOLO_LEVELING',
+    label: 'Solo Leveling',
+    icon: Skull,
+    className: 'from-violet-500 to-fuchsia-600 text-white shadow-violet-500/25',
+  },
+  {
+    screen: 'PLAYING_DEMON_SLAYER',
+    label: 'Demon Slayer',
+    icon: Flame,
+    className: 'from-sky-400 to-blue-600 text-white shadow-sky-500/25',
+  },
+  {
+    screen: 'PLAYING_TOWER_DEFENSE',
+    label: 'Tower Defense',
+    icon: Shield,
+    className: 'from-emerald-400 to-teal-600 text-slate-950 shadow-emerald-500/25',
+  },
+  {
+    screen: 'PLAYING_SHINOBI',
+    label: 'Shinobi War',
+    icon: Sparkles,
+    className: 'from-orange-500 to-rose-600 text-white shadow-orange-500/25',
+  },
+];
 
 export function CharacterSelect({
   selectedP1,
@@ -70,6 +115,7 @@ export function CharacterSelect({
   onJoin3DPrivate,
   onEnterBloxFruits,
   onOpenWorlds,
+  onEnterWorld,
 }: CharacterSelectProps) {
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
   const [rosterFilter, setRosterFilter] = useState<'all' | 'jjk' | 'crossover'>('all');
@@ -121,49 +167,63 @@ export function CharacterSelect({
 
       <div className="relative z-10 mx-auto flex max-w-[1320px] flex-col gap-5 px-4 py-5 sm:px-8 sm:py-7">
         {/* Clean Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-3.5">
-          <div className="flex items-baseline gap-4">
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white whitespace-nowrap">
-              SHIBUYA SHENANIGANS
-            </h1>
-            <span className="hidden sm:inline text-xs font-medium text-slate-400">
-              {CHARACTER_LIST.length} Fighters (JJK + Crossovers) · Domains & Clashes · Air Combos
-            </span>
+        <header className="flex flex-col gap-3 border-b border-slate-800/80 pb-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-baseline gap-4">
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white whitespace-nowrap">
+                SHIBUYA SHENANIGANS
+              </h1>
+              <span className="hidden sm:inline text-xs font-medium text-slate-400">
+                {CHARACTER_LIST.length} Fighters (JJK + Crossovers) · Domains & Clashes · Air Combos
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-400">
+              <span className="flex items-center gap-1.5 font-mono-tabular">
+                <Trophy className="h-3.5 w-3.5 text-amber-400" />
+                Wins: <strong className="text-slate-100">{winsCount}</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-tabular">
+                Best Combo: <strong className="text-slate-100">{bestCombo} Hits</strong>
+              </span>
+              <button
+                type="button"
+                onClick={onOpenWorlds}
+                className="whitespace-nowrap shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-slate-200 transition-colors hover:border-slate-500 hover:text-white cursor-pointer"
+              >
+                All Worlds Info
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenCreator('character', null)}
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-sky-400 cursor-pointer"
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                Create
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-400">
-            <span className="flex items-center gap-1.5 font-mono-tabular">
-              <Trophy className="h-3.5 w-3.5 text-amber-400" />
-              Wins: <strong className="text-slate-100">{winsCount}</strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular">
-              Best Combo: <strong className="text-slate-100">{bestCombo} Hits</strong>
-            </span>
-            <button
-              type="button"
-              onClick={onOpenWorlds}
-              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3.5 py-2 text-xs font-extrabold text-white transition-all hover:brightness-110 cursor-pointer shadow-lg shadow-violet-500/20"
-            >
-              <Anchor className="h-3.5 w-3.5" />
-              Game Worlds (6)
-            </button>
-            <button
-              type="button"
-              onClick={onEnterBloxFruits}
-              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition-all hover:brightness-110 cursor-pointer shadow-lg shadow-amber-500/20"
-            >
-              <Anchor className="h-3.5 w-3.5" />
-              Blox Fruits 3D
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenCreator('character', null)}
-              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-sky-400 cursor-pointer"
-            >
-              <Wrench className="h-3.5 w-3.5" />
-              Create
-            </button>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {HEADER_GAME_MODES.map((m) => {
+              const Icon = m.icon;
+              return (
+                <button
+                  key={m.screen}
+                  type="button"
+                  onClick={() =>
+                    m.screen === 'PLAYING_BLOX_FRUITS'
+                      ? onEnterBloxFruits()
+                      : onEnterWorld(m.screen)
+                  }
+                  className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-gradient-to-r px-3 py-2 text-xs font-extrabold shadow-md transition-all hover:scale-[1.02] hover:brightness-110 active:scale-[0.99] cursor-pointer ${m.className}`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{m.label}</span>
+                </button>
+              );
+            })}
           </div>
         </header>
 
