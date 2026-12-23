@@ -39,6 +39,7 @@ interface CharacterSelectProps {
   onCreate3DPrivate: () => void;
   onJoin3DPrivate: (code: string) => void;
   onEnterBloxFruits: () => void;
+  onOpenWorlds: () => void;
 }
 
 export function CharacterSelect({
@@ -68,6 +69,7 @@ export function CharacterSelect({
   onCreate3DPrivate,
   onJoin3DPrivate,
   onEnterBloxFruits,
+  onOpenWorlds,
 }: CharacterSelectProps) {
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
   const [rosterFilter, setRosterFilter] = useState<'all' | 'jjk' | 'crossover'>('all');
@@ -138,6 +140,14 @@ export function CharacterSelect({
             <span className="font-mono-tabular">
               Best Combo: <strong className="text-slate-100">{bestCombo} Hits</strong>
             </span>
+            <button
+              type="button"
+              onClick={onOpenWorlds}
+              className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3.5 py-2 text-xs font-extrabold text-white transition-all hover:brightness-110 cursor-pointer shadow-lg shadow-violet-500/20"
+            >
+              <Anchor className="h-3.5 w-3.5" />
+              Game Worlds (6)
+            </button>
             <button
               type="button"
               onClick={onEnterBloxFruits}

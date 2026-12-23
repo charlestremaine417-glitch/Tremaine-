@@ -1,0 +1,747 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, FastForward, Flame, Play, Trash2, TrendingUp } from 'lucide-react';
+import { CustomCharacterDef } from '../game/customStore';
+import { arcadeSfx } from '../game/synthSfx';
+
+interface TdUnitSpec {
+  id: string;
+  name: string;
+  role: string;
+  cost: number;
+  damage: number;
+  range: number;
+  fireRate: number; // shots/sec
+  color: string;
+  accent: string;
+  splash?: number;
+  slow?: number;
+  isCustom?: boolean;
+}
+
+const BASE_TOWERS: TdUnitSpec[] = [
+  { id: 'gojo', name: 'Limitless Sorcerer', role: 'Slow + Beam', cost: 120, damage: 22, range: 175, fireRate: 1.0, color: '#38bdf8', accent: '#ffffff', slow: 0.45 },
+  { id: 'sukuna', name: 'Shrine Slasher', role: 'Rapid Slash', cost: 160, damage: 18, range: 145, fireRate: 2.35, color: '#ef4444', accent: '#fca5a5' },
+  { id: 'goku', name: 'Ki Blaster', role: 'AoE Splash', cost: 200, damage: 42, range: 190, fireRate: 0.85, color: '#facc15', accent: '#fde68a', splash: 68 },
+  { id: 'naruto', name: 'Shadow Striker', role: 'Long Range', cost: 140, damage: 28, range: 230, fireRate: 1.15, color: '#f97316', accent: '#fef08a' },
+  { id: 'jinwoo', name: 'Shadow Monarch', role: 'Boss Slayer', cost: 260, damage: 64, range: 170, fireRate: 1.25, color: '#a855f7', accent: '#f0abfc' },
+  { id: 'tanjiro', name: 'Sun Swordsman', role: 'Burn Splash', cost: 180, damage: 30, range: 155, fireRate: 1.5, color: '#fb923c', accent: '#ef4444', splash: 48 },
+];
+
+interface MapSpec {
+  id: 'shibuya' | 'leaf' | 'wano';
+  name: string;
+  bg: string;
+  pathColor: string;
+  trim: string;
+  waypoints: Array<[number, number]>;
+}
+
+const MAPS: MapSpec[] = [
+  {
+    id: 'shibuya',
+    name: 'Shibuya Crossing',
+    bg: '#131722',
+    pathColor: '#252b3b',
+    trim: '#38bdf8',
+    waypoints: [[0, 180], [260, 180], [260, 460], [580, 460], [580, 160], [880, 160], [880, 480], [1160, 480]],
+  },
+  {
+    id: 'leaf',
+    name: 'Hidden Leaf Road',
+    bg: '#142018',
+    pathColor: '#4b3b2b',
+    trim: '#f97316',
+    waypoints: [[0, 320], [240, 320], [340, 140], [660, 140], [540, 490], [920, 490], [920, 260], [1160, 260]],
+  },
+  {
+    id: 'wano',
+    name: 'Wano Courtyard',
+    bg: '#231624',
+    pathColor: '#3a2736',
+    trim: '#f43f5e',
+    waypoints: [[0, 140], [960, 140], [960, 320], [220, 320], [220, 520], [1160, 520]],
+  },
+];
+
+interface PlacedTower {
+  id: number;
+  spec: TdUnitSpec;
+  x: number;
+  y: number;
+  tier: number; // 1..5
+  cd: number;
+  totalSpent: number;
+  kills: number;
+}
+
+interface TdEnemy {
+  id: number;
+  x: number;
+  y: number;
+  wp: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  reward: number;
+  isBoss: boolean;
+  color: string;
+  slowTimer: number;
+  radius: number;
+}
+
+interface TdProj {
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  targetId: number;
+  speed: number;
+  damage: number;
+  color: string;
+  splash: number;
+  slow: number;
+  towerId: number;
+}
+
+interface TowerDefenseViewProps {
+  customFighters: CustomCharacterDef[];
+  onExit: () => void;
+}
+
+function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+export function TowerDefenseView({ customFighters, onExit }: TowerDefenseViewProps) {
+  const allUnits = useMemo<TdUnitSpec[]>(() => {
+    const customs: TdUnitSpec[] = customFighters.slice(0, 6).map((cf) => ({
+      id: `custom-${cf.id}`,
+      name: cf.name,
+      role: 'Custom Fighter',
+      cost: 190,
+      damage: 36,
+      range: 185,
+      fireRate: 1.4,
+      color: cf.primaryColor || '#38bdf8',
+      accent: cf.secondaryColor || '#f0abfc',
+      splash: 42,
+      isCustom: true,
+    }));
+    return [...BASE_TOWERS, ...customs];
+  }, [customFighters]);
+
+  const [mapIdx, setMapIdx] = useState(0);
+  const [runId, setRunId] = useState(0);
+  const [selectedShopId, setSelectedShopId] = useState<string | null>(BASE_TOWERS[0].id);
+  const [selectedPlaced, setSelectedPlaced] = useState<PlacedTower | null>(null);
+  const [speedMult, setSpeedMult] = useState<1 | 2>(1);
+  const [autoWave, setAutoWave] = useState(true);
+  const [hud, setHud] = useState({
+    yen: 420,
+    lives: 20,
+    wave: 0,
+    enemies: 0,
+    kills: 0,
+    meteorCd: 0,
+    outcome: null as 'win' | 'lose' | null,
+    banner: 'Select a fighter and click the arena to place!',
+  });
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stateRef = useRef({
+    shopId: selectedShopId,
+    speed: speedMult,
+    auto: autoWave,
+    cmdStartWave: false,
+    cmdUpgradeId: null as number | null,
+    cmdSellId: null as number | null,
+    cmdMeteor: false,
+    cmdRestart: false,
+  });
+  stateRef.current.shopId = selectedShopId;
+  stateRef.current.speed = speedMult;
+  stateRef.current.auto = autoWave;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d')!;
+    const W = 1160;
+    const H = 640;
+    canvas.width = W;
+    canvas.height = H;
+    const map = MAPS[mapIdx];
+
+    let yen = 420;
+    let lives = 20;
+    let wave = 0;
+    let kills = 0;
+    let spawning = false;
+    let spawnLeft = 0;
+    let spawnTimer = 0;
+    let autoTimer = 2.0;
+    let meteorCd = 0;
+    let nextId = 1;
+    let outcome: 'win' | 'lose' | null = null;
+    let banner = 'Place fighters & hit Send Wave!';
+    let bannerTimer = 3.0;
+    let hover = { x: -100, y: -100 };
+    let selectedTowerId: number | null = null;
+    let hudTimer = 0;
+
+    const towers: PlacedTower[] = [];
+    const enemies: TdEnemy[] = [];
+    const projs: TdProj[] = [];
+    const rings: Array<{ x: number; y: number; r: number; color: string; life: number }> = [];
+    const floats: Array<{ x: number; y: number; text: string; color: string; life: number }> = [];
+
+    const isValidPlacement = (x: number, y: number) => {
+      if (x < 34 || x > W - 34 || y < 34 || y > H - 34) return false;
+      for (let i = 0; i < map.waypoints.length - 1; i++) {
+        const [x1, y1] = map.waypoints[i];
+        const [x2, y2] = map.waypoints[i + 1];
+        if (distToSegment(x, y, x1, y1, x2, y2) < 44) return false;
+      }
+      for (const tw of towers) {
+        if (Math.hypot(tw.x - x, tw.y - y) < 44) return false;
+      }
+      return true;
+    };
+
+    const startNextWave = () => {
+      if (spawning || outcome) return;
+      wave += 1;
+      spawning = true;
+      const isBossWave = wave % 5 === 0;
+      spawnLeft = isBossWave ? 6 + Math.floor(wave * 0.8) : 7 + wave * 2;
+      spawnTimer = 0.2;
+      banner = isBossWave ? `RAID BOSS WAVE ${wave}!` : `WAVE ${wave} INCOMING`;
+      bannerTimer = 2.4;
+      arcadeSfx.transform();
+    };
+
+    const upgradeCost = (tw: PlacedTower) => Math.round(tw.spec.cost * (0.75 + tw.tier * 0.55));
+
+    const onMouseMove = (e: MouseEvent) => {
+      const r = canvas.getBoundingClientRect();
+      hover.x = ((e.clientX - r.left) / r.width) * W;
+      hover.y = ((e.clientY - r.top) / r.height) * H;
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      const r = canvas.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * W;
+      const y = ((e.clientY - r.top) / r.height) * H;
+
+      // Check clicking an existing tower first
+      const clicked = towers.find((tw) => Math.hypot(tw.x - x, tw.y - y) < 26);
+      if (clicked) {
+        selectedTowerId = clicked.id;
+        setSelectedPlaced({ ...clicked });
+        arcadeSfx.click();
+        return;
+      }
+
+      const sid = stateRef.current.shopId;
+      if (!sid) {
+        selectedTowerId = null;
+        setSelectedPlaced(null);
+        return;
+      }
+      const spec = allUnits.find((u) => u.id === sid);
+      if (!spec) return;
+      if (yen < spec.cost) {
+        banner = `Need ${spec.cost}¥ to place ${spec.name}!`;
+        bannerTimer = 1.6;
+        arcadeSfx.fail();
+        return;
+      }
+      if (!isValidPlacement(x, y)) return;
+
+      yen -= spec.cost;
+      const nt: PlacedTower = { id: nextId++, spec, x, y, tier: 1, cd: 0, totalSpent: spec.cost, kills: 0 };
+      towers.push(nt);
+      selectedTowerId = nt.id;
+      setSelectedPlaced({ ...nt });
+      rings.push({ x, y, r: 42, color: spec.color, life: 0.35 });
+      arcadeSfx.coin();
+    };
+
+    canvas.addEventListener('mousemove', onMouseMove);
+    canvas.addEventListener('mousedown', onMouseDown);
+
+    let last = performance.now();
+    let raf = 0;
+
+    const tick = () => {
+      const now = performance.now();
+      const rawDt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const dt = rawDt * stateRef.current.speed;
+
+      // Process UI commands
+      if (stateRef.current.cmdStartWave) {
+        stateRef.current.cmdStartWave = false;
+        startNextWave();
+      }
+      if (stateRef.current.cmdUpgradeId !== null) {
+        const uid = stateRef.current.cmdUpgradeId;
+        stateRef.current.cmdUpgradeId = null;
+        const tw = towers.find((t) => t.id === uid);
+        if (tw && tw.tier < 5) {
+          const cost = upgradeCost(tw);
+          if (yen >= cost) {
+            yen -= cost;
+            tw.tier += 1;
+            tw.totalSpent += cost;
+            rings.push({ x: tw.x, y: tw.y, r: 58, color: '#fde047', life: 0.4 });
+            floats.push({ x: tw.x, y: tw.y - 30, text: tw.tier === 5 ? 'EVOLVED!' : `TIER ${tw.tier}!`, color: '#fde047', life: 1.0 });
+            setSelectedPlaced({ ...tw });
+            arcadeSfx.levelUp();
+          }
+        }
+      }
+      if (stateRef.current.cmdSellId !== null) {
+        const sid = stateRef.current.cmdSellId;
+        stateRef.current.cmdSellId = null;
+        const idx = towers.findIndex((t) => t.id === sid);
+        if (idx >= 0) {
+          const refund = Math.round(towers[idx].totalSpent * 0.7);
+          yen += refund;
+          floats.push({ x: towers[idx].x, y: towers[idx].y - 20, text: `+${refund}¥`, color: '#4ade80', life: 0.9 });
+          towers.splice(idx, 1);
+          selectedTowerId = null;
+          setSelectedPlaced(null);
+          arcadeSfx.coin();
+        }
+      }
+      if (stateRef.current.cmdMeteor && meteorCd <= 0 && !outcome) {
+        stateRef.current.cmdMeteor = false;
+        meteorCd = 18;
+        arcadeSfx.thunder();
+        banner = 'DOMAIN METEOR STRIKE!';
+        bannerTimer = 1.6;
+        for (const e of enemies) {
+          e.hp -= 120 + wave * 28;
+          e.slowTimer = 2.0;
+          rings.push({ x: e.x, y: e.y, r: 64, color: '#f97316', life: 0.45 });
+        }
+      } else {
+        stateRef.current.cmdMeteor = false;
+      }
+
+      meteorCd = Math.max(0, meteorCd - dt);
+      bannerTimer = Math.max(0, bannerTimer - rawDt);
+      if (bannerTimer <= 0) banner = '';
+
+      // Spawner
+      if (!outcome && spawning) {
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && spawnLeft > 0) {
+          spawnTimer = Math.max(0.32, 0.95 - wave * 0.025);
+          spawnLeft -= 1;
+          const isBoss = spawnLeft === 0 && wave % 5 === 0;
+          const baseHp = Math.round((46 + wave * 26 + wave * wave * 3.8) * (isBoss ? 5.2 : 1));
+          enemies.push({
+            id: nextId++,
+            x: map.waypoints[0][0],
+            y: map.waypoints[0][1],
+            wp: 1,
+            hp: baseHp,
+            maxHp: baseHp,
+            speed: isBoss ? 58 : 78 + Math.min(70, wave * 3.2),
+            reward: isBoss ? 140 + wave * 12 : 14 + Math.floor(wave * 2.2),
+            isBoss,
+            color: isBoss ? '#e11d48' : wave % 3 === 0 ? '#a855f7' : '#f43f5e',
+            slowTimer: 0,
+            radius: isBoss ? 22 : 12,
+          });
+          if (spawnLeft <= 0) spawning = false;
+        }
+      } else if (!outcome && !spawning && enemies.length === 0) {
+        if (wave === 20) {
+          banner = 'WAVE 20 CLEARED! ENDLESS CONTINUES!';
+          bannerTimer = 3.2;
+          arcadeSfx.levelUp();
+        }
+        if (stateRef.current.auto && wave > 0) {
+          autoTimer -= dt;
+          if (autoTimer <= 0) { autoTimer = 2.0; startNextWave(); }
+        }
+      }
+
+      // Move enemies
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        if (e.hp <= 0) {
+          yen += e.reward;
+          kills += 1;
+          floats.push({ x: e.x, y: e.y - 16, text: `+${e.reward}¥`, color: '#fde047', life: 0.65 });
+          enemies.splice(i, 1);
+          continue;
+        }
+        e.slowTimer = Math.max(0, e.slowTimer - dt);
+        const [tx, ty] = map.waypoints[e.wp];
+        const dx = tx - e.x;
+        const dy = ty - e.y;
+        const d = Math.hypot(dx, dy);
+        const spd = e.speed * (e.slowTimer > 0 ? 0.52 : 1);
+        if (d < spd * dt + 2) {
+          e.x = tx; e.y = ty; e.wp += 1;
+          if (e.wp >= map.waypoints.length) {
+            lives = Math.max(0, lives - (e.isBoss ? 5 : 1));
+            enemies.splice(i, 1);
+            arcadeSfx.fail();
+            if (lives <= 0) {
+              outcome = 'lose';
+              banner = 'BASE BREACHED — GAME OVER';
+            }
+          }
+        } else {
+          e.x += (dx / d) * spd * dt;
+          e.y += (dy / d) * spd * dt;
+        }
+      }
+
+      // Tower targeting & firing
+      for (const tw of towers) {
+        tw.cd = Math.max(0, tw.cd - dt);
+        if (tw.cd > 0) continue;
+        const range = tw.spec.range * (1 + (tw.tier - 1) * 0.14);
+        const dmg = tw.spec.damage * (1 + (tw.tier - 1) * 0.62);
+        const rate = tw.spec.fireRate * (1 + (tw.tier - 1) * 0.15);
+        // Target enemy furthest along path within range
+        let best: TdEnemy | null = null;
+        for (const e of enemies) {
+          if (Math.hypot(e.x - tw.x, e.y - tw.y) <= range) {
+            if (!best || e.wp > best.wp) best = e;
+          }
+        }
+        if (best) {
+          tw.cd = 1 / rate;
+          projs.push({
+            x: tw.x, y: tw.y, tx: best.x, ty: best.y, targetId: best.id,
+            speed: 520, damage: dmg, color: tw.spec.color,
+            splash: (tw.spec.splash || 0) * (1 + (tw.tier - 1) * 0.12),
+            slow: tw.spec.slow || 0,
+            towerId: tw.id,
+          });
+          arcadeSfx.towerShot();
+        }
+      }
+
+      // Move projectiles
+      for (let i = projs.length - 1; i >= 0; i--) {
+        const pr = projs[i];
+        const target = enemies.find((e) => e.id === pr.targetId);
+        if (target) { pr.tx = target.x; pr.ty = target.y; }
+        const dx = pr.tx - pr.x;
+        const dy = pr.ty - pr.y;
+        const d = Math.hypot(dx, dy);
+        if (d < pr.speed * dt + 8) {
+          if (pr.splash > 0) {
+            rings.push({ x: pr.tx, y: pr.ty, r: pr.splash, color: pr.color, life: 0.25 });
+            for (const e of enemies) {
+              if (Math.hypot(e.x - pr.tx, e.y - pr.ty) <= pr.splash) {
+                e.hp -= pr.damage;
+                if (pr.slow > 0) e.slowTimer = 1.6;
+              }
+            }
+          } else if (target) {
+            target.hp -= pr.damage;
+            if (pr.slow > 0) target.slowTimer = 1.6;
+          }
+          projs.splice(i, 1);
+        } else {
+          pr.x += (dx / d) * pr.speed * dt;
+          pr.y += (dy / d) * pr.speed * dt;
+        }
+      }
+
+      for (let i = rings.length - 1; i >= 0; i--) { rings[i].life -= rawDt; if (rings[i].life <= 0) rings.splice(i, 1); }
+      for (let i = floats.length - 1; i >= 0; i--) { floats[i].y -= rawDt * 30; floats[i].life -= rawDt; if (floats[i].life <= 0) floats.splice(i, 1); }
+
+      // Render Board
+      ctx.fillStyle = map.bg;
+      ctx.fillRect(0, 0, W, H);
+      // Grid lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = 0; gy < H; gy += 40) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+      // Path road
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = map.trim + '44';
+      ctx.lineWidth = 54;
+      ctx.beginPath();
+      map.waypoints.forEach(([wx, wy], i) => (i === 0 ? ctx.moveTo(wx, wy) : ctx.lineTo(wx, wy)));
+      ctx.stroke();
+
+      ctx.strokeStyle = map.pathColor;
+      ctx.lineWidth = 46;
+      ctx.beginPath();
+      map.waypoints.forEach(([wx, wy], i) => (i === 0 ? ctx.moveTo(wx, wy) : ctx.lineTo(wx, wy)));
+      ctx.stroke();
+
+      // Start portal & Base gate markers
+      const [sx, sy] = map.waypoints[0];
+      const [bx, by] = map.waypoints[map.waypoints.length - 1];
+      ctx.fillStyle = '#e11d48';
+      ctx.beginPath(); ctx.arc(sx + 12, sy, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(bx - 12, by, 24, 0, Math.PI * 2); ctx.fill();
+
+      // Placement ghost
+      const ghostSpec = allUnits.find((u) => u.id === stateRef.current.shopId);
+      if (ghostSpec && hover.x > 0 && hover.x < W && hover.y > 0 && hover.y < H) {
+        const ok = isValidPlacement(hover.x, hover.y) && yen >= ghostSpec.cost;
+        ctx.save();
+        ctx.fillStyle = ok ? 'rgba(56, 189, 248, 0.14)' : 'rgba(244, 63, 94, 0.16)';
+        ctx.strokeStyle = ok ? '#38bdf8' : '#f43f5e';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(hover.x, hover.y, ghostSpec.range, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = ghostSpec.color;
+        ctx.beginPath(); ctx.arc(hover.x, hover.y, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      // Towers
+      for (const tw of towers) {
+        const isSel = tw.id === selectedTowerId;
+        if (isSel) {
+          ctx.fillStyle = `${tw.spec.color}20`;
+          ctx.strokeStyle = tw.spec.color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(tw.x, tw.y, tw.spec.range * (1 + (tw.tier - 1) * 0.14), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = tw.tier === 5 ? '#fde047' : tw.spec.color;
+        ctx.lineWidth = tw.tier === 5 ? 4 : 3;
+        ctx.beginPath(); ctx.arc(tw.x, tw.y, 20, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = tw.spec.color;
+        ctx.beginPath(); ctx.arc(tw.x, tw.y, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`T${tw.tier}`, tw.x, tw.y + 30);
+      }
+
+      // Enemies
+      for (const e of enemies) {
+        ctx.fillStyle = e.slowTimer > 0 ? '#38bdf8' : e.color;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const bw = e.isBoss ? 48 : 26;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(e.x - bw / 2, e.y - e.radius - 9, bw, 4);
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(e.x - bw / 2, e.y - e.radius - 9, bw * Math.max(0, e.hp / e.maxHp), 4);
+      }
+
+      // Projectiles & FX
+      for (const pr of projs) {
+        ctx.fillStyle = pr.color;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 5, 0, Math.PI * 2); ctx.fill();
+      }
+      for (const rg of rings) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, rg.life * 2.5);
+        ctx.strokeStyle = rg.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      for (const f of floats) {
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillStyle = f.color;
+        ctx.textAlign = 'center';
+        ctx.fillText(f.text, f.x, f.y);
+      }
+
+      hudTimer += rawDt;
+      if (hudTimer >= 0.1) {
+        hudTimer = 0;
+        setHud({ yen, lives, wave, enemies: enemies.length, kills, meteorCd: Number(meteorCd.toFixed(1)), outcome, banner });
+        if (selectedTowerId !== null) {
+          const found = towers.find((t) => t.id === selectedTowerId);
+          if (found) setSelectedPlaced({ ...found });
+        }
+      }
+
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      canvas.removeEventListener('mousemove', onMouseMove);
+      canvas.removeEventListener('mousedown', onMouseDown);
+    };
+  }, [mapIdx, allUnits, runId]);
+
+  return (
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0a0e18] text-slate-100 select-none">
+      {/* Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-950 px-4 py-2.5">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onExit}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold hover:border-sky-400 cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back
+          </button>
+          <span className="text-sm font-black text-white">Anime All-Stars Tower Defense</span>
+          <div className="flex gap-1">
+            {MAPS.map((m, i) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMapIdx(i)}
+                className={`rounded px-2 py-1 text-[11px] font-semibold cursor-pointer ${i === mapIdx ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 text-xs font-bold font-mono-tabular">
+          <span className="text-amber-300">{hud.yen}¥</span>
+          <span className="text-rose-400">HP {hud.lives}</span>
+          <span className="text-sky-300">Wave {hud.wave}</span>
+          <span className="text-slate-400">{hud.enemies} Active</span>
+          <button
+            type="button"
+            onClick={() => { stateRef.current.cmdMeteor = true; }}
+            disabled={hud.meteorCd > 0}
+            className="flex items-center gap-1 rounded-lg bg-orange-500/20 border border-orange-500/50 px-2.5 py-1 text-[11px] text-orange-300 disabled:opacity-40 cursor-pointer"
+          >
+            <Flame className="h-3.5 w-3.5" />
+            Meteor {hud.meteorCd > 0 ? `${hud.meteorCd}s` : 'Ready'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSpeedMult((s) => (s === 1 ? 2 : 1))}
+            className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] cursor-pointer ${speedMult === 2 ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+          >
+            <FastForward className="h-3.5 w-3.5" />
+            {speedMult}x
+          </button>
+          <button
+            type="button"
+            onClick={() => setAutoWave((a) => !a)}
+            className={`rounded-lg px-2.5 py-1 text-[11px] cursor-pointer ${autoWave ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400'}`}
+          >
+            Auto {autoWave ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            onClick={() => { stateRef.current.cmdStartWave = true; }}
+            className="flex items-center gap-1 rounded-lg bg-sky-500 px-3 py-1 text-[11px] font-black text-slate-950 hover:bg-sky-400 cursor-pointer"
+          >
+            <Play className="h-3.5 w-3.5" />
+            Send Wave
+          </button>
+        </div>
+      </div>
+
+      {/* Main Play Canvas */}
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden p-2">
+        <canvas ref={canvasRef} className="max-h-full max-w-full rounded-xl border border-slate-800 shadow-2xl cursor-crosshair" />
+        {hud.banner && (
+          <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-lg border border-sky-400/50 bg-slate-950/92 px-4 py-1 text-xs font-extrabold text-sky-200">
+            {hud.banner}
+          </div>
+        )}
+        {selectedPlaced && (
+          <div className="absolute right-4 top-4 w-56 rounded-xl border border-slate-700 bg-slate-950/95 p-3 text-xs flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="font-black text-white truncate">{selectedPlaced.spec.name}</span>
+              <span className="font-mono-tabular text-amber-300">T{selectedPlaced.tier}/5</span>
+            </div>
+            <div className="text-[11px] text-slate-400">
+              DMG: {Math.round(selectedPlaced.spec.damage * (1 + (selectedPlaced.tier - 1) * 0.62))} · Range: {Math.round(selectedPlaced.spec.range * (1 + (selectedPlaced.tier - 1) * 0.14))}
+            </div>
+            <button
+              type="button"
+              disabled={selectedPlaced.tier >= 5 || hud.yen < Math.round(selectedPlaced.spec.cost * (0.75 + selectedPlaced.tier * 0.55))}
+              onClick={() => { stateRef.current.cmdUpgradeId = selectedPlaced.id; }}
+              className="flex items-center justify-center gap-1 rounded-lg bg-amber-400 py-1.5 font-black text-slate-950 disabled:opacity-35 cursor-pointer"
+            >
+              <TrendingUp className="h-3.5 w-3.5" />
+              {selectedPlaced.tier >= 5 ? 'MAX EVOLVED' : `Upgrade (${Math.round(selectedPlaced.spec.cost * (0.75 + selectedPlaced.tier * 0.55))}¥)`}
+            </button>
+            <button
+              type="button"
+              onClick={() => { stateRef.current.cmdSellId = selectedPlaced.id; }}
+              className="flex items-center justify-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 py-1 text-rose-300 cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Sell (+{Math.round(selectedPlaced.totalSpent * 0.7)}¥)
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Fighter Roster Shop (includes your Custom Fighters!) */}
+      <div className="flex items-center gap-2 overflow-x-auto border-t border-slate-800 bg-slate-950 px-4 py-2.5">
+        {allUnits.map((u) => {
+          const active = selectedShopId === u.id;
+          return (
+            <button
+              key={u.id}
+              type="button"
+              onClick={() => setSelectedShopId(active ? null : u.id)}
+              className={`flex shrink-0 flex-col items-start rounded-lg border px-3 py-1.5 text-left transition-colors cursor-pointer ${
+                active ? 'border-sky-400 bg-sky-500/20' : 'border-slate-800 bg-slate-900 hover:border-slate-600'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: u.color }} />
+                <span className="text-xs font-bold text-white whitespace-nowrap">{u.name}</span>
+              </div>
+              <div className="text-[10px] text-slate-400 whitespace-nowrap">
+                {u.role} · <strong className="text-amber-300">{u.cost}¥</strong>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {hud.outcome === 'lose' && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75">
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-rose-500/50 bg-slate-900 px-8 py-6 text-center">
+            <h2 className="text-2xl font-black text-white">Base Breached!</h2>
+            <p className="text-xs text-slate-300">Reached Wave {hud.wave} · {hud.kills} Defeated</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => { setSelectedPlaced(null); setRunId((r) => r + 1); }}
+                className="rounded-lg bg-sky-500 px-5 py-2 text-xs font-black text-slate-950 cursor-pointer"
+              >
+                Play Again
+              </button>
+              <button
+                type="button"
+                onClick={onExit}
+                className="rounded-lg bg-slate-700 px-5 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                Exit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

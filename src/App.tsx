@@ -21,6 +21,13 @@ import { ARENA_HEIGHT, ARENA_WIDTH, GameEngine, InputFlags } from './game/engine
 import { renderArena } from './game/renderer';
 import { Arena3DView } from './game3d/Arena3DView';
 import { BloxFruitsView } from './game3d/BloxFruitsView';
+import { DragonBallKiView } from './game3d/DragonBallKiView';
+import { SoloLevelingView } from './components/SoloLevelingView';
+import { DemonSlayerView } from './components/DemonSlayerView';
+import { TowerDefenseView } from './components/TowerDefenseView';
+import { ShinobiVillageView } from './components/ShinobiVillageView';
+import { GameWorldsModal } from './components/GameWorldsModal';
+import { setArcadeMuted } from './game/synthSfx';
 import { ServerKind } from './game3d/netTypes';
 import { AIDifficulty, CharacterId, GameMode, GameScreenState, HudSnapshot } from './game/types';
 
@@ -72,6 +79,7 @@ export default function App() {
   const [difficulty, setDifficulty] = useState<AIDifficulty>('casual');
   const [muted, setMuted] = useState(false);
   const [showMoveList, setShowMoveList] = useState(false);
+  const [showWorlds, setShowWorlds] = useState(false);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900 : false
   );
@@ -396,6 +404,7 @@ export default function App() {
   const toggleMute = () => {
     const next = !muted;
     soundEngine.muted = next;
+    setArcadeMuted(next);
     setMuted(next);
   };
 
@@ -407,6 +416,31 @@ export default function App() {
         }}
       />
     );
+  }
+
+  if (screen === 'PLAYING_DRAGON_BALL') {
+    return <DragonBallKiView onExit={() => setScreen('TITLE_MENU')} />;
+  }
+
+  if (screen === 'PLAYING_SOLO_LEVELING') {
+    return <SoloLevelingView onExit={() => setScreen('TITLE_MENU')} />;
+  }
+
+  if (screen === 'PLAYING_DEMON_SLAYER') {
+    return <DemonSlayerView onExit={() => setScreen('TITLE_MENU')} />;
+  }
+
+  if (screen === 'PLAYING_TOWER_DEFENSE') {
+    return (
+      <TowerDefenseView
+        customFighters={customFighters}
+        onExit={() => setScreen('TITLE_MENU')}
+      />
+    );
+  }
+
+  if (screen === 'PLAYING_SHINOBI') {
+    return <ShinobiVillageView onExit={() => setScreen('TITLE_MENU')} />;
   }
 
   if (screen === 'PLAYING_3D' && server3D) {
@@ -519,7 +553,17 @@ export default function App() {
             setScreen('PLAYING_3D');
           }}
           onEnterBloxFruits={() => setScreen('PLAYING_BLOX_FRUITS')}
+          onOpenWorlds={() => setShowWorlds(true)}
         />
+        {showWorlds && (
+          <GameWorldsModal
+            onSelect={(nextScreen) => {
+              setShowWorlds(false);
+              setScreen(nextScreen);
+            }}
+            onClose={() => setShowWorlds(false)}
+          />
+        )}
         {creatorState.open && (
           <CreatorStudioModal
             customFighters={customFighters}
