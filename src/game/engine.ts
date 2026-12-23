@@ -10,6 +10,8 @@ import {
   CustomMoveRecipe,
   CustomMoveStep,
   CustomSureHitStatus,
+  CustomSureHitStep,
+  CustomSureHitStroke,
   buildCustomCharacterConfig,
   buildCustomSuperUltConfig,
 } from './customStore';
@@ -68,6 +70,20 @@ export class GameEngine {
   private customSuperUltCache: { p1: ReturnType<typeof buildCustomSuperUltConfig> | null; p2: ReturnType<typeof buildCustomSuperUltConfig> | null } = { p1: null, p2: null };
   private formCfgCache: { p1Key: string; p1: CharacterConfig | null; p2Key: string; p2: CharacterConfig | null } = { p1Key: '', p1: null, p2Key: '', p2: null };
   private pendingCustomSteps: Array<{ delay: number; ownerSlot: 'p1' | 'p2'; move: MoveDefinition; step: CustomMoveStep }> = [];
+  private pendingSureHitSteps: Array<{ delay: number; ownerSlot: 'p1' | 'p2'; step: CustomSureHitStep; callout: string; extraStatuses: CustomSureHitStatus[] }> = [];
+  public customSureHitVisuals: Array<{
+    frames: CustomSureHitStroke[][];
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    rot: number;
+    spinSpeed: number;
+    scaleStart: number;
+    scaleEnd: number;
+    life: number;
+    maxLife: number;
+  }> = [];
   public particles: Particle[] = [];
   public debris: Array<{
     x: number;
@@ -110,6 +126,7 @@ export class GameEngine {
     customVisual?: CustomDomainVisual;
     customSureHit?: CustomDomainDef;
   } | null = null;
+  private domainTeleportStep = 0;
   public customFighters: { p1: CustomCharacterDef | null; p2: CustomCharacterDef | null } = {
     p1: null,
     p2: null,
@@ -511,6 +528,7 @@ export class GameEngine {
     this.updateShadowClones(dt);
     this.updateProjectiles(dt);
     this.updatePendingCustomSteps(dt);
+    this.updatePendingSureHitSteps(dt);
     this.updateDomainClash(dt, p1Input, p2Input);
     this.updateDomainEffects(dt);
 
@@ -937,7 +955,14 @@ export class GameEngine {
     }
 
     if (f.awakened) {
-      if (!(f.characterId === 'yuki' && f.superAwakened && (f.blackHoleCharge || 0) > 0)) {
+      const hasInfiniteDomain =
+        this.domainActive?.owner === f.slot &&
+        Boolean(this.domainActive.customSureHit?.sureHit?.handDrawn?.untilKo) &&
+        !this.winner;
+      if (
+        !hasInfiniteDomain &&
+        !(f.characterId === 'yuki' && f.superAwakened && (f.blackHoleCharge || 0) > 0)
+      ) {
         f.awakenedTimer -= dt;
       }
       if (!f.superAwakened) {
@@ -1620,7 +1645,10 @@ export class GameEngine {
         customVisual: customDef?.domain.visual,
         customSureHit: customDef?.domain,
       };
-      this.domainTickTimer = 0.45;
+      this.domainTickTimer = customDef?.domain.sureHit?.handDrawn?.teleportMode && customDef.domain.sureHit.handDrawn.teleportMode !== 'none'
+        ? 0.18
+        : 0.45;
+      this.domainTeleportStep = 0;
     }
 
     soundEngine.playAwaken(f.characterId === 'hakari');
@@ -5327,6 +5355,220 @@ export class GameEngine {
     const sz = Math.max(30, Math.min(150, sh.size || 68));
     const statuses: CustomSureHitStatus[] = Array.isArray(sh.statuses) ? sh.statuses : [];
 
+    // 1) TRUE HAND-DRAWN SURE-HIT AND/OR TELEPORT BLITZ (takes highest priority!)
+    const hd = sh.handDrawn;
+    const hasDrawnStrokes =
+      hd &&
+      Array.isArray(hd.frames) &&
+      hd.frames.some((fr) => Array.isArray(fr) && fr.length > 0);
+    const teleportMode =
+      hd?.teleportMode && hd.teleportMode !== 'none' ? hd.teleportMode : 'none';
+    if (hd && (hasDrawnStrokes || teleportMode !== 'none')) {
+      if (hd.healCaster > 0) {
+        owner.hp = Math.min(owner.maxHp, owner.hp + hd.healCaster);
+        this.spawnFloatingText(owner.x, owner.y - 104, `+${hd.healCaster} HP`, '#10B981');
+      }
+
+      // Physically teleport caster behind / in front of enemy every tick!
+      let teleportLabel = '';
+      if (teleportMode !== 'none' && owner.hp > 0 && foe.hp > 0 && !this.winner) {
+        const prevX = owner.x;
+        const prevY = owner.y;
+        const prevFacing = owner.facing;
+        const foeFacing = foe.facing === -1 ? -1 : 1;
+        let side: -1 | 1;
+        if (teleportMode === 'behind') {
+          side = (-foeFacing) as -1 | 1;
+          teleportLabel = 'BEHIND';
+        } else if (teleportMode === 'front') {
+          side = foeFacing as -1 | 1;
+          teleportLabel = 'FRONT';
+        } else if (teleportMode === 'alternate') {
+          const goBehind = this.domainTeleportStep % 2 === 0;
+          this.domainTeleportStep += 1;
+          side = (goBehind ? -foeFacing : foeFacing) as -1 | 1;
+          teleportLabel = goBehind ? 'BEHIND' : 'FRONT';
+        } else {
+          const goBehind = Math.random() < 0.5;
+          side = (goBehind ? -foeFacing : foeFacing) as -1 | 1;
+          teleportLabel = goBehind ? 'BEHIND' : 'FRONT';
+        }
+
+        const dist = Math.max(48, Math.min(170, hd.teleportDistance || 72));
+        const destX = Math.max(STAGE_LEFT + 30, Math.min(STAGE_RIGHT - 30, foe.x + side * dist));
+        const destY = foe.y;
+
+        // Departure afterimages & mid-warp trail
+        owner.afterimages.push({ x: prevX, y: prevY, facing: prevFacing, alpha: 0.95, color: col });
+        owner.afterimages.push({
+          x: prevX + (destX - prevX) * 0.45,
+          y: prevY + (destY - prevY) * 0.45,
+          facing: (destX >= prevX ? 1 : -1) as 1 | -1,
+          alpha: 0.65,
+          color: acc,
+        });
+        if (owner.afterimages.length > 10) {
+          owner.afterimages.splice(0, owner.afterimages.length - 10);
+        }
+
+        owner.x = destX;
+        owner.y = destY;
+        owner.vx = 0;
+        owner.vy = 0;
+        owner.facing = (foe.x >= owner.x ? 1 : -1) as 1 | -1;
+        owner.m1Step = (owner.m1Step + 1) % 4;
+        if (!owner.activeAction) {
+          owner.activeAction = {
+            type: 'm1',
+            elapsed: 0.04,
+            windup: 0.02,
+            duration: 0.16,
+            hasHit: true,
+            multiHitCount: 0,
+          };
+        }
+
+        soundEngine.playDash();
+        if (hd.teleportStrikeVisual !== false) {
+          soundEngine.playSlash();
+          this.spawnRing(prevX, prevY - 46, col, 48);
+          this.spawnRing(destX, destY - 46, acc, 62);
+          for (let s = 0; s < 2; s++) {
+            this.particles.push({
+              x: foe.x + (Math.random() - 0.5) * 28,
+              y: foe.y - 48 + (Math.random() - 0.5) * 34,
+              vx: 0,
+              vy: 0,
+              size: 76 + Math.random() * 26,
+              life: 0.22,
+              maxLife: 0.22,
+              color: s === 0 ? col : acc,
+              shape: 'slash',
+              angle: (teleportLabel === 'BEHIND' ? 0.55 : -0.55) + (s === 1 ? 0.9 : 0),
+            });
+          }
+          // Horizontal blink streak flash across the arena through the target
+          this.particles.push({
+            x: foe.x,
+            y: foe.y - 48,
+            vx: owner.facing * 240,
+            vy: 0,
+            size: 108,
+            life: 0.14,
+            maxLife: 0.14,
+            color: acc,
+            shape: 'slash',
+            angle: 0,
+          });
+        }
+      }
+
+      if (foe.invulnTimer > 0) return;
+
+      if (hasDrawnStrokes) {
+        const copies = Math.max(1, Math.min(6, Math.round(hd.copies || 1)));
+        const dur = Math.max(0.2, Math.min(1.6, hd.duration || 0.48));
+        for (let c = 0; c < copies; c++) {
+          let sx = foe.x;
+          let sy = foe.y - 48;
+          if (hd.spawnOrigin === 'above') {
+            sy = Math.max(40, foe.y - 230);
+            sx = foe.x + (c - (copies - 1) / 2) * 52;
+          } else if (hd.spawnOrigin === 'below') {
+            sy = GROUND_Y - 12;
+            sx = foe.x + (c - (copies - 1) / 2) * 52;
+          } else if (hd.spawnOrigin === 'caster') {
+            sx = owner.x + owner.facing * 26;
+            sy = owner.y - 48;
+          } else if (hd.spawnOrigin === 'around') {
+            const ang = (c / Math.max(1, copies)) * Math.PI * 2 + Math.random() * 0.6;
+            sx = foe.x + Math.cos(ang) * 86;
+            sy = foe.y - 54 + Math.sin(ang) * 62;
+          } else if (copies > 1) {
+            sx = foe.x + (Math.random() - 0.5) * 90;
+            sy = foe.y - 48 + (Math.random() - 0.5) * 70;
+          }
+
+          const dir = foe.x >= owner.x ? 1 : -1;
+          this.customSureHitVisuals.push({
+            frames: hd.frames.filter((fr) => Array.isArray(fr) && fr.length > 0),
+            x: sx,
+            y: sy,
+            vx: (hd.velX || 0) * (hd.spawnOrigin === 'caster' ? dir : 1),
+            vy: hd.velY || 0,
+            rot: 0,
+            spinSpeed: hd.spinSpeed || 0,
+            scaleStart: Math.max(0.3, Math.min(3.0, hd.scaleStart || 1)),
+            scaleEnd: Math.max(0.3, Math.min(3.5, hd.scaleEnd || 1.4)),
+            life: dur,
+            maxLife: dur,
+          });
+        }
+        if (this.customSureHitVisuals.length > 36) {
+          this.customSureHitVisuals.splice(0, this.customSureHitVisuals.length - 36);
+        }
+      }
+
+      if (hd.freezeSec > 0) {
+        foe.framedTimer = Math.max(foe.framedTimer, hd.freezeSec);
+        foe.frozenBy = 'naoya';
+      }
+      if (hd.burnSec > 0) foe.burnTimer = Math.max(foe.burnTimer ?? 0, hd.burnSec);
+      if (hd.poisonSec > 0) foe.poisonTimer = Math.max(foe.poisonTimer, hd.poisonSec);
+      if (hd.drainPct > 0 && hd.damage > 0) {
+        owner.hp = Math.min(owner.maxHp, owner.hp + Math.round((hd.damage * hd.drainPct) / 100));
+      }
+      if (hd.invertFlash) {
+        this.blackFlashInvertTimer = Math.max(this.blackFlashInvertTimer, 0.12);
+        foe.facing = (foe.facing === 1 ? -1 : 1) as 1 | -1;
+      }
+      if (hd.guardBreak) foe.blocking = false;
+
+      if (hd.damage > 0) {
+        this.applyHit(owner, foe, {
+          damage: Math.max(0, Math.min(35, hd.damage)),
+          hitstun: Math.max(0.05, Math.min(0.9, hd.hitstun || 0.24)),
+          knockbackX: hd.knockbackX || 0,
+          knockbackY: hd.knockbackY || 0,
+          guardBreak: hd.guardBreak,
+          unblockable: true,
+          heavy: hd.damage >= 14,
+          color: col,
+          label:
+            hd.callout?.trim() ||
+            hd.name?.trim() ||
+            (teleportLabel ? `BLINK ${teleportLabel}!` : callout),
+          skipSound: teleportMode !== 'none',
+        });
+      }
+      return;
+    }
+
+    // 2) Custom step sequence fallback!
+    if (Array.isArray(sh.steps) && sh.steps.length > 0) {
+      if (statuses.includes('auto-heal-caster')) {
+        const healAmt = Math.max(2, Math.round(dmg * 0.6));
+        owner.hp = Math.min(owner.maxHp, owner.hp + healAmt);
+        this.spawnRing(owner.x, owner.y - 48, '#10B981', 72);
+        this.spawnFloatingText(owner.x, owner.y - 104, `+${healAmt} HP`, '#10B981');
+      }
+      for (const step of sh.steps) {
+        const d = Math.max(0, Math.min(1.6, step.delay || 0));
+        if (d <= 0.01) {
+          this.executeCustomSureHitStep(owner, foe, step, callout, statuses);
+        } else {
+          this.pendingSureHitSteps.push({
+            delay: d,
+            ownerSlot: owner.slot,
+            step,
+            callout,
+            extraStatuses: statuses,
+          });
+        }
+      }
+      return;
+    }
+
     // Self-heal status applies even if opponent has invulnerability
     if (statuses.includes('auto-heal-caster')) {
       const healAmt = Math.max(2, Math.round(dmg * 0.7));
@@ -5491,6 +5733,299 @@ export class GameEngine {
       color: col,
       label: callout,
     });
+  }
+
+  private updatePendingSureHitSteps(dt: number) {
+    if (this.pendingSureHitSteps.length === 0) return;
+    for (let i = this.pendingSureHitSteps.length - 1; i >= 0; i--) {
+      const entry = this.pendingSureHitSteps[i];
+      entry.delay -= dt;
+      if (entry.delay <= 0) {
+        this.pendingSureHitSteps.splice(i, 1);
+        const owner = entry.ownerSlot === 'p1' ? this.p1 : this.p2;
+        const foe = entry.ownerSlot === 'p1' ? this.p2 : this.p1;
+        if (owner.hp > 0 && !this.winner && this.domainActive) {
+          this.executeCustomSureHitStep(owner, foe, entry.step, entry.callout, entry.extraStatuses);
+        }
+      }
+    }
+  }
+
+  private executeCustomSureHitStep(
+    owner: FighterState,
+    foe: FighterState,
+    step: CustomSureHitStep,
+    baseCallout: string,
+    extraStatuses: CustomSureHitStatus[]
+  ) {
+    const col = step.color || '#38BDF8';
+    const acc = step.accentColor || '#FFFFFF';
+    const sz = Math.max(32, Math.min(160, step.size || 74));
+    const hits = Math.max(1, Math.min(5, Math.round(step.hits || 1)));
+    const dmg = Math.max(0, Math.min(35, step.damage || 0));
+    const label = step.callout?.trim() || baseCallout || 'SURE-HIT!';
+    const allStatuses = new Set<CustomSureHitStatus>(extraStatuses);
+    if (step.status && step.status !== 'none') allStatuses.add(step.status);
+
+    // Healing Ring targets the caster directly
+    if (step.action === 'healing-ring') {
+      const healAmt = Math.max(4, dmg || 10);
+      owner.hp = Math.min(owner.maxHp, owner.hp + healAmt);
+      this.spawnRing(owner.x, owner.y - 48, col, sz * 1.1);
+      this.spawnRing(owner.x, owner.y - 48, acc, sz * 0.7);
+      this.spawnFloatingText(owner.x, owner.y - 108, `+${healAmt} HP`, col);
+      return;
+    }
+
+    if (foe.invulnTimer > 0) return;
+
+    // Spawn bespoke visual effect per sure-hit step action
+    if (step.action === 'sky-slash') {
+      soundEngine.playSlash();
+      for (let i = 0; i < Math.max(2, hits * 2); i++) {
+        this.particles.push({
+          x: foe.x + (Math.random() - 0.5) * sz,
+          y: foe.y - 48 + (Math.random() - 0.5) * (sz * 0.8),
+          vx: 0,
+          vy: 0,
+          size: sz * 1.1,
+          life: 0.25,
+          maxLife: 0.25,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'slash',
+          angle: (Math.random() - 0.5) * 3.1,
+        });
+      }
+    } else if (step.action === 'cross-slash') {
+      soundEngine.playSlash();
+      for (const ang of [-0.72, 0.72]) {
+        this.particles.push({
+          x: foe.x,
+          y: foe.y - 48,
+          vx: 0,
+          vy: 0,
+          size: sz * 1.65,
+          life: 0.3,
+          maxLife: 0.3,
+          color: ang < 0 ? col : acc,
+          shape: 'slash',
+          angle: ang,
+        });
+      }
+      this.spawnRing(foe.x, foe.y - 48, acc, sz * 0.9);
+      this.shakeAmount = Math.max(this.shakeAmount, 8);
+    } else if (step.action === 'lightning-bolt') {
+      for (let i = 0; i < hits; i++) {
+        const bx = foe.x + (Math.random() - 0.5) * sz * 0.85;
+        this.particles.push({
+          x: bx,
+          y: 0,
+          endX: bx,
+          endY: foe.y - 16,
+          vx: 0,
+          vy: 0,
+          size: 6 + sz * 0.06,
+          life: 0.28,
+          maxLife: 0.28,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'lightning',
+        });
+      }
+      this.spawnRing(foe.x, foe.y - 24, acc, sz * 0.8);
+      this.shakeAmount = Math.max(this.shakeAmount, 9);
+    } else if (step.action === 'beam-rain') {
+      for (let i = 0; i < hits; i++) {
+        const px = foe.x + (hits === 1 ? 0 : (i - (hits - 1) / 2) * sz * 0.65);
+        this.particles.push({
+          x: px,
+          y: 0,
+          endX: px,
+          endY: GROUND_Y,
+          vx: 0,
+          vy: 0,
+          size: sz * 0.56,
+          life: 0.36,
+          maxLife: 0.36,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'pillar',
+        });
+      }
+      this.shakeAmount = Math.max(this.shakeAmount, 8);
+    } else if (step.action === 'meteor-drop') {
+      for (let i = 0; i < hits; i++) {
+        const mx = foe.x + (i - (hits - 1) / 2) * sz * 0.55;
+        this.spawnExplosion(mx, foe.y - 28, col, acc, 12);
+        this.particles.push({
+          x: mx + 120,
+          y: 0,
+          endX: mx,
+          endY: GROUND_Y - 18,
+          vx: 0,
+          vy: 0,
+          size: 10 + sz * 0.14,
+          life: 0.32,
+          maxLife: 0.32,
+          color: col,
+          shape: 'cut-line',
+        });
+      }
+      this.shakeAmount = Math.max(this.shakeAmount, 12);
+    } else if (step.action === 'gravity-crush') {
+      this.spawnRing(foe.x, foe.y - 24, col, sz * 1.45);
+      this.spawnRing(foe.x, GROUND_Y - 6, acc, sz * 1.2);
+      foe.vy = Math.max(foe.vy, 720);
+      this.shakeAmount = Math.max(this.shakeAmount, 10);
+    } else if (step.action === 'void-eye') {
+      this.spawnRing(foe.x, foe.y - 96, col, sz * 1.05);
+      this.spawnRing(foe.x, foe.y - 96, acc, sz * 0.52);
+      this.blackFlashInvertTimer = Math.max(this.blackFlashInvertTimer, 0.14);
+      foe.framedTimer = Math.max(foe.framedTimer, 0.65);
+      foe.frozenBy = 'naoya';
+    } else if (step.action === 'freeze-spike') {
+      for (let i = 0; i < Math.min(5, hits + 2); i++) {
+        const sx = foe.x + (i - Math.min(4, hits + 1) / 2) * 26;
+        this.particles.push({
+          x: sx,
+          y: GROUND_Y,
+          endX: sx + (Math.random() - 0.5) * 18,
+          endY: foe.y - sz * 1.25,
+          vx: 0,
+          vy: 0,
+          size: 9,
+          life: 0.32,
+          maxLife: 0.32,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'cut-line',
+        });
+      }
+    } else if (step.action === 'poison-cloud') {
+      for (let i = 0; i < 10; i++) {
+        this.particles.push({
+          x: foe.x + (Math.random() - 0.5) * sz * 1.2,
+          y: foe.y - 20 - Math.random() * 70,
+          vx: (Math.random() - 0.5) * 90,
+          vy: -40 - Math.random() * 60,
+          size: 16 + Math.random() * 14,
+          life: 0.55,
+          maxLife: 0.55,
+          color: i % 2 === 0 ? col : acc,
+          shape: 'circle',
+        });
+      }
+      foe.poisonTimer = Math.max(foe.poisonTimer, 3.2);
+    } else if (step.action === 'soul-drain') {
+      this.particles.push({
+        x: owner.x,
+        y: owner.y - 48,
+        endX: foe.x,
+        endY: foe.y - 48,
+        vx: 0,
+        vy: 0,
+        size: 8,
+        life: 0.32,
+        maxLife: 0.32,
+        color: col,
+        shape: 'lightning',
+      });
+      this.spawnRing(owner.x, owner.y - 48, acc, 68);
+      owner.hp = Math.min(owner.maxHp, owner.hp + Math.max(3, Math.round(dmg * 0.85)));
+    } else if (step.action === 'shockwave-ring') {
+      for (let i = 0; i < Math.min(3, hits + 1); i++) {
+        this.spawnRing(foe.x, foe.y - 48, i % 2 === 0 ? col : acc, sz * (0.85 + i * 0.45));
+      }
+      this.shakeAmount = Math.max(this.shakeAmount, 7);
+    } else if (step.action === 'flame-pillar') {
+      this.particles.push({
+        x: foe.x,
+        y: GROUND_Y - sz * 2.4,
+        endX: foe.x,
+        endY: GROUND_Y,
+        vx: 0,
+        vy: 0,
+        size: sz * 0.72,
+        life: 0.38,
+        maxLife: 0.38,
+        color: col,
+        shape: 'pillar',
+      });
+      this.spawnExplosion(foe.x, GROUND_Y - 30, col, acc, 12);
+      foe.burnTimer = Math.max(foe.burnTimer ?? 0, 2.8);
+    } else if (step.action === 'domain-burst') {
+      this.spawnExplosion(foe.x, foe.y - 44, col, acc, 18 + hits * 3);
+      this.spawnRing(foe.x, foe.y - 44, acc, sz * 1.45);
+      this.shakeAmount = Math.max(this.shakeAmount, 13);
+    } else if (step.action === 'afterimage-slash') {
+      soundEngine.playSlash();
+      this.particles.push({
+        x: foe.x - sz * 1.15,
+        y: foe.y - 48,
+        endX: foe.x + sz * 1.15,
+        endY: foe.y - 52,
+        vx: 0,
+        vy: 0,
+        size: 12,
+        life: 0.24,
+        maxLife: 0.24,
+        color: col,
+        shape: 'cut-line',
+      });
+      this.particles.push({
+        x: foe.x,
+        y: foe.y - 50,
+        vx: 0,
+        vy: 0,
+        size: sz * 1.4,
+        life: 0.26,
+        maxLife: 0.26,
+        color: acc,
+        shape: 'slash',
+        angle: 0,
+      });
+    }
+
+    let kbX = step.action === 'shockwave-ring' ? Math.sign(foe.x - owner.x || 1) * 260 : 0;
+    let kbY = step.action === 'flame-pillar' ? -290 : step.action === 'gravity-crush' ? 220 : 0;
+    let hitstun = 0.22;
+    let guardBreak = false;
+
+    if (allStatuses.has('freeze')) {
+      foe.framedTimer = Math.max(foe.framedTimer, 0.55);
+      foe.frozenBy = 'naoya';
+      hitstun = Math.max(hitstun, 0.42);
+    }
+    if (allStatuses.has('burn')) foe.burnTimer = Math.max(foe.burnTimer ?? 0, 2.8);
+    if (allStatuses.has('poison')) foe.poisonTimer = Math.max(foe.poisonTimer, 3.0);
+    if (allStatuses.has('pull')) kbX = Math.sign(owner.x - foe.x || 1) * 180;
+    if (allStatuses.has('gravity')) {
+      foe.vy = Math.max(foe.vy, 620);
+      kbY = 200;
+    }
+    if (allStatuses.has('lift')) kbY = -280;
+    if (allStatuses.has('drain')) {
+      owner.hp = Math.min(owner.maxHp, owner.hp + dmg * 0.75);
+    }
+    if (allStatuses.has('invert')) {
+      this.blackFlashInvertTimer = Math.max(this.blackFlashInvertTimer, 0.12);
+      foe.facing = (foe.facing === 1 ? -1 : 1) as 1 | -1;
+    }
+    if (allStatuses.has('guard-break')) {
+      guardBreak = true;
+      foe.blocking = false;
+    }
+
+    if (dmg > 0) {
+      this.applyHit(owner, foe, {
+        damage: dmg,
+        hitstun,
+        knockbackX: kbX,
+        knockbackY: kbY,
+        guardBreak,
+        unblockable: true,
+        heavy: step.action === 'domain-burst' || step.action === 'meteor-drop' || step.action === 'beam-rain',
+        color: col,
+        label,
+      });
+    }
   }
 
 
@@ -6242,16 +6777,23 @@ export class GameEngine {
 
   private updateDomainEffects(dt: number) {
     if (!this.domainActive) return;
-    this.domainActive.timer -= dt;
-    this.domainActive.openProgress = Math.min(1, this.domainActive.openProgress + dt * 2.4);
-    if (this.domainActive.timer <= 0) {
-      this.domainActive = null;
-      return;
-    }
-
     const dom = this.domainActive;
     const owner = dom.owner === 'p1' ? this.p1 : this.p2;
     const foe = dom.owner === 'p1' ? this.p2 : this.p1;
+    const hdMeta = dom.customSureHit?.sureHit?.handDrawn;
+    const untilKo = Boolean(hdMeta?.untilKo);
+
+    if (untilKo && foe.hp > 0 && owner.hp > 0 && !this.winner) {
+      dom.timer = dom.maxTimer;
+      owner.awakenedTimer = Math.max(owner.awakenedTimer, 6);
+    } else {
+      dom.timer -= dt;
+    }
+    dom.openProgress = Math.min(1, dom.openProgress + dt * 2.4);
+    if (dom.timer <= 0 || (untilKo && (foe.hp <= 0 || owner.hp <= 0))) {
+      this.domainActive = null;
+      return;
+    }
 
     this.domainTickTimer -= dt;
     if (this.domainTickTimer > 0) return;
@@ -6264,10 +6806,13 @@ export class GameEngine {
       return;
     }
 
-    // Custom Domain Sure-Hit execution: composable from-scratch recipe first, legacy fallback second
+    // Custom Domain Sure-Hit execution: hand-drawn/teleport blitz first, step sequence second, legacy fallback third
     if (dom.customSureHit) {
       const cDom = dom.customSureHit;
-      this.domainTickTimer = Math.max(0.32, Math.min(2.4, cDom.sureHitInterval || 0.75));
+      const isTeleportBlitz = Boolean(hdMeta?.teleportMode && hdMeta.teleportMode !== 'none');
+      const minInterval = isTeleportBlitz ? 0.12 : 0.32;
+      const rawInterval = hdMeta?.interval ?? cDom.sureHitInterval ?? 0.75;
+      this.domainTickTimer = Math.max(minInterval, Math.min(2.4, rawInterval));
       const dmg = Math.max(1, Math.min(35, cDom.sureHitDamage || 6));
       const col = cDom.color || dom.color;
       const callout = cDom.sureHitCallout?.trim() || 'SURE-HIT!';
@@ -7404,6 +7949,15 @@ export class GameEngine {
       this.craterMarks[i].alpha -= dt * 0.08;
       if (this.craterMarks[i].alpha <= 0) this.craterMarks.splice(i, 1);
     }
+
+    for (let i = this.customSureHitVisuals.length - 1; i >= 0; i--) {
+      const v = this.customSureHitVisuals[i];
+      v.life -= dt;
+      v.x += v.vx * dt;
+      v.y += v.vy * dt;
+      v.rot += v.spinSpeed * dt;
+      if (v.life <= 0) this.customSureHitVisuals.splice(i, 1);
+    }
   }
 
   private getSpecialMeterInfo(f: FighterState): { meter: number; label: string } {
@@ -7583,6 +8137,7 @@ export class GameEngine {
             maxTimer: this.domainActive.maxTimer,
             hasBarrier: this.domainActive.hasBarrier,
             characterId: this.domainActive.characterId,
+            untilKo: Boolean(this.domainActive.customSureHit?.sureHit?.handDrawn?.untilKo),
           }
         : null,
       domainClash: this.domainClash

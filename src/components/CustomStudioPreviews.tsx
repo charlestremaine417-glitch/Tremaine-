@@ -5,6 +5,7 @@ import {
   CustomSureHitRecipe,
   defaultMoveRecipe,
 } from '../game/customStore';
+import { drawCustomSureHitStrokes } from './CustomSureHitPainter';
 
 function drawShape(
   ctx: CanvasRenderingContext2D,
@@ -536,44 +537,256 @@ export function CustomDomainPreviewCanvas({
       ctx.arc(tx, floorY - 38, 6, 0, Math.PI * 2);
       ctx.fill();
 
-      const pulse = (t * 1.4) % 1;
-      if (pulse < 0.62) {
+      const hd = sh.handDrawn;
+      const hdFrames = hd?.frames?.filter((f) => f && f.length > 0) ?? [];
+      const customSteps = Array.isArray(sh.steps) && sh.steps.length > 0 ? sh.steps : null;
+      const tpMode = hd?.teleportMode && hd.teleportMode !== 'none' ? hd.teleportMode : 'none';
+
+      // Preview teleporting caster behind & in front of dummy!
+      if (hd && tpMode !== 'none') {
+        const speed = Math.max(0.14, hd.interval || 0.35);
+        const stepIdx = Math.floor(t / speed);
+        const localT = (t % speed) / speed;
+        const dist = 24 + ((hd.teleportDistance ?? 72) / 170) * 28;
+        const curBehind =
+          tpMode === 'behind'
+            ? true
+            : tpMode === 'front'
+            ? false
+            : tpMode === 'random'
+            ? ((stepIdx * 7) % 3) === 0
+            : stepIdx % 2 === 0;
+        const prevBehind = tpMode === 'behind' ? true : tpMode === 'front' ? false : !curBehind;
+        const casterX = tx + (curBehind ? -dist : dist);
+        const prevX = tx + (prevBehind ? -dist : dist);
+
+        // Departure ghost afterimage
         ctx.save();
-        ctx.globalAlpha = 1 - pulse / 0.62;
-        if (sh.form === 'slashes') {
-          ctx.strokeStyle = sh.color;
+        ctx.globalAlpha = Math.max(0, (1 - localT) * 0.55);
+        ctx.fillStyle = sh.color;
+        ctx.fillRect(prevX - 6, floorY - 32, 12, 32);
+        ctx.beginPath();
+        ctx.arc(prevX, floorY - 38, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Blink slash streak across dummy
+        if (hd.teleportStrikeVisual !== false) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - localT * 1.4);
+          ctx.strokeStyle = sh.accentColor || '#FFFFFF';
           ctx.lineWidth = 3;
-          for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.moveTo(prevX, floorY - 22);
+          ctx.lineTo(casterX, floorY - 22);
+          ctx.stroke();
+          ctx.strokeStyle = sh.color;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(tx - 22, floorY - (curBehind ? 42 : 10));
+          ctx.lineTo(tx + 22, floorY - (curBehind ? 10 : 42));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Solid caster silhouette at current blink spot
+        ctx.save();
+        ctx.fillStyle = sh.color;
+        ctx.shadowColor = sh.accentColor || sh.color;
+        ctx.shadowBlur = 10;
+        ctx.fillRect(casterX - 6, floorY - 32, 12, 32);
+        ctx.beginPath();
+        ctx.arc(casterX, floorY - 38, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // If user also painted custom strokes, show them on the target!
+        if (hdFrames.length > 0) {
+          const fIdx = Math.min(hdFrames.length - 1, Math.floor(localT * hdFrames.length));
+          const sc = (hd.scaleStart || 1) + ((hd.scaleEnd || 1.4) - (hd.scaleStart || 1)) * localT;
+          ctx.save();
+          ctx.globalAlpha = localT < 0.72 ? 1 : Math.max(0, (1 - localT) / 0.28);
+          ctx.translate(tx, floorY - 26);
+          ctx.rotate((hd.spinSpeed || 0) * localT * speed);
+          ctx.scale(sc, sc);
+          drawCustomSureHitStrokes(ctx, hdFrames[fIdx], 30);
+          ctx.restore();
+        }
+
+        if (hd.untilKo) {
+          ctx.save();
+          ctx.fillStyle = '#F0ABFC';
+          ctx.font = 'bold 10px sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText('∞ UNTIL KO', w - 10, 16);
+          ctx.restore();
+        }
+      } else if (hd && hdFrames.length > 0) {
+        const dur = Math.max(0.3, hd.duration || 0.48);
+        const loopT = t % Math.max(dur + 0.15, hd.interval || 0.75);
+        if (loopT <= dur) {
+          const p = loopT / dur;
+          const fIdx = Math.min(hdFrames.length - 1, Math.floor(p * hdFrames.length));
+          const sc = (hd.scaleStart || 1) + ((hd.scaleEnd || 1.4) - (hd.scaleStart || 1)) * p;
+          const copies = Math.max(1, Math.min(6, hd.copies || 1));
+          for (let c = 0; c < copies; c++) {
+            let ox = tx;
+            let oy = floorY - 26;
+            if (hd.spawnOrigin === 'above') { oy = 24; ox = tx + (c - (copies - 1) / 2) * 18; }
+            else if (hd.spawnOrigin === 'below') { oy = floorY - 6; ox = tx + (c - (copies - 1) / 2) * 18; }
+            else if (hd.spawnOrigin === 'caster') { ox = cx - 82; oy = floorY - 26; }
+            else if (hd.spawnOrigin === 'around') {
+              const ang = (c / copies) * Math.PI * 2;
+              ox = tx + Math.cos(ang) * 28;
+              oy = floorY - 26 + Math.sin(ang) * 18;
+            }
+            ctx.save();
+            ctx.globalAlpha = p < 0.72 ? 1 : Math.max(0, (1 - p) / 0.28);
+            ctx.translate(ox + (hd.velX || 0) * loopT * 0.28, oy + (hd.velY || 0) * loopT * 0.28);
+            ctx.rotate((hd.spinSpeed || 0) * loopT);
+            ctx.scale(sc, sc);
+            drawCustomSureHitStrokes(ctx, hdFrames[fIdx], 34);
+            ctx.restore();
+          }
+        }
+      } else if (customSteps) {
+        const totalDur = Math.max(
+          1.1,
+          ...customSteps.map((s) => (s.delay || 0) + 0.55)
+        );
+        const loopT = t % totalDur;
+        for (const step of customSteps) {
+          const dtStep = loopT - (step.delay || 0);
+          if (dtStep < 0 || dtStep > 0.55) continue;
+          const p = dtStep / 0.55;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 1 - p);
+          const col = step.color || sh.color;
+          const accCol = step.accentColor || sh.accentColor;
+          const r = 14 + (step.size / 120) * 26;
+          if (step.action === 'sky-slash' || step.action === 'cross-slash' || step.action === 'afterimage-slash') {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 3.5;
+            const n = step.action === 'cross-slash' ? 2 : 3;
+            for (let i = 0; i < n; i++) {
+              ctx.beginPath();
+              if (step.action === 'cross-slash') {
+                const s = i === 0 ? -1 : 1;
+                ctx.moveTo(tx - r, floorY - 26 - s * r * 0.7);
+                ctx.lineTo(tx + r, floorY - 26 + s * r * 0.7);
+              } else {
+                ctx.moveTo(tx - r, floorY - 46 + i * 14);
+                ctx.lineTo(tx + r, floorY - 18 + i * 8);
+              }
+              ctx.stroke();
+            }
+          } else if (step.action === 'lightning-bolt' || step.action === 'beam-rain' || step.action === 'flame-pillar') {
+            ctx.fillStyle = col;
+            ctx.fillRect(tx - r * 0.35, 0, r * 0.7, floorY);
+            ctx.fillStyle = accCol;
+            ctx.fillRect(tx - r * 0.14, 0, r * 0.28, floorY);
+          } else if (step.action === 'meteor-drop') {
+            const mx = tx + (1 - p) * 56;
+            const my = (1 - p) * -10 + p * (floorY - 24);
+            ctx.fillStyle = col;
             ctx.beginPath();
-            ctx.moveTo(tx - 24, floorY - 46 + i * 14);
-            ctx.lineTo(tx + 24, floorY - 18 + i * 8);
+            ctx.arc(mx, my, 12 + p * 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = accCol;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          } else if (step.action === 'void-eye') {
+            ctx.fillStyle = '#09090B';
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(tx, floorY - 68, 22, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = accCol;
+            ctx.beginPath();
+            ctx.arc(tx, floorY - 68, 5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (step.action === 'freeze-spike') {
+            ctx.fillStyle = col;
+            for (let i = -1; i <= 1; i++) {
+              ctx.beginPath();
+              ctx.moveTo(tx + i * 16 - 6, floorY);
+              ctx.lineTo(tx + i * 16, floorY - 46 * (1 - p * 0.3));
+              ctx.lineTo(tx + i * 16 + 6, floorY);
+              ctx.closePath();
+              ctx.fill();
+            }
+          } else if (step.action === 'soul-drain') {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(cx - 82, floorY - 22);
+            ctx.lineTo(tx, floorY - 22);
+            ctx.stroke();
+          } else if (step.action === 'healing-ring') {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx - 82, floorY - 22, 12 + p * 36, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (step.action === 'gravity-crush' || step.action === 'shockwave-ring') {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(tx, floorY - 22, 10 + p * r * 1.4, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(tx, floorY - 24, 12 + p * r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = accCol;
+            ctx.lineWidth = 2;
             ctx.stroke();
           }
-        } else if (sh.form === 'bolts' || sh.form === 'beams' || sh.form === 'pillars') {
-          ctx.fillStyle = sh.color;
-          ctx.fillRect(tx - 8, 0, 16, floorY);
-          ctx.fillStyle = sh.accentColor;
-          ctx.fillRect(tx - 3, 0, 6, floorY);
-        } else if (sh.form === 'rings') {
-          ctx.strokeStyle = sh.color;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(tx, floorY - 22, 10 + pulse * 44, 0, Math.PI * 2);
-          ctx.stroke();
-        } else if (sh.form === 'drain-tether') {
-          ctx.strokeStyle = sh.color;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(cx - 82, floorY - 22);
-          ctx.lineTo(tx, floorY - 22);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = sh.color;
-          ctx.beginPath();
-          ctx.arc(tx, floorY - 24, 14 + pulse * 18, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.restore();
         }
-        ctx.restore();
+      } else {
+        const pulse = (t * 1.4) % 1;
+        if (pulse < 0.62) {
+          ctx.save();
+          ctx.globalAlpha = 1 - pulse / 0.62;
+          if (sh.form === 'slashes') {
+            ctx.strokeStyle = sh.color;
+            ctx.lineWidth = 3;
+            for (let i = 0; i < 3; i++) {
+              ctx.beginPath();
+              ctx.moveTo(tx - 24, floorY - 46 + i * 14);
+              ctx.lineTo(tx + 24, floorY - 18 + i * 8);
+              ctx.stroke();
+            }
+          } else if (sh.form === 'bolts' || sh.form === 'beams' || sh.form === 'pillars') {
+            ctx.fillStyle = sh.color;
+            ctx.fillRect(tx - 8, 0, 16, floorY);
+            ctx.fillStyle = sh.accentColor;
+            ctx.fillRect(tx - 3, 0, 6, floorY);
+          } else if (sh.form === 'rings') {
+            ctx.strokeStyle = sh.color;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(tx, floorY - 22, 10 + pulse * 44, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (sh.form === 'drain-tether') {
+            ctx.strokeStyle = sh.color;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(cx - 82, floorY - 22);
+            ctx.lineTo(tx, floorY - 22);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = sh.color;
+            ctx.beginPath();
+            ctx.arc(tx, floorY - 24, 14 + pulse * 18, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
       }
 
       // Caster

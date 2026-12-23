@@ -707,7 +707,10 @@ export default function App() {
                 className="font-display rounded bg-slate-950/90 px-3 py-0.5 text-xs sm:text-sm font-extrabold tracking-wider text-white ring-1"
                 style={{ borderColor: hud.domainActive.color, boxShadow: `0 0 18px ${hud.domainActive.color}66` }}
               >
-                {hud.domainActive.title} · {hud.domainActive.timer.toFixed(1)}s
+                {hud.domainActive.title} ·{' '}
+                {hud.domainActive.untilKo
+                  ? '∞ UNTIL KO'
+                  : `${hud.domainActive.timer.toFixed(1)}s`}
               </div>
             )}
           </div>

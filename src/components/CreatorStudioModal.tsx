@@ -20,6 +20,8 @@ import {
   CustomSureHitForm,
   CustomSureHitRecipe,
   CustomSureHitStatus,
+  CustomSureHitStep,
+  CustomSureHitStepAction,
   DOMAIN_AMBIENT_OPTIONS,
   DOMAIN_BARRIER_OPTIONS,
   DOMAIN_PATTERN_OPTIONS,
@@ -32,19 +34,23 @@ import {
   SUPER_ULT_STYLE_OPTIONS,
   SURE_HIT_FORM_OPTIONS,
   SURE_HIT_STATUS_OPTIONS,
+  SURE_HIT_STEP_ACTION_OPTIONS,
   buildCustomCharacterConfig,
   defaultDomainWorld,
+  defaultHandDrawnSureHit,
   defaultMoveRecipe,
   defaultSureHitRecipe,
   getPresetCharacters,
   getPresetMaps,
   makeBlankCustomMove,
   makeCustomMoveStep,
+  makeCustomSureHitStep,
   makeDefaultCustomCharacter,
   makeDefaultCustomMap,
   normalizeCustomCharacter,
 } from '../game/customStore';
 import { CustomDomainPreviewCanvas, CustomMovePreviewCanvas } from './CustomStudioPreviews';
+import { CustomSureHitPainter } from './CustomSureHitPainter';
 import { FighterPortrait } from './FighterPortrait';
 
 type StudioTab = 'character' | 'moves' | 'ult' | 'domain' | 'maps';
@@ -288,6 +294,115 @@ export function CreatorStudioModal({
         domain: {
           ...prev.domain,
           sureHit: { ...sh, statuses: nextStatuses },
+        },
+      };
+    });
+  };
+
+  const addSureHitStep = (action: CustomSureHitStepAction) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const sh = getDomainSureHit(prev);
+      const existing = Array.isArray(sh.steps) ? sh.steps : [];
+      const nextDelay =
+        existing.length === 0
+          ? 0
+          : Math.min(1.6, Number((existing[existing.length - 1].delay + 0.22).toFixed(2)));
+      const newStep = makeCustomSureHitStep(action, sh.color, sh.accentColor, nextDelay);
+      return {
+        ...prev,
+        domain: {
+          ...prev.domain,
+          sureHit: { ...sh, steps: [...existing, newStep] },
+        },
+      };
+    });
+  };
+
+  const updateSureHitStep = (stepId: string, patch: Partial<CustomSureHitStep>) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const sh = getDomainSureHit(prev);
+      const steps = (Array.isArray(sh.steps) ? sh.steps : []).map((st) =>
+        st.id === stepId ? { ...st, ...patch } : st
+      );
+      return {
+        ...prev,
+        domain: {
+          ...prev.domain,
+          sureHit: { ...sh, steps },
+        },
+      };
+    });
+  };
+
+  const duplicateSureHitStep = (stepId: string) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const sh = getDomainSureHit(prev);
+      const existing = Array.isArray(sh.steps) ? sh.steps : [];
+      const idx = existing.findIndex((s) => s.id === stepId);
+      if (idx === -1) return prev;
+      const orig = existing[idx];
+      const copy: CustomSureHitStep = {
+        ...orig,
+        id: `shstep-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+        delay: Math.min(1.6, Number((orig.delay + 0.18).toFixed(2))),
+      };
+      const next = [...existing.slice(0, idx + 1), copy, ...existing.slice(idx + 1)];
+      return {
+        ...prev,
+        domain: {
+          ...prev.domain,
+          sureHit: { ...sh, steps: next },
+        },
+      };
+    });
+  };
+
+  const moveSureHitStep = (stepId: string, dir: -1 | 1) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const sh = getDomainSureHit(prev);
+      const existing = [...(Array.isArray(sh.steps) ? sh.steps : [])];
+      const idx = existing.findIndex((s) => s.id === stepId);
+      const target = idx + dir;
+      if (idx === -1 || target < 0 || target >= existing.length) return prev;
+      [existing[idx], existing[target]] = [existing[target], existing[idx]];
+      return {
+        ...prev,
+        domain: {
+          ...prev.domain,
+          sureHit: { ...sh, steps: existing },
+        },
+      };
+    });
+  };
+
+  const deleteSureHitStep = (stepId: string) => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const sh = getDomainSureHit(prev);
+      const existing = (Array.isArray(sh.steps) ? sh.steps : []).filter((s) => s.id !== stepId);
+      return {
+        ...prev,
+        domain: {
+          ...prev.domain,
+          sureHit: { ...sh, steps: existing },
+        },
+      };
+    });
+  };
+
+  const clearSureHitSteps = () => {
+    setFighterDirty(true);
+    setDraft((prev) => {
+      const sh = getDomainSureHit(prev);
+      return {
+        ...prev,
+        domain: {
+          ...prev.domain,
+          sureHit: { ...sh, steps: [] },
         },
       };
     });
@@ -1349,6 +1464,12 @@ export function CreatorStudioModal({
           {tab === 'domain' && (() => {
             const world = getDomainWorld(draft);
             const sureHit = getDomainSureHit(draft);
+            const handDrawn = sureHit.handDrawn ?? defaultHandDrawnSureHit();
+            const drawnStrokeCount = (handDrawn.frames ?? []).reduce(
+              (sum, f) => sum + f.length,
+              0
+            );
+            const drawnFrameCount = (handDrawn.frames ?? []).filter((f) => f.length > 0).length;
             return (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <div className="flex flex-col gap-4 lg:col-span-7">
@@ -1519,10 +1640,40 @@ export function CreatorStudioModal({
                     </div>
                   </div>
 
-                  {/* Composable Sure-Hit Builder */}
-                  <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                  {/* Primary Hand-Drawn Sure-Hit Studio (Build Your Own From Scratch) */}
+                  <CustomSureHitPainter
+                    value={handDrawn}
+                    defaultColor={sureHit.color}
+                    defaultAccent={sureHit.accentColor}
+                    onChange={(nextHd) => {
+                      updateDraft((prev) => {
+                        const prevSh = getDomainSureHit(prev);
+                        return {
+                          ...prev,
+                          domain: {
+                            ...prev.domain,
+                            sureHitInterval: nextHd.interval,
+                            sureHitDamage: nextHd.damage,
+                            sureHitCallout: nextHd.callout || prev.domain.sureHitCallout,
+                            sureHit: {
+                              ...prevSh,
+                              handDrawn: nextHd,
+                              callout: nextHd.callout || prevSh.callout,
+                            },
+                          },
+                        };
+                      });
+                    }}
+                  />
+
+                  {/* Optional Legacy Pre-Made Attack Form / Step Presets (only used if canvas is blank) */}
+                  <details className="rounded-xl border border-slate-800 bg-slate-950/50">
+                    <summary className="cursor-pointer select-none px-4 py-2.5 text-xs font-medium text-slate-400 hover:text-slate-200">
+                      Optional: Fallback Attack Form / Step Presets (only used if your canvas is blank)
+                    </summary>
+                    <div className="flex flex-col gap-3 border-t border-slate-800/80 p-4">
                     <div className="flex items-center justify-between">
-                      <div className="text-xs font-semibold text-white">Custom Sure-Hit Attack Builder</div>
+                      <div className="text-xs font-semibold text-white">Legacy Sure-Hit Options</div>
                       <div className="flex items-center gap-2 text-[11px] text-slate-400">
                         <label className="flex items-center gap-1">
                           Main
@@ -1650,9 +1801,260 @@ export function CreatorStudioModal({
                       </label>
                     </div>
 
+                    {/* Make Your Own Sure-Hit From Scratch */}
+                    <div className="rounded-xl border border-sky-500/35 bg-slate-900/65 p-3.5 flex flex-col gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold text-white">
+                            Make Your Own Sure-Hit From Scratch
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Chain custom strikes, delays, colors, damage, and effects that trigger automatically every domain tick.
+                          </div>
+                        </div>
+                        {(sureHit.steps?.length ?? 0) > 0 && (
+                          <button
+                            type="button"
+                            onClick={clearSureHitSteps}
+                            className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                          >
+                            Clear Steps ({sureHit.steps?.length})
+                          </button>
+                        )}
+                      </div>
+
+                      <label className="flex flex-col gap-1 text-xs text-slate-400">
+                        Your Sure-Hit Name
+                        <input
+                          type="text"
+                          placeholder="e.g. Celestial Judgment Barrage"
+                          value={sureHit.customName ?? ''}
+                          onChange={(e) => updateDomainSureHit({ customName: e.target.value })}
+                          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white outline-none focus:border-sky-400"
+                        />
+                      </label>
+
+                      {/* Add Step Buttons */}
+                      <div className="flex flex-col gap-1.5">
+                        <div className="text-[11px] font-semibold text-sky-300">
+                          + Add Strike Step to Your Sure-Hit:
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {SURE_HIT_STEP_ACTION_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => addSureHitStep(opt.value)}
+                              title={opt.desc}
+                              className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-400 hover:bg-sky-500/15 hover:text-white transition-colors cursor-pointer"
+                            >
+                              + {opt.shortLabel}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Ordered Timeline */}
+                      {(sureHit.steps?.length ?? 0) === 0 ? (
+                        <div className="rounded-lg border border-dashed border-slate-700 bg-slate-950/60 p-3 text-center text-[11px] text-slate-400">
+                          No custom sure-hit steps yet. Click any <span className="text-sky-300 font-semibold">+ Strike</span> button above to build your own from scratch! (Currently falls back to the basic Attack Form above.)
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-2 max-h-[340px] overflow-y-auto pr-1">
+                          {(sureHit.steps ?? []).map((step, idx, arr) => {
+                            const actionMeta = SURE_HIT_STEP_ACTION_OPTIONS.find(
+                              (a) => a.value === step.action
+                            );
+                            return (
+                              <div
+                                key={step.id}
+                                className="rounded-lg border border-slate-700/90 bg-slate-950/90 p-2.5 flex flex-col gap-2"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      className="inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-black text-slate-950"
+                                      style={{ background: step.color }}
+                                    >
+                                      {idx + 1}
+                                    </span>
+                                    <select
+                                      value={step.action}
+                                      onChange={(e) =>
+                                        updateSureHitStep(step.id, {
+                                          action: e.target.value as CustomSureHitStepAction,
+                                        })
+                                      }
+                                      className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-semibold text-white outline-none focus:border-sky-400"
+                                    >
+                                      {SURE_HIT_STEP_ACTION_OPTIONS.map((opt) => (
+                                        <option key={opt.value} value={opt.value}>
+                                          {opt.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <span className="text-[10px] text-slate-500 hidden sm:inline">
+                                      {actionMeta?.desc}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => moveSureHitStep(step.id, -1)}
+                                      disabled={idx === 0}
+                                      className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-35 hover:border-sky-400 cursor-pointer"
+                                      title="Move up"
+                                    >
+                                      ▲
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => moveSureHitStep(step.id, 1)}
+                                      disabled={idx === arr.length - 1}
+                                      className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 disabled:opacity-35 hover:border-sky-400 cursor-pointer"
+                                      title="Move down"
+                                    >
+                                      ▼
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => duplicateSureHitStep(step.id)}
+                                      className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-sky-300 hover:border-sky-400 cursor-pointer"
+                                      title="Duplicate step"
+                                    >
+                                      <Copy className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteSureHitStep(step.id)}
+                                      className="rounded border border-rose-500/40 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                                      title="Delete step"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-6 text-[10px] text-slate-300">
+                                  <label className="flex flex-col gap-0.5">
+                                    <span>Delay ({step.delay.toFixed(2)}s)</span>
+                                    <input
+                                      type="range"
+                                      min={0}
+                                      max={1.6}
+                                      step={0.05}
+                                      value={step.delay}
+                                      onChange={(e) =>
+                                        updateSureHitStep(step.id, { delay: Number(e.target.value) })
+                                      }
+                                      className="accent-sky-400"
+                                    />
+                                  </label>
+                                  <label className="flex flex-col gap-0.5">
+                                    <span>Damage</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={35}
+                                      value={step.damage}
+                                      onChange={(e) =>
+                                        updateSureHitStep(step.id, {
+                                          damage: Math.max(0, Math.min(35, Number(e.target.value) || 0)),
+                                        })
+                                      }
+                                      className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] text-white outline-none focus:border-sky-400"
+                                    />
+                                  </label>
+                                  <label className="flex flex-col gap-0.5">
+                                    <span>Hits ({step.hits}x)</span>
+                                    <input
+                                      type="range"
+                                      min={1}
+                                      max={5}
+                                      value={step.hits}
+                                      onChange={(e) =>
+                                        updateSureHitStep(step.id, { hits: Number(e.target.value) })
+                                      }
+                                      className="accent-sky-400"
+                                    />
+                                  </label>
+                                  <label className="flex flex-col gap-0.5">
+                                    <span>Size ({step.size})</span>
+                                    <input
+                                      type="range"
+                                      min={32}
+                                      max={160}
+                                      value={step.size}
+                                      onChange={(e) =>
+                                        updateSureHitStep(step.id, { size: Number(e.target.value) })
+                                      }
+                                      className="accent-sky-400"
+                                    />
+                                  </label>
+                                  <label className="flex flex-col gap-0.5">
+                                    <span>Hit Effect</span>
+                                    <select
+                                      value={step.status}
+                                      onChange={(e) =>
+                                        updateSureHitStep(step.id, {
+                                          status: e.target.value as CustomSureHitStatus | 'none',
+                                        })
+                                      }
+                                      className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[10px] text-white outline-none focus:border-sky-400"
+                                    >
+                                      <option value="none">None</option>
+                                      {SURE_HIT_STATUS_OPTIONS.map((st) => (
+                                        <option key={st.value} value={st.value}>
+                                          {st.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <div className="flex items-end gap-1.5">
+                                    <label className="flex flex-col gap-0.5 flex-1">
+                                      <span>Main</span>
+                                      <input
+                                        type="color"
+                                        value={step.color}
+                                        onChange={(e) =>
+                                          updateSureHitStep(step.id, { color: e.target.value })
+                                        }
+                                        className="h-5 w-full cursor-pointer rounded border border-slate-700 bg-transparent"
+                                      />
+                                    </label>
+                                    <label className="flex flex-col gap-0.5 flex-1">
+                                      <span>Glow</span>
+                                      <input
+                                        type="color"
+                                        value={step.accentColor}
+                                        onChange={(e) =>
+                                          updateSureHitStep(step.id, { accentColor: e.target.value })
+                                        }
+                                        className="h-5 w-full cursor-pointer rounded border border-slate-700 bg-transparent"
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+
+                                <input
+                                  type="text"
+                                  placeholder="Optional hit callout text (e.g. SHATTER!)"
+                                  value={step.callout}
+                                  onChange={(e) =>
+                                    updateSureHitStep(step.id, { callout: e.target.value })
+                                  }
+                                  className="rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-white outline-none focus:border-sky-400"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
                     <div>
                       <div className="mb-1.5 text-xs text-slate-400">
-                        Stackable Sure-Hit Effects (toggle any combination)
+                        Global Stackable Sure-Hit Effects (applied with every tick)
                       </div>
                       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                         {SURE_HIT_STATUS_OPTIONS.map((opt) => {
@@ -1674,7 +2076,8 @@ export function CreatorStudioModal({
                         })}
                       </div>
                     </div>
-                  </div>
+                    </div>
+                  </details>
                 </div>
 
                 {/* Live Animated Domain Preview */}
@@ -1687,24 +2090,54 @@ export function CreatorStudioModal({
                       sureHit={sureHit}
                     />
                     <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs text-slate-300 space-y-1.5">
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Attack</span>
-                        <span className="font-semibold text-white">
-                          {SURE_HIT_FORM_OPTIONS.find((f) => f.value === sureHit.form)?.label} ·{' '}
-                          {sureHit.hitsPerTick}x
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-400">Sure-Hit</span>
+                        <span className="font-semibold text-white truncate">
+                          {handDrawn.teleportMode && handDrawn.teleportMode !== 'none'
+                            ? `Teleport Blitz (${
+                                handDrawn.teleportMode === 'alternate'
+                                  ? 'Behind ↔ Front'
+                                  : handDrawn.teleportMode === 'behind'
+                                  ? 'Behind'
+                                  : handDrawn.teleportMode === 'front'
+                                  ? 'Front'
+                                  : 'Random'
+                              })${drawnStrokeCount > 0 ? ` + ${drawnStrokeCount} strokes` : ''}`
+                            : drawnStrokeCount > 0
+                            ? `${handDrawn.name?.trim() || 'Hand-Drawn Sure-Hit'} (${drawnStrokeCount} strokes · ${drawnFrameCount}f)`
+                            : (sureHit.steps?.length ?? 0) > 0
+                            ? `${sureHit.customName?.trim() || 'Custom Sequence'} (${sureHit.steps!.length} steps)`
+                            : `${SURE_HIT_FORM_OPTIONS.find((f) => f.value === sureHit.form)?.label} · ${sureHit.hitsPerTick}x`}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-400">Damage</span>
                         <span className="font-mono-tabular text-sky-300">
-                          {draft.domain.sureHitDamage} DMG / {draft.domain.sureHitInterval.toFixed(2)}s
+                          {drawnStrokeCount > 0 || (handDrawn.teleportMode && handDrawn.teleportMode !== 'none')
+                            ? `${handDrawn.damage} DMG / ${handDrawn.interval.toFixed(2)}s${handDrawn.untilKo ? ' · ∞ UNTIL KO' : ''}`
+                            : (sureHit.steps?.length ?? 0) > 0
+                            ? `${sureHit.steps!.reduce((sum, s) => sum + (s.damage || 0), 0)} total / ${draft.domain.sureHitInterval.toFixed(2)}s`
+                            : `${draft.domain.sureHitDamage} DMG / ${draft.domain.sureHitInterval.toFixed(2)}s`}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-400">Effects</span>
                         <span className="text-right text-slate-200">
-                          {sureHit.statuses.length === 0
-                            ? 'Pure Damage'
+                          {drawnStrokeCount > 0 || (handDrawn.teleportMode && handDrawn.teleportMode !== 'none')
+                            ? [
+                                handDrawn.untilKo ? 'Until KO' : null,
+                                handDrawn.freezeSec > 0 ? 'Freeze' : null,
+                                handDrawn.burnSec > 0 ? 'Burn' : null,
+                                handDrawn.poisonSec > 0 ? 'Poison' : null,
+                                handDrawn.drainPct > 0 ? 'Drain' : null,
+                                handDrawn.healCaster > 0 ? 'Heal' : null,
+                                handDrawn.guardBreak ? 'Guard Break' : null,
+                                handDrawn.invertFlash ? 'Invert' : null,
+                              ]
+                                .filter(Boolean)
+                                .join(', ') || 'Custom physics'
+                            : sureHit.statuses.length === 0
+                            ? 'Per-step only'
                             : `${sureHit.statuses.length} stacked`}
                         </span>
                       </div>

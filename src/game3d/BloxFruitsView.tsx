@@ -51,6 +51,7 @@ import {
   RACE_ROLL_COST,
   RACES,
   RARITY_COLORS,
+  SEA_INFO,
   SPECIAL_QUESTS,
   STYLE_BY_ID,
   SWORD_BY_ID,
@@ -59,6 +60,7 @@ import {
   computeAwakeningBoosts,
   getBountyTitle,
   getDealerStock,
+  getIslandsForSea,
   loadBloxSave,
   rollFruitCostForLevel,
   rollRandomFruit,
@@ -170,8 +172,8 @@ const _right = new THREE.Vector3();
 const _proj = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 
-function getGroundHeightAt(x: number, z: number): { y: number; island: IslandDef | null; onDock: boolean } {
-  for (const isl of ISLANDS) {
+function getGroundHeightAt(x: number, z: number, seaIslands: IslandDef[] = ISLANDS): { y: number; island: IslandDef | null; onDock: boolean } {
+  for (const isl of seaIslands) {
     const dx = x - isl.x;
     const dz = z - isl.z;
     if (Math.hypot(dx, dz) <= isl.radius * 0.94) return { y: isl.y, island: isl, onDock: false };
@@ -186,19 +188,38 @@ function getGroundHeightAt(x: number, z: number): { y: number; island: IslandDef
   return { y: 0, island: null, onDock: false };
 }
 
-function nearestIsland(x: number, z: number): IslandDef {
-  let best = ISLANDS[0];
+function nearestIsland(x: number, z: number, seaIslands: IslandDef[] = ISLANDS): IslandDef {
+  let best = seaIslands[0] ?? ISLANDS[0];
   let bestD = Infinity;
-  for (const isl of ISLANDS) {
+  for (const isl of seaIslands) {
     const d = Math.hypot(x - isl.x, z - isl.z);
     if (d < bestD) { bestD = d; best = isl; }
   }
   return best;
 }
 
-// 100% AUTHENTIC Blox Fruits sprite cropped directly from the user's attached tier list image!
+// 100% AUTHENTIC Blox Fruits sprite cropped directly from the user's attached tier list image,
+// plus stylized radiant emblem tiles for all newly added Beast / Mythical fruits!
 function FruitArtwork({ fruit, size = 56 }: { fruit: BloxFruitDef; size?: number }) {
   const rarity = RARITY_COLORS[fruit.rarity];
+  if (fruit.useProceduralArt) {
+    return (
+      <div
+        className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border-2"
+        style={{
+          width: size,
+          height: size,
+          borderColor: rarity.border,
+          background: `radial-gradient(circle at 35% 30%, ${fruit.accent}55, ${fruit.color} 68%, #090d16)`,
+          boxShadow: `0 0 14px ${fruit.glow}66`,
+          fontSize: Math.round(size * 0.48),
+        }}
+        title={`${fruit.name} (${fruit.rarity})`}
+      >
+        <span className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">{fruit.iconSymbol || '★'}</span>
+      </div>
+    );
+  }
   const posX = (fruit.spriteCol / (FRUIT_SHEET_COLS - 1)) * 100;
   const posY = (fruit.spriteRow / (FRUIT_SHEET_ROWS - 1)) * 100;
   return (
@@ -226,6 +247,9 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
   const [save, setSave] = useState<BloxFruitsSave>(() => loadBloxSave());
   const saveRef = useRef<BloxFruitsSave>(save);
   saveRef.current = save;
+  const activeSea: 1 | 2 | 3 = save.currentSea === 2 || save.currentSea === 3 ? save.currentSea : 1;
+  const seaInfo = SEA_INFO[activeSea];
+  const beastCount = Object.keys(BEAST_FORM_INFO).length;
 
   const [hp, setHp] = useState(140);
   const [maxHp, setMaxHp] = useState(140);
@@ -392,9 +416,12 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
     container.appendChild(renderer.domElement);
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const curSea: 1 | 2 | 3 = activeSea;
+    const curSeaInfo = SEA_INFO[curSea];
+    const activeIslands = getIslandsForSea(curSea);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#6dbef0');
-    scene.fog = new THREE.FogExp2('#98d4f5', 0.00125);
+    scene.background = new THREE.Color(curSeaInfo.fogColor);
+    scene.fog = new THREE.FogExp2(curSeaInfo.fogColor, 0.00125);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -402,10 +429,10 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
 
     const camera = new THREE.PerspectiveCamera(58, width / height, 0.5, 1650);
 
-    // Vivid Tropical Atmospheric Sky Dome!
-    scene.add(buildSkyDome());
+    // Sea-themed Atmospheric Sky Dome! (First Sea tropical, Second Sea dusk, Third Sea sunset!)
+    scene.add(buildSkyDome(curSeaInfo.skyTop, curSeaInfo.skyHorizon));
 
-    const hemi = new THREE.HemisphereLight('#c8edff', '#155e75', 1.25);
+    const hemi = new THREE.HemisphereLight('#c8edff', curSea === 3 ? '#1e1b4b' : '#155e75', 1.25);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight('#fff6db', 2.3);
     sun.position.set(120, 150, 95);
@@ -433,11 +460,11 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
     oceanGeo.rotateX(-Math.PI / 2);
     const waveUniform = { value: 0 };
     const oceanMat = new THREE.MeshStandardMaterial({
-      color: '#0693c9',
+      color: curSeaInfo.oceanColor,
       roughness: 0.14,
       metalness: 0.4,
-      emissive: '#075985',
-      emissiveIntensity: 0.22,
+      emissive: curSea === 3 ? '#0f172a' : curSea === 2 ? '#164e63' : '#075985',
+      emissiveIntensity: 0.24,
     });
     oceanMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = waveUniform;
@@ -494,7 +521,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
     const foamRings: THREE.Mesh[] = [];
     const vfxList: VfxObj[] = [];
 
-    for (const isl of ISLANDS) {
+    for (const isl of activeIslands) {
       const built = buildIslandMesh(isl, maxAniso);
       scene.add(built.group);
       dockTips.set(isl.id, built.dockTipWorld);
@@ -609,21 +636,23 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       scene.add(mesh);
       wildFruits.push({ fruit, mesh, x: wx, y: isl.y, z: wz, active: true });
     };
-    spawnWildFruit(ISLANDS[0]);
-    spawnWildFruit(ISLANDS[1]);
+    spawnWildFruit(activeIslands[0]);
+    if (activeIslands[1]) spawnWildFruit(activeIslands[1]);
 
     // ── Roaring Open-Ocean Sea Beast World Boss ──
     const seaBeastMesh = buildSeaBeastMesh();
     const seaBeast = {
       x: 42, y: -1, z: 72,
-      hp: 2400, maxHp: 2400,
+      hp: 2400 * (curSea === 3 ? 4 : curSea === 2 ? 2 : 1),
+      maxHp: 2400 * (curSea === 3 ? 4 : curSea === 2 ? 2 : 1),
       alive: true, respawnTimer: 0, attackCd: 2.0,
     };
     seaBeastMesh.position.set(seaBeast.x, seaBeast.y, seaBeast.z);
     scene.add(seaBeastMesh);
 
     // ── Player Avatar with Visible Swords, Accessories, Race & Haki ──
-    const startIsland = ISLAND_BY_ID[saveRef.current.spawnIsland] ?? ISLANDS[0];
+    const savedStart = ISLAND_BY_ID[saveRef.current.spawnIsland];
+    const startIsland = savedStart && (savedStart.sea ?? 1) === curSea ? savedStart : activeIslands[0];
     const playerRig = buildAvatarRig({
       torsoColor: '#1e293b',
       accentColor: '#38bdf8',
@@ -891,7 +920,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           }
           if (closest) { tx = closest.x - dirX * 2.5; tz = closest.z - dirZ * 2.5; }
         }
-        const g = getGroundHeightAt(tx, tz);
+        const g = getGroundHeightAt(tx, tz, activeIslands);
         player.x = tx; player.z = tz; player.y = Math.max(player.y, g.y);
         player.swingTimer = 0.25;
         const ring = new THREE.Mesh(new THREE.TorusGeometry(scaledRadius * 0.7, 0.55, 8, 24), new THREE.MeshBasicMaterial({ color: accentColor, transparent: true, opacity: 0.88 }));
@@ -1042,10 +1071,10 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         }
         if (player.inBoat) {
           player.inBoat = false; setInBoat(false);
-          const near = nearestIsland(boat.x, boat.z);
+          const near = nearestIsland(boat.x, boat.z, activeIslands);
           player.x = boat.x + Math.sin(boat.yaw + Math.PI / 2) * 3.4;
           player.z = boat.z + Math.cos(boat.yaw + Math.PI / 2) * 3.4;
-          player.y = getGroundHeightAt(player.x, player.z).y + 1.5;
+          player.y = getGroundHeightAt(player.x, player.z, activeIslands).y + 1.5;
           pushToast(`Disembarked near ${near.name}`, '#38bdf8');
           return;
         }
@@ -1109,7 +1138,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           boatObj = buildBoatMesh(def, maxAniso);
           scene.add(boatObj.group);
         }
-        const near = nearestIsland(player.x, player.z);
+        const near = nearestIsland(player.x, player.z, activeIslands);
         const tip = dockTips.get(near.id) ?? new THREE.Vector3(player.x, 0, player.z + 18);
         boat.x = tip.x; boat.z = tip.z; boat.y = 0; boat.speed = 0;
         boat.yaw = near.dockAngle + Math.PI / 2;
@@ -1147,6 +1176,12 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       teleportToIsland: (islandId) => {
         const isl = ISLAND_BY_ID[islandId];
         if (!isl) return;
+        const targetSea: 1 | 2 | 3 = isl.sea ?? 1;
+        if (targetSea !== curSea) {
+          updateSave((p) => ({ ...p, spawnIsland: islandId, currentSea: targetSea }));
+          pushToast(`Sailing to ${SEA_INFO[targetSea].name}: ${isl.name}!`, isl.accentColor);
+          return;
+        }
         player.inBoat = false; setInBoat(false);
         player.x = isl.x; player.z = isl.z + isl.radius * 0.35; player.y = isl.y; player.vy = 0;
         updateSave((p) => ({ ...p, spawnIsland: islandId }));
@@ -1176,7 +1211,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       const scale = w / 860;
       const cx = w / 2;
       const cy = h / 2;
-      for (const isl of ISLANDS) {
+      for (const isl of activeIslands) {
         ctx.fillStyle = isl.groundColor;
         ctx.beginPath();
         ctx.arc(cx + isl.x * scale, cy + isl.z * scale, Math.max(4.5, isl.radius * scale * 0.85), 0, Math.PI * 2);
@@ -1270,7 +1305,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         const nx = boat.x + Math.sin(boat.yaw) * boat.speed * dt;
         const nz = boat.z + Math.cos(boat.yaw) * boat.speed * dt;
         let blocked = false;
-        for (const isl of ISLANDS) {
+        for (const isl of activeIslands) {
           if (isl.theme === 'sky') continue;
           if (Math.hypot(nx - isl.x, nz - isl.z) < isl.radius * 1.1) { blocked = true; break; }
         }
@@ -1308,7 +1343,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         if (sky && Math.hypot(player.x - (sky.x + Math.cos(sky.dockAngle) * sky.radius * 0.9), player.z - (sky.z + Math.sin(sky.dockAngle) * sky.radius * 0.9)) < 5.5 && player.y < sky.y) {
           player.vy = 20; player.grounded = false;
         }
-        const ground = getGroundHeightAt(player.x, player.z);
+        const ground = getGroundHeightAt(player.x, player.z, activeIslands);
         const floorY = ground.island ? ground.y : -0.35;
         player.vy -= 38 * dt;
         player.y += player.vy * dt;
@@ -1457,7 +1492,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           const m = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial;
           if (m && 'opacity' in m) m.opacity = (1 - t) * 0.85;
         } else if (fx.kind === 'meteor') {
-          const g = getGroundHeightAt(fx.mesh.position.x, fx.mesh.position.z).y;
+          const g = getGroundHeightAt(fx.mesh.position.x, fx.mesh.position.z, activeIslands).y;
           if (fx.mesh.position.y <= g + 1.2) {
             for (const en of enemies) if (en.alive && Math.hypot(en.x - fx.mesh.position.x, en.z - fx.mesh.position.z) <= fx.radius + 3.2) damageEnemy(en, fx.damage, '#fb923c');
             scene.remove(fx.mesh); vfxList.splice(i, 1);
@@ -1507,7 +1542,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
         setTransformTimer(player.transformTimer);
         setSeaBeastHpPct(seaBeast.alive && Math.hypot(player.x - seaBeast.x, player.z - seaBeast.z) < 60 ? (seaBeast.hp / seaBeast.maxHp) * 100 : null);
 
-        const near = nearestIsland(player.x, player.z);
+        const near = nearestIsland(player.x, player.z, activeIslands);
         const onIsl = Math.hypot(player.x - near.x, player.z - near.z) <= near.radius * 1.25;
         setIslandLabel(onIsl ? `${near.name} (${near.levelRange})` : `Open Sea · Near ${near.name}`);
 
@@ -1548,7 +1583,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
       actionsRef.current = null;
     };
-  }, [grantRewards, pushToast, spawnDamagePopup, updateSave]);
+  }, [activeSea, grantRewards, pushToast, spawnDamagePopup, updateSave]);
 
   // ── UI Actions ──
   const equippedFruit = save.equippedFruit ? FRUIT_BY_ID[save.equippedFruit] : null;
@@ -1691,7 +1726,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
   const handleRedeemCode = () => {
     const key = codeInput.trim().toUpperCase();
     const reward = BLOX_CODES[key];
-    if (!reward) { pushToast('Invalid code! Try: KITSUNE, DRAGON2026, BLOXKING', '#fb7185'); return; }
+    if (!reward) { pushToast('Invalid code! Try: SEA2KING, SEA3GOD, BEASTPACK, ALLSWORDS', '#fb7185'); return; }
     if (save.redeemedCodes.includes(key)) { pushToast('Code already redeemed!', '#facc15'); return; }
     updateSave((p) => ({ ...p, redeemedCodes: [...p.redeemedCodes, key] }));
     grantRewards(reward.xp, reward.beli, 0, reward.fragments);
@@ -1750,6 +1785,34 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
           <div className="rounded-lg border border-slate-700/80 bg-[#0d1424]/90 px-2.5 py-1 text-xs font-bold text-sky-200">
             {islandLabel}
           </div>
+        </div>
+
+        {/* Sea 1 / Sea 2 / Sea 3 Switcher */}
+        <div className="flex items-center gap-1 rounded-xl border border-slate-700/80 bg-[#0a1220]/90 p-1 w-fit">
+          {([1, 2, 3] as const).map((seaNum) => {
+            const info = SEA_INFO[seaNum];
+            const isSel = activeSea === seaNum;
+            return (
+              <button
+                key={seaNum}
+                type="button"
+                onClick={() => {
+                  if (seaNum === activeSea) return;
+                  const first = getIslandsForSea(seaNum)[0];
+                  updateSave((p) => ({ ...p, currentSea: seaNum, spawnIsland: first.id }));
+                  pushToast(`Entered ${info.name} (${info.levelRange})!`, info.accent);
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[10px] font-extrabold transition-colors cursor-pointer ${
+                  isSel ? 'text-slate-950 shadow' : 'text-slate-300 hover:bg-slate-800'
+                }`}
+                style={isSel ? { backgroundColor: info.accent } : undefined}
+                title={`${info.name} · ${info.levelRange}`}
+              >
+                Sea {seaNum}
+              </button>
+            );
+          })}
+          <span className="px-1.5 text-[9px] font-bold text-slate-400">{seaInfo.levelRange}</span>
         </div>
 
         <div className="w-[252px] rounded-xl border border-slate-700/80 bg-[#0a1220]/90 p-2.5 text-xs shadow-lg">
@@ -1962,10 +2025,10 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
               type="button"
               onClick={() => setModal('beasts')}
               className="flex h-11 flex-col items-center justify-center rounded-xl border border-amber-400/70 bg-amber-950/75 px-2.5 text-[9px] font-extrabold text-amber-200 hover:bg-amber-800/80 cursor-pointer"
-              title="Browse & Transform into All 12 Beast Fruit Forms"
+              title={`Browse & Transform into All ${beastCount} Beast Fruit Forms`}
             >
               <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-              Beasts (12)
+              Beasts ({beastCount})
             </button>
             <button
               type="button"
@@ -2346,7 +2409,10 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
                       <div key={isl.id} className="flex flex-col gap-2 rounded-xl border border-slate-700 bg-slate-900 p-3 text-xs">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <div className="font-bold text-white">{isl.name} <span className="text-[10px] text-slate-400">({isl.levelRange})</span></div>
+                            <div className="font-bold text-white">
+                              <span className="mr-1 rounded px-1 py-0.5 text-[9px] font-black text-slate-950" style={{ backgroundColor: SEA_INFO[isl.sea ?? 1].accent }}>S{isl.sea ?? 1}</span>
+                              {isl.name} <span className="text-[10px] text-slate-400">({isl.levelRange})</span>
+                            </div>
                             <div className="text-[10px] text-slate-300">{isl.questKills}× {isl.enemy.name} · +${isl.questRewardBeli.toLocaleString()} · +35ƒ</div>
                           </div>
                           <button
@@ -2417,7 +2483,7 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
             {modal === 'beasts' && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h2 className="font-display text-2xl font-extrabold text-amber-300">ALL 12 BEAST TRANSFORMATIONS</h2>
+                  <h2 className="font-display text-2xl font-extrabold text-amber-300">ALL {beastCount} BEAST TRANSFORMATIONS</h2>
                   <p className="text-xs text-slate-400">Pick any Beast Fruit below to equip it and immediately trigger its 3D transformation (press <strong className="text-white">B</strong> or <strong className="text-white">V</strong> anytime to toggle).</p>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -2464,13 +2530,41 @@ export function BloxFruitsView({ onLeave }: BloxFruitsViewProps) {
             {modal === 'guide' && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h2 className="font-display text-2xl font-extrabold text-sky-300">ISLANDS & ALL {BLOX_FRUITS.length} FRUITS</h2>
-                  <p className="text-xs text-slate-400">WASD move/sail · Right-drag camera · Space jump · E interact · F/Click M1 · Z/X/C/V Fruit skills · J Buso Aura · K Instinct · Q Dash</p>
+                  <h2 className="font-display text-2xl font-extrabold text-sky-300">3 SEAS ({ISLANDS.length} ISLANDS) & ALL {BLOX_FRUITS.length} FRUITS</h2>
+                  <p className="text-xs text-slate-400">Switch Seas anytime · WASD move/sail · Right-drag camera · Space jump · E interact · F/Click M1 · Z/X/C/V Fruit skills · B Beast Form</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {([1, 2, 3] as const).map((seaNum) => {
+                    const info = SEA_INFO[seaNum];
+                    const isSel = activeSea === seaNum;
+                    return (
+                      <button
+                        key={seaNum}
+                        type="button"
+                        onClick={() => {
+                          const first = getIslandsForSea(seaNum)[0];
+                          updateSave((p) => ({ ...p, currentSea: seaNum, spawnIsland: first.id }));
+                          setModal(null);
+                          pushToast(`Entered ${info.name}!`, info.accent);
+                        }}
+                        className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold cursor-pointer ${isSel ? 'border-white text-slate-950' : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'}`}
+                        style={isSel ? { backgroundColor: info.accent } : undefined}
+                      >
+                        Sea {seaNum}: {info.name} ({info.levelRange})
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {ISLANDS.map((isl) => (
                     <div key={isl.id} className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs">
-                      <div><div className="font-bold text-white">{isl.name}</div><div className="text-[10px] text-slate-400">{isl.levelRange}{isl.boss ? ` · Boss: ${isl.boss.name}` : ''}</div></div>
+                      <div>
+                        <div className="font-bold text-white">
+                          <span className="mr-1 rounded px-1 py-0.5 text-[9px] font-black text-slate-950" style={{ backgroundColor: SEA_INFO[isl.sea ?? 1].accent }}>S{isl.sea ?? 1}</span>
+                          {isl.name}
+                        </div>
+                        <div className="text-[10px] text-slate-400">{isl.levelRange}{isl.boss ? ` · Boss: ${isl.boss.name}` : ''}</div>
+                      </div>
                       <button type="button" onClick={() => { actionsRef.current?.teleportToIsland(isl.id); setModal(null); }} className="rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-sky-400 cursor-pointer">Sail To</button>
                     </div>
                   ))}

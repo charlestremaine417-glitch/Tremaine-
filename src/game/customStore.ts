@@ -145,6 +145,81 @@ export interface CustomDomainWorld {
   cooldownBuff: number; // 1.0..2.0
 }
 
+export type CustomSureHitStepAction =
+  | 'sky-slash'
+  | 'cross-slash'
+  | 'lightning-bolt'
+  | 'beam-rain'
+  | 'meteor-drop'
+  | 'gravity-crush'
+  | 'void-eye'
+  | 'freeze-spike'
+  | 'poison-cloud'
+  | 'soul-drain'
+  | 'healing-ring'
+  | 'shockwave-ring'
+  | 'flame-pillar'
+  | 'domain-burst'
+  | 'afterimage-slash';
+
+export interface CustomSureHitStep {
+  id: string;
+  delay: number; // 0..1.6s after tick begins
+  action: CustomSureHitStepAction;
+  damage: number; // 0..35
+  hits: number; // 1..5
+  size: number; // 32..160
+  color: string;
+  accentColor: string;
+  status: CustomSureHitStatus | 'none';
+  callout: string;
+}
+
+export type SureHitDrawTool = 'brush' | 'line' | 'circle' | 'filled-circle' | 'eraser';
+
+export interface CustomSureHitStroke {
+  id: string;
+  tool: Exclude<SureHitDrawTool, 'eraser'>;
+  color: string;
+  glowColor?: string;
+  width: number; // 2..28
+  points: Array<{ x: number; y: number }>; // normalized -1..1 relative to canvas center
+}
+
+export type CustomSureHitSpawnOrigin = 'target' | 'above' | 'below' | 'caster' | 'around';
+
+export type CustomSureHitTeleportMode = 'none' | 'alternate' | 'behind' | 'front' | 'random';
+
+export interface CustomHandDrawnSureHit {
+  name: string;
+  frames: CustomSureHitStroke[][]; // 1..4 hand-drawn frames
+  spawnOrigin: CustomSureHitSpawnOrigin;
+  velX: number; // -600..600 px/s
+  velY: number; // -600..600 px/s
+  spinSpeed: number; // -12..12 rad/s
+  scaleStart: number; // 0.3..3.0
+  scaleEnd: number; // 0.3..3.5
+  duration: number; // 0.2..1.6s
+  copies: number; // 1..6
+  damage: number; // 0..35
+  interval: number; // 0.12..2.0s
+  hitstun: number; // 0.05..0.9s
+  knockbackX: number; // -500..500
+  knockbackY: number; // -600..500
+  freezeSec: number; // 0..1.5
+  burnSec: number; // 0..5
+  poisonSec: number; // 0..5
+  drainPct: number; // 0..100
+  healCaster: number; // 0..30
+  invertFlash: boolean;
+  guardBreak: boolean;
+  callout: string;
+  teleportMode?: CustomSureHitTeleportMode;
+  teleportDistance?: number; // 48..170 px
+  teleportStrikeVisual?: boolean;
+  untilKo?: boolean; // keep domain active nonstop until enemy dies
+}
+
 export interface CustomSureHitRecipe {
   form: CustomSureHitForm;
   hitsPerTick: number; // 1..5
@@ -153,6 +228,9 @@ export interface CustomSureHitRecipe {
   accentColor: string;
   statuses: CustomSureHitStatus[];
   callout: string;
+  customName?: string;
+  steps?: CustomSureHitStep[];
+  handDrawn?: CustomHandDrawnSureHit;
 }
 
 // Legacy union names kept for backwards compatibility with saved presets
@@ -430,6 +508,62 @@ export const SURE_HIT_STATUS_OPTIONS: Array<{ value: CustomSureHitStatus; label:
   { value: 'auto-heal-caster', label: 'Heal You' },
 ];
 
+export const SURE_HIT_STEP_ACTION_OPTIONS: Array<{
+  value: CustomSureHitStepAction;
+  label: string;
+  shortLabel: string;
+  desc: string;
+}> = [
+  { value: 'sky-slash', label: 'Sky Slash Barrage', shortLabel: 'Sky Slash', desc: 'Rapid diagonal cuts slicing the target' },
+  { value: 'cross-slash', label: 'Cross X-Slash', shortLabel: 'Cross Slash', desc: 'Giant intersecting spatial cuts' },
+  { value: 'lightning-bolt', label: 'Lightning Bolt', shortLabel: 'Lightning', desc: 'Crashing bolts straight from the sky' },
+  { value: 'beam-rain', label: 'Vertical Beam Rain', shortLabel: 'Beam Rain', desc: 'Piercing laser pillars from above' },
+  { value: 'meteor-drop', label: 'Meteor Drop', shortLabel: 'Meteor', desc: 'Blazing meteors slamming the target' },
+  { value: 'gravity-crush', label: 'Gravity Crush', shortLabel: 'Gravity', desc: 'Heavy dark ring pinning foe down' },
+  { value: 'void-eye', label: 'Domain Void Eye', shortLabel: 'Void Eye', desc: 'Cursed gaze freezing & inverting target' },
+  { value: 'freeze-spike', label: 'Crystal Ice Spikes', shortLabel: 'Ice Spikes', desc: 'Jagged frost spears erupting from floor' },
+  { value: 'poison-cloud', label: 'Venom Bloom Cloud', shortLabel: 'Poison', desc: 'Toxic mist inflicting poison over time' },
+  { value: 'soul-drain', label: 'Soul Drain Tether', shortLabel: 'Soul Drain', desc: 'Drains enemy HP directly into you' },
+  { value: 'healing-ring', label: 'Sanctuary Heal Ring', shortLabel: 'Heal Ring', desc: 'Golden pulse restoring your HP' },
+  { value: 'shockwave-ring', label: 'Crushing Shockwave', shortLabel: 'Shockwave', desc: 'Expanding radial ring blasting foe' },
+  { value: 'flame-pillar', label: 'Flame Pillar', shortLabel: 'Flame Pillar', desc: 'Inferno column erupting below target' },
+  { value: 'domain-burst', label: 'Domain Detonation', shortLabel: 'Burst', desc: 'Colossal point-blank explosion' },
+  { value: 'afterimage-slash', label: 'Phantom Rush Cut', shortLabel: 'Phantom Cut', desc: 'High-speed horizontal slice streak' },
+];
+
+export function makeCustomSureHitStep(
+  action: CustomSureHitStepAction,
+  color = '#38BDF8',
+  accentColor = '#FFFFFF',
+  delay = 0
+): CustomSureHitStep {
+  return {
+    id: `shstep-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    delay: Math.max(0, Math.min(1.6, Number(delay.toFixed(2)))),
+    action,
+    damage: action === 'healing-ring' ? 10 : action === 'domain-burst' ? 12 : action === 'meteor-drop' ? 10 : 6,
+    hits: action === 'sky-slash' ? 3 : action === 'lightning-bolt' ? 2 : action === 'freeze-spike' ? 3 : 1,
+    size: action === 'domain-burst' ? 110 : action === 'shockwave-ring' ? 104 : action === 'beam-rain' ? 76 : 74,
+    color,
+    accentColor,
+    status:
+      action === 'void-eye'
+        ? 'freeze'
+        : action === 'poison-cloud'
+          ? 'poison'
+          : action === 'flame-pillar'
+            ? 'burn'
+            : action === 'gravity-crush'
+              ? 'gravity'
+              : action === 'soul-drain'
+                ? 'drain'
+                : action === 'healing-ring'
+                  ? 'auto-heal-caster'
+                  : 'none',
+    callout: '',
+  };
+}
+
 export const MOVE_KIND_OPTIONS: Array<{ value: MoveKind; label: string; desc: string }> = [
   { value: 'beam', label: 'Energy Beam', desc: 'High-speed piercing ray' },
   { value: 'slash-wave', label: 'Slash Wave', desc: 'Flying crescent blade' },
@@ -579,6 +713,38 @@ export function defaultDomainWorld(color = '#38BDF8'): CustomDomainWorld {
   };
 }
 
+export function defaultHandDrawnSureHit(): CustomHandDrawnSureHit {
+  return {
+    name: '',
+    frames: [[]],
+    spawnOrigin: 'target',
+    velX: 0,
+    velY: 0,
+    spinSpeed: 0,
+    scaleStart: 1.0,
+    scaleEnd: 1.45,
+    duration: 0.48,
+    copies: 1,
+    damage: 8,
+    interval: 0.75,
+    hitstun: 0.24,
+    knockbackX: 0,
+    knockbackY: 0,
+    freezeSec: 0,
+    burnSec: 0,
+    poisonSec: 0,
+    drainPct: 0,
+    healCaster: 0,
+    invertFlash: false,
+    guardBreak: false,
+    callout: '',
+    teleportMode: 'none',
+    teleportDistance: 72,
+    teleportStrikeVisual: true,
+    untilKo: false,
+  };
+}
+
 export function defaultSureHitRecipe(color = '#38BDF8'): CustomSureHitRecipe {
   return {
     form: 'bolts',
@@ -588,6 +754,7 @@ export function defaultSureHitRecipe(color = '#38BDF8'): CustomSureHitRecipe {
     accentColor: '#FFFFFF',
     statuses: ['guard-break'],
     callout: 'CHRONO VERDICT!',
+    handDrawn: defaultHandDrawnSureHit(),
   };
 }
 
@@ -936,7 +1103,21 @@ export function normalizeCustomCharacter(def: CustomCharacterDef): CustomCharact
     domain: {
       ...def.domain,
       world: def.domain.world ?? defaultDomainWorld(domColor),
-      sureHit: def.domain.sureHit ?? defaultSureHitRecipe(domColor),
+      sureHit: {
+        ...(def.domain.sureHit ?? defaultSureHitRecipe(domColor)),
+        steps: Array.isArray(def.domain.sureHit?.steps) ? def.domain.sureHit.steps : [],
+        handDrawn: def.domain.sureHit?.handDrawn
+          ? {
+              ...defaultHandDrawnSureHit(),
+              ...def.domain.sureHit.handDrawn,
+              frames:
+                Array.isArray(def.domain.sureHit.handDrawn.frames) &&
+                def.domain.sureHit.handDrawn.frames.length > 0
+                  ? def.domain.sureHit.handDrawn.frames
+                  : [[]],
+            }
+          : defaultHandDrawnSureHit(),
+      },
     },
   };
 }

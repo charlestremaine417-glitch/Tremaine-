@@ -411,6 +411,7 @@ export interface HudSnapshot {
     maxTimer: number;
     hasBarrier: boolean;
     characterId: CharacterId;
+    untilKo?: boolean;
   } | null;
   domainClash: {
     p1Title: string;

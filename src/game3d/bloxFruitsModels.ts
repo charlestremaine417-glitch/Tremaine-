@@ -217,6 +217,34 @@ export function createFruitSpriteTexture(fruit: BloxFruitDef, maxAniso: number):
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.max(1, maxAniso);
 
+  if (fruit.useProceduralArt) {
+    // Rich painted procedural fruit card with glow ring, emblem & title badge
+    ctx.strokeStyle = fruit.glow;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(128, 122, 78, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath();
+    ctx.arc(128, 122, 64, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = 'bold 92px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(fruit.iconSymbol || '★', 128, 122);
+
+    ctx.fillStyle = 'rgba(9,13,22,0.82)';
+    ctx.fillRect(14, 198, 228, 42);
+    ctx.font = '900 24px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = fruit.accent;
+    ctx.fillText(fruit.name.toUpperCase().slice(0, 14), 128, 220);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   // Draw the EXACT cropped artwork straight from /assets/aistudio/IMG_0710_052ea21e.jpeg!
   onFruitSheetReady((img) => {
     const cellW = img.naturalWidth / FRUIT_SHEET_COLS;
@@ -284,15 +312,18 @@ export function createLabelSprite(text: string, subText: string, colorHex: strin
 
 // ── Vivid Gradient Tropical Sky Dome ────────────────────────────────────────
 
-export function buildSkyDome(): THREE.Mesh {
+export function buildSkyDome(topHex = '#1368c4', horizonHex = '#dff4ff'): THREE.Mesh {
   const skyGeo = new THREE.SphereGeometry(1150, 28, 18);
+  const topCol = new THREE.Color(topHex);
+  const horizonCol = new THREE.Color(horizonHex);
+  const midCol = topCol.clone().lerp(horizonCol, 0.52);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uTopColor: { value: new THREE.Color('#1368c4') },
-      uMidColor: { value: new THREE.Color('#53b0f0') },
-      uHorizonColor: { value: new THREE.Color('#dff4ff') },
+      uTopColor: { value: topCol },
+      uMidColor: { value: midCol },
+      uHorizonColor: { value: horizonCol },
       uSunDir: { value: new THREE.Vector3(0.58, 0.44, -0.68).normalize() },
     },
     vertexShader: `
@@ -765,7 +796,7 @@ export function applyAuraHaki(rig: AvatarRig, active: boolean, auraLevel: number
   });
 }
 
-// ── All 12 Authentic Beast Fruit 3D Transformations ─────────────────────────
+// ── All 24 Authentic Beast Fruit 3D Transformations ─────────────────────────
 
 export const BEAST_FORM_INFO: Record<string, { label: string; color: string; accent: string; scale: number; powerText: string }> = {
   'east-dragon':     { label: 'Eastern Dragon',   color: '#22c55e', accent: '#facc15', scale: 1.9,  powerText: '+45% DMG · Serpent Flame Aura' },
@@ -780,6 +811,19 @@ export const BEAST_FORM_INFO: Record<string, { label: string; color: string; acc
   'mammoth':         { label: 'Ancient Mammoth',  color: '#7e22ce', accent: '#fde047', scale: 2.15, powerText: '+45% DMG · Armored Ivory Colossus' },
   'phoenix':         { label: 'Azure Phoenix',    color: '#38bdf8', accent: '#facc15', scale: 1.68, powerText: '+45% DMG · Immortal Fire Wings' },
   'eagle':           { label: 'Sky Sovereign',    color: '#f8fafc', accent: '#dc2626', scale: 1.62, powerText: '+45% DMG · Gale Raptor Wings' },
+  // 12 NEW Beast Transformations
+  'cerberus':        { label: 'Hellhound Cerberus', color: '#dc2626', accent: '#fb923c', scale: 1.98, powerText: '+55% DMG · Triple-Headed Inferno' },
+  'griffin':         { label: 'Sovereign Griffin',  color: '#eab308', accent: '#f8fafc', scale: 1.88, powerText: '+50% DMG · Golden Gale Wings' },
+  'leviathan-fruit': { label: 'Ancient Leviathan',  color: '#0284c7', accent: '#67e8f9', scale: 2.38, powerText: '+60% DMG · Glacial Sea Serpent' },
+  'hydra':           { label: 'Venom Hydra',        color: '#16a34a', accent: '#a855f7', scale: 2.12, powerText: '+55% DMG · 5-Crested Acid Wyrm' },
+  'sabertooth':      { label: 'Apex Sabertooth',    color: '#d97706', accent: '#fef3c7', scale: 1.85, powerText: '+48% DMG · Ivory Fang Predator' },
+  'kraken':          { label: 'Dread Kraken',       color: '#6d28d9', accent: '#22d3ee', scale: 2.25, powerText: '+58% DMG · Abyssal Tentacles' },
+  'solar-phoenix':   { label: 'Solar Phoenix',      color: '#f97316', accent: '#fde047', scale: 1.9,  powerText: '+55% DMG · Supernova Sun Wings' },
+  'storm-garuda':    { label: 'Storm Garuda',       color: '#38bdf8', accent: '#fde047', scale: 1.84, powerText: '+50% DMG · Thunder Tempest Bird' },
+  'frost-wyrm':      { label: 'Glacial Wyrm',       color: '#22d3ee', accent: '#f8fafc', scale: 2.22, powerText: '+56% DMG · Absolute Zero Dragon' },
+  'obsidian-ape':    { label: 'Obsidian Titan',     color: '#3f3f46', accent: '#c084fc', scale: 2.3,  powerText: '+55% DMG · Armored King Gorilla' },
+  'celestial-fox':   { label: 'Starlight Kitsune',  color: '#f472b6', accent: '#fde047', scale: 1.82, powerText: '+58% DMG · Cosmic Nine Tails' },
+  'shadow-wolf':     { label: 'Fenrir Eclipse',     color: '#312e81', accent: '#38bdf8', scale: 1.92, powerText: '+52% DMG · Dark Moon Howler' },
 };
 
 function clearGroup(g: THREE.Group) {
@@ -1210,6 +1254,144 @@ export function applyBeastTransformation(rig: AvatarRig, fruitId: string | null,
     beak.position.set(0, 2.72, 0.68);
     g.add(beak);
     makeNineTails(g, '#f8fafc', '#b91c1c', '#ef4444', 5);
+  } else if (fruitId === 'cerberus') {
+    tintAvatarAll(rig, '#7f1d1d', '#991b1b', '#f97316', 0.4, 0.22, 0.4);
+    const headMat = new THREE.MeshStandardMaterial({ color: '#991b1b', emissive: '#ef4444', emissiveIntensity: 0.35, roughness: 0.35 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: '#fde047' });
+    for (const sx of [-1.05, 1.05]) {
+      const h = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.72, 0.9, 2, 0.12), headMat);
+      h.position.set(sx, 2.55, 0.48);
+      g.add(h);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeMat);
+      eye.position.set(sx, 2.65, 0.94);
+      g.add(eye);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.85, 6), new THREE.MeshStandardMaterial({ color: '#fb923c', emissive: '#f97316', emissiveIntensity: 0.6 }));
+      horn.position.set(sx * 1.15, 3.15, 0.38);
+      g.add(horn);
+    }
+    makeNineTails(g, '#7f1d1d', '#f97316', '#ef4444', 3);
+  } else if (fruitId === 'griffin') {
+    tintAvatarAll(rig, '#eab308', '#ca8a04', '#fef08a', 0.34, 0.26, 0.36);
+    makeWingPair(g, '#facc15', '#f8fafc', 3.4, 'feather');
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.78, 5), new THREE.MeshStandardMaterial({ color: '#f59e0b', metalness: 0.5 }));
+    beak.rotation.x = Math.PI * 0.55;
+    beak.position.set(0, 2.75, 0.74);
+    g.add(beak);
+    makeNineTails(g, '#eab308', '#fef08a', '#facc15', 5);
+  } else if (fruitId === 'leviathan-fruit') {
+    tintAvatarAll(rig, '#0369a1', '#075985', '#67e8f9', 0.52, 0.3, 0.25);
+    makeWingPair(g, '#0284c7', '#a5f3fc', 3.6, 'bat');
+    const crownMat = new THREE.MeshStandardMaterial({ color: '#67e8f9', emissive: '#22d3ee', emissiveIntensity: 0.95, roughness: 0.15 });
+    for (let i = -2; i <= 2; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.05 - Math.abs(i) * 0.16, 6), crownMat);
+      spike.position.set(i * 0.32, 3.45 + (i === 0 ? 0.35 : 0), -0.05);
+      spike.rotation.z = -i * 0.22;
+      g.add(spike);
+    }
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.12, 10, 32), crownMat);
+    halo.position.set(0, 2.1, -0.75);
+    halo.userData.animRole = 'halo';
+    g.add(halo);
+    makeNineTails(g, '#0284c7', '#a5f3fc', '#38bdf8', 7);
+  } else if (fruitId === 'hydra') {
+    tintAvatarAll(rig, '#15803d', '#166534', '#a855f7', 0.36, 0.24, 0.38);
+    const neckMat = new THREE.MeshStandardMaterial({ color: '#16a34a', emissive: '#22c55e', emissiveIntensity: 0.25 });
+    const crestMat = new THREE.MeshStandardMaterial({ color: '#a855f7', emissive: '#c084fc', emissiveIntensity: 0.85 });
+    for (const sx of [-1.25, -0.68, 0.68, 1.25]) {
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.45, 7), neckMat);
+      neck.position.set(sx, 2.65, 0.12);
+      neck.rotation.z = -sx * 0.42;
+      g.add(neck);
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.62, 6), crestMat);
+      crest.position.set(sx * 1.25, 3.32, 0.36);
+      crest.rotation.x = Math.PI * 0.42;
+      g.add(crest);
+    }
+    makeNineTails(g, '#16a34a', '#a855f7', '#4ade80', 5);
+  } else if (fruitId === 'sabertooth') {
+    tintAvatarAll(rig, '#d97706', '#b45309', '#fde68a', 0.28, 0.15, 0.42);
+    const tuskMat = new THREE.MeshStandardMaterial({ color: '#fef9c3', roughness: 0.22 });
+    for (const sx of [-0.34, 0.34]) {
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.88, 6), tuskMat);
+      fang.position.set(sx, 2.38, 0.62);
+      fang.rotation.x = Math.PI;
+      g.add(fang);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.56, 5), new THREE.MeshStandardMaterial({ color: '#d97706' }));
+      ear.position.set(sx * 1.35, 3.42, 0.08);
+      g.add(ear);
+    }
+    makeNineTails(g, '#d97706', '#fef3c7', '#fbbf24', 3);
+  } else if (fruitId === 'kraken') {
+    tintAvatarAll(rig, '#4c1d95', '#3b0764', '#22d3ee', 0.42, 0.28, 0.35);
+    makeNineTails(g, '#6d28d9', '#22d3ee', '#8b5cf6', 9);
+    const dome = new THREE.Mesh(
+      new THREE.ConeGeometry(0.95, 1.4, 8),
+      new THREE.MeshStandardMaterial({ color: '#5b21b6', emissive: '#22d3ee', emissiveIntensity: 0.35 })
+    );
+    dome.position.set(0, 3.65, -0.05);
+    g.add(dome);
+  } else if (fruitId === 'solar-phoenix') {
+    tintAvatarAll(rig, '#ea580c', '#c2410c', '#fde047', 0.5, 0.25, 0.3);
+    makeWingPair(g, '#f97316', '#fde047', 3.65, 'feather');
+    const sun = new THREE.Mesh(
+      new THREE.TorusGeometry(1.75, 0.14, 10, 32),
+      new THREE.MeshBasicMaterial({ color: '#fde047' })
+    );
+    sun.position.set(0, 2.4, -0.65);
+    sun.userData.animRole = 'halo';
+    g.add(sun);
+    makeNineTails(g, '#f97316', '#fef08a', '#fb923c', 7);
+  } else if (fruitId === 'storm-garuda') {
+    tintAvatarAll(rig, '#0284c7', '#0369a1', '#fde047', 0.42, 0.28, 0.34);
+    makeWingPair(g, '#38bdf8', '#fde047', 3.45, 'feather');
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.45, 0.11, 8, 28),
+      new THREE.MeshBasicMaterial({ color: '#fde047' })
+    );
+    halo.position.set(0, 2.45, -0.6);
+    halo.userData.animRole = 'halo';
+    g.add(halo);
+    makeNineTails(g, '#38bdf8', '#fde047', '#0ea5e9', 5);
+  } else if (fruitId === 'frost-wyrm') {
+    tintAvatarAll(rig, '#0891b2', '#164e63', '#e0f2fe', 0.48, 0.35, 0.22);
+    makeWingPair(g, '#22d3ee', '#f8fafc', 3.55, 'bat');
+    for (const sx of [-0.52, 0.52]) {
+      const horn = new THREE.Mesh(
+        new THREE.ConeGeometry(0.18, 1.35, 6),
+        new THREE.MeshStandardMaterial({ color: '#e0f2fe', emissive: '#67e8f9', emissiveIntensity: 0.75 })
+      );
+      horn.position.set(sx, 3.65, -0.05);
+      horn.rotation.z = -sx * 0.55;
+      g.add(horn);
+    }
+    makeNineTails(g, '#06b6d4', '#f8fafc', '#67e8f9', 7);
+  } else if (fruitId === 'obsidian-ape') {
+    tintAvatarAll(rig, '#27272a', '#09090b', '#c084fc', 0.36, 0.45, 0.3);
+    const padMat = new THREE.MeshStandardMaterial({ color: '#18181b', emissive: '#a855f7', emissiveIntensity: 0.55, metalness: 0.65 });
+    for (const sx of [-1.05, 1.05]) {
+      const pauldron = new THREE.Mesh(new RoundedBoxGeometry(0.85, 0.85, 0.95, 2, 0.14), padMat);
+      pauldron.position.set(sx, 2.38, 0);
+      g.add(pauldron);
+    }
+  } else if (fruitId === 'celestial-fox') {
+    tintAvatarAll(rig, '#f472b6', '#db2777', '#fde047', 0.46, 0.22, 0.3);
+    makeNineTails(g, '#f472b6', '#fef08a', '#f9a8d4', 9);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.9, 0.1, 10, 32),
+      new THREE.MeshBasicMaterial({ color: '#fde047' })
+    );
+    ring.position.set(0, 2.4, -0.65);
+    ring.userData.animRole = 'halo';
+    g.add(ring);
+  } else if (fruitId === 'shadow-wolf') {
+    tintAvatarAll(rig, '#1e1b4b', '#0f172a', '#38bdf8', 0.45, 0.28, 0.34);
+    for (const sx of [-0.45, 0.45]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.82, 5), new THREE.MeshStandardMaterial({ color: '#312e81', emissive: '#38bdf8', emissiveIntensity: 0.5 }));
+      ear.position.set(sx, 3.5, 0.08);
+      ear.rotation.z = -sx * 0.25;
+      g.add(ear);
+    }
+    makeNineTails(g, '#1e1b4b', '#7dd3fc', '#38bdf8', 5);
   }
 }
 
@@ -1302,6 +1484,66 @@ export function applyRaceTraits(raceGroup: THREE.Group, race: RaceId): void {
       horn.rotation.z = -sx * 0.52;
       horn.rotation.x = 0.25;
       raceGroup.add(horn);
+    }
+  } else if (race === 'draco') {
+    const wingMat = new THREE.MeshStandardMaterial({ color: '#16a34a', emissive: '#facc15', emissiveIntensity: 0.32, side: THREE.DoubleSide });
+    const hornMat = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#f59e0b', emissiveIntensity: 0.65, metalness: 0.5 });
+    for (const sx of [-1, 1]) {
+      const wing = new THREE.Mesh(new RoundedBoxGeometry(1.45, 0.85, 0.12, 2, 0.05), wingMat);
+      wing.position.set(sx * 1.15, 2.15, -0.5);
+      wing.rotation.z = sx * 0.4;
+      wing.rotation.y = -sx * 0.28;
+      raceGroup.add(wing);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.92, 6), hornMat);
+      horn.position.set(sx * 0.46, 3.56, 0.05);
+      horn.rotation.z = -sx * 0.58;
+      raceGroup.add(horn);
+    }
+  } else if (race === 'oni') {
+    const hornMat = new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#fde047', emissiveIntensity: 0.45, roughness: 0.2 });
+    for (const sx of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.08, 6), hornMat);
+      horn.position.set(sx * 0.42, 3.65, 0.22);
+      horn.rotation.z = -sx * 0.35;
+      horn.rotation.x = 0.38;
+      raceGroup.add(horn);
+    }
+  } else if (race === 'leviathan') {
+    const finMat = new THREE.MeshStandardMaterial({ color: '#0284c7', emissive: '#67e8f9', emissiveIntensity: 0.65, roughness: 0.18 });
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 8, 22), finMat);
+    crown.position.y = 3.58;
+    crown.rotation.x = Math.PI / 2;
+    raceGroup.add(crown);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.25, 5), finMat);
+    fin.position.set(0, 2.0, -0.66);
+    fin.rotation.x = -0.55;
+    raceGroup.add(fin);
+  } else if (race === 'celestial') {
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#38bdf8', emissiveIntensity: 0.8 });
+    for (const sx of [-1, 1]) {
+      const wing = new THREE.Mesh(new RoundedBoxGeometry(1.55, 0.72, 0.12, 2, 0.06), goldMat);
+      wing.position.set(sx * 1.18, 2.2, -0.5);
+      wing.rotation.z = sx * 0.36;
+      raceGroup.add(wing);
+    }
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.07, 10, 28), goldMat);
+    halo.position.y = 3.85;
+    halo.rotation.x = Math.PI / 2;
+    raceGroup.add(halo);
+  } else if (race === 'vampire') {
+    const batMat = new THREE.MeshStandardMaterial({ color: '#881337', emissive: '#f43f5e', emissiveIntensity: 0.35, side: THREE.DoubleSide });
+    for (const sx of [-1, 1]) {
+      const wing = new THREE.Mesh(new RoundedBoxGeometry(1.38, 0.78, 0.1, 2, 0.04), batMat);
+      wing.position.set(sx * 1.08, 2.08, -0.48);
+      wing.rotation.z = sx * 0.25;
+      raceGroup.add(wing);
+    }
+  } else if (race === 'titan') {
+    const armorMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#b45309', emissiveIntensity: 0.3, metalness: 0.78, roughness: 0.22 });
+    for (const sx of [-1, 1]) {
+      const pad = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.56, 0.68, 2, 0.1), armorMat);
+      pad.position.set(sx * 0.92, 2.26, 0);
+      raceGroup.add(pad);
     }
   }
 }

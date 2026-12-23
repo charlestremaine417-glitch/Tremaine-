@@ -9,6 +9,7 @@ import {
 } from './signatureAnimations';
 import { getAuraProfile, fluidComboCurve, slashSmearIntensity } from './combatChoreography';
 import { CustomMapDef, CustomMapProp } from './customStore';
+import { drawCustomSureHitStrokes } from '../components/CustomSureHitPainter';
 import { CharacterConfig, FighterState } from './types';
 
 let chromaBaseCanvas: HTMLCanvasElement | null = null;
@@ -188,6 +189,21 @@ export function renderArena(ctx: CanvasRenderingContext2D, engine: GameEngine, b
     ctx.globalAlpha = Math.min(1, d.life * 2);
     ctx.fillStyle = d.color;
     ctx.fillRect(-d.w / 2, -d.h / 2, d.w, d.h);
+    ctx.restore();
+  }
+
+  // Render player hand-drawn custom Domain Sure-Hit effects!
+  for (const vis of engine.customSureHitVisuals) {
+    if (!vis.frames.length) continue;
+    const progress = 1 - Math.max(0, vis.life / Math.max(0.01, vis.maxLife));
+    const frameIdx = Math.min(vis.frames.length - 1, Math.floor(progress * vis.frames.length));
+    const sc = vis.scaleStart + (vis.scaleEnd - vis.scaleStart) * progress;
+    ctx.save();
+    ctx.globalAlpha = progress < 0.72 ? 1 : Math.max(0, (1 - progress) / 0.28);
+    ctx.translate(vis.x, vis.y);
+    ctx.rotate(vis.rot);
+    ctx.scale(sc, sc);
+    drawCustomSureHitStrokes(ctx, vis.frames[frameIdx], 78);
     ctx.restore();
   }
 

@@ -74,6 +74,8 @@ export interface BloxFruitDef {
   stockPrice: number; // playable Beli shop price for Dealer Stock
   weight: number;
   elementalDodge?: boolean;
+  useProceduralArt?: boolean;
+  iconSymbol?: string;
   skills: [BloxFruitSkill, BloxFruitSkill, BloxFruitSkill, BloxFruitSkill];
 }
 
@@ -115,7 +117,19 @@ export interface AccessoryDef {
   desc: string;
 }
 
-export type RaceId = 'human' | 'shark' | 'angel' | 'rabbit' | 'cyborg' | 'ghoul';
+export type RaceId =
+  | 'human'
+  | 'shark'
+  | 'angel'
+  | 'rabbit'
+  | 'cyborg'
+  | 'ghoul'
+  | 'draco'
+  | 'oni'
+  | 'leviathan'
+  | 'celestial'
+  | 'vampire'
+  | 'titan';
 
 export interface RaceDef {
   id: RaceId;
@@ -167,6 +181,7 @@ export interface IslandDef {
   id: string;
   name: string;
   theme: IslandTheme;
+  sea?: 1 | 2 | 3;
   x: number;
   z: number;
   y: number;
@@ -290,6 +305,7 @@ export interface BloxFruitsSave {
   chestsOpened: number;
   seaBeastsSlain: number;
   awakenedNodes: Record<string, string[]>;
+  currentSea?: 1 | 2 | 3;
 }
 
 export type AwakeningNodeId =
@@ -1077,13 +1093,257 @@ export const BLOX_FRUITS: BloxFruitDef[] = [
       ['Spring Cyclone', 'nova', 38, 26, 7.8, 22, 10, 'Huge centrifugal blast']
     ),
   },
+
+  // ── 12 NEW BEAST FRUITS (24 total Beast transformations!) ────────────────
+  {
+    id: 'cerberus', name: 'Cerberus', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🐺',
+    color: '#991b1b', accent: '#f97316', glow: '#ef4444', stemColor: '#450a0a', motif: 'beast',
+    value: 11500000, stockPrice: 41000, weight: 1.8,
+    skills: makeSkills('#dc2626', '#fb923c',
+      ['Tri-Fang Snap', 'dash-strike', 46, 16, 2.9, 26, 5.5, 'Triple-headed hellhound bite lunge'],
+      ['Hades Chainwave', 'projectile', 50, 22, 4.2, 42, 4.8, 'Seared magma chain volley'],
+      ['Underworld Pounce', 'sky-drop', 62, 28, 6.2, 34, 9.5, 'Leap slam erupting hellfire'],
+      ['Three-Headed Cerberus', 'transform', 74, 36, 9.0, 28, 11.5, 'Transform into towering 3-headed Hellhound!']
+    ),
+  },
+  {
+    id: 'griffin', name: 'Griffin', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🦅',
+    color: '#eab308', accent: '#fef08a', glow: '#facc15', stemColor: '#92400e', motif: 'wing',
+    value: 9200000, stockPrice: 36000, weight: 2.2,
+    skills: makeSkills('#eab308', '#f8fafc',
+      ['Gale Talon', 'projectile', 42, 14, 2.6, 40, 4.2, 'Razor wind feather wave'],
+      ['Royal Dive', 'sky-drop', 54, 22, 4.6, 36, 8.2, 'Golden meteor wing slam'],
+      ['Cyclone Wingbeat', 'tornado', 58, 28, 6.5, 28, 9.5, 'Tempest vortex launched outward'],
+      ['Sovereign Griffin', 'transform', 68, 34, 8.5, 26, 11.0, 'Transform into winged Golden Griffin!']
+    ),
+  },
+  {
+    id: 'leviathan-fruit', name: 'Leviathan', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🌊',
+    color: '#0369a1', accent: '#67e8f9', glow: '#0ea5e9', stemColor: '#0c4a6e', motif: 'dragon',
+    value: 14000000, stockPrice: 46000, weight: 1.4,
+    skills: makeSkills('#0284c7', '#a5f3fc',
+      ['Abyssal Hydro', 'beam', 52, 18, 3.3, 46, 5.2, 'Freezing sea pressure beam'],
+      ['Maelstrom Coil', 'tornado', 56, 24, 5.0, 30, 9.5, 'Whirlpool crushing nearby enemies'],
+      ['Glacial Cataclysm', 'freeze-dome', 68, 32, 7.6, 34, 11.5, 'Flash-freeze giant tidal dome'],
+      ['Ancient Leviathan', 'transform', 80, 40, 9.6, 30, 12.5, 'Transform into colossal Frost Sea Dragon!']
+    ),
+  },
+  {
+    id: 'hydra', name: 'Hydra', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🐍',
+    color: '#15803d', accent: '#a855f7', glow: '#4ade80', stemColor: '#14532d', motif: 'dragon',
+    value: 10800000, stockPrice: 39000, weight: 1.9,
+    skills: makeSkills('#16a34a', '#c084fc',
+      ['Venom Spit', 'projectile', 44, 15, 2.7, 42, 4.6, 'Toxic acid serpent glob'],
+      ['Coiling Ambush', 'teleport-strike', 52, 22, 4.5, 32, 7.5, 'Blink behind foe and fang strike'],
+      ['Acid Rainstorm', 'meteor-rain', 66, 30, 7.0, 36, 10.0, 'Venom meteors carpeting the island'],
+      ['Multi-Headed Hydra', 'transform', 72, 36, 8.8, 28, 11.5, 'Transform into 5-crested Venom Hydra!']
+    ),
+  },
+  {
+    id: 'sabertooth', name: 'Sabertooth', rarity: 'Legendary', tierRow: 2, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🐯',
+    color: '#d97706', accent: '#fef3c7', glow: '#fbbf24', stemColor: '#78350f', motif: 'beast',
+    value: 5200000, stockPrice: 28000, weight: 3.8,
+    skills: makeSkills('#d97706', '#fde68a',
+      ['Ivory Fang Dash', 'dash-strike', 38, 14, 2.5, 26, 5.0, 'Blistering primeval predator slash'],
+      ['Primal Roar', 'nova', 44, 20, 4.4, 24, 9.2, 'Shockwave roar knocking back foes'],
+      ['Savanna Pounce', 'sky-drop', 52, 26, 6.0, 34, 8.4, 'Massive downward fang slam'],
+      ['Apex Sabertooth', 'transform', 62, 32, 8.2, 26, 10.2, 'Transform into giant armored Sabertooth!']
+    ),
+  },
+  {
+    id: 'kraken', name: 'Kraken', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🦑',
+    color: '#4c1d95', accent: '#22d3ee', glow: '#8b5cf6', stemColor: '#1e1b4b', motif: 'beast',
+    value: 10200000, stockPrice: 38000, weight: 2.0,
+    skills: makeSkills('#6d28d9', '#22d3ee',
+      ['Tentacle Whip', 'beam', 46, 16, 2.9, 44, 4.5, 'Colossal abyssal lash across field'],
+      ['Ink Vortex', 'tornado', 50, 22, 4.8, 30, 9.0, 'Blinding deep-sea ink whirlpool'],
+      ['Depth Charge', 'nova', 64, 30, 6.8, 28, 11.2, 'Crushing ocean pressure blast'],
+      ['Dread Kraken', 'transform', 74, 38, 9.2, 30, 12.0, 'Transform into multi-tentacle Dread Kraken!']
+    ),
+  },
+  {
+    id: 'solar-phoenix', name: 'Solar Phoenix', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🔥',
+    color: '#ea580c', accent: '#fde047', glow: '#fb923c', stemColor: '#9a3412', motif: 'wing',
+    value: 9800000, stockPrice: 37000, weight: 2.0,
+    skills: makeSkills('#f97316', '#fef08a',
+      ['Sunflare Plume', 'projectile', 44, 15, 2.6, 42, 4.5, 'Radiant solar feather burst'],
+      ['Supernova Dive', 'sky-drop', 56, 24, 4.8, 36, 9.0, 'Crashing star-phoenix strike'],
+      ['Coronal Ring', 'nova', 66, 30, 6.8, 28, 11.5, 'Blinding solar flare shockwave'],
+      ['Ascended Sunbird', 'transform', 72, 36, 8.8, 28, 12.0, 'Transform into Radiant Solar Phoenix!']
+    ),
+  },
+  {
+    id: 'storm-garuda', name: 'Storm Garuda', rarity: 'Legendary', tierRow: 2, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '⚡',
+    color: '#0284c7', accent: '#fde047', glow: '#38bdf8', stemColor: '#075985', motif: 'wing',
+    value: 6400000, stockPrice: 31000, weight: 3.1,
+    skills: makeSkills('#38bdf8', '#fde047',
+      ['Tempest Feather', 'projectile', 40, 14, 2.5, 42, 4.0, 'Lightning-charged razor dart'],
+      ['Thunderclap Swoop', 'dash-strike', 46, 20, 4.0, 30, 6.0, 'Electric air-splitting blitz'],
+      ['Hurricane Judgment', 'meteor-rain', 60, 28, 6.8, 38, 10.0, 'Lightning bolts rain across island'],
+      ['Garuda Avatar', 'transform', 66, 34, 8.4, 26, 11.2, 'Transform into Lightning Storm Garuda!']
+    ),
+  },
+  {
+    id: 'frost-wyrm', name: 'Frost Wyrm', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '❄️',
+    color: '#06b6d4', accent: '#f0f9ff', glow: '#67e8f9', stemColor: '#164e63', motif: 'dragon',
+    value: 11200000, stockPrice: 40000, weight: 1.8,
+    skills: makeSkills('#22d3ee', '#f8fafc',
+      ['Blizzard Fang', 'beam', 48, 17, 3.1, 45, 4.8, 'Absolute-zero draconic ray'],
+      ['Icequake Surge', 'freeze-dome', 56, 24, 5.2, 30, 10.2, 'Encases foes inside frost spikes'],
+      ['Permafrost Storm', 'tornado', 62, 30, 7.0, 32, 10.5, 'Freezing arctic vortex cyclone'],
+      ['Glacial Wyrm', 'transform', 74, 38, 9.2, 30, 12.2, 'Transform into colossal Frost Wyrm!']
+    ),
+  },
+  {
+    id: 'obsidian-ape', name: 'Obsidian Ape', rarity: 'Legendary', tierRow: 2, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🦍',
+    color: '#27272a', accent: '#a855f7', glow: '#c084fc', stemColor: '#09090b', motif: 'beast',
+    value: 5800000, stockPrice: 29000, weight: 3.4,
+    skills: makeSkills('#52525b', '#c084fc',
+      ['Boulder Crush', 'projectile', 42, 14, 2.7, 38, 5.0, 'Hurls blazing obsidian rock'],
+      ['Titan Leap', 'sky-drop', 52, 22, 4.6, 32, 9.0, 'Seismic ape slam fracturing ground'],
+      ['King Pound', 'nova', 58, 28, 6.4, 26, 10.5, 'Ground-shattering shockwave rings'],
+      ['Obsidian Titan', 'transform', 68, 34, 8.6, 28, 11.8, 'Transform into towering Obsidian Gorilla!']
+    ),
+  },
+  {
+    id: 'celestial-fox', name: 'Celestial Fox', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '✨',
+    color: '#f472b6', accent: '#fde047', glow: '#f9a8d4', stemColor: '#be185d', motif: 'kitsune',
+    value: 12800000, stockPrice: 44000, weight: 1.5,
+    skills: makeSkills('#f472b6', '#fef08a',
+      ['Starlight Orb', 'projectile', 48, 15, 2.6, 44, 4.6, 'Homing nebula foxfire sphere'],
+      ['Astral Blink', 'teleport-strike', 54, 22, 4.4, 34, 8.0, 'Vanish through stars & ambush'],
+      ['Galaxy Tail Sweep', 'nova', 68, 30, 6.8, 30, 11.5, 'Nine radiant tails sweep arena'],
+      ['Starlight Nine-Tails', 'transform', 78, 38, 9.0, 30, 12.2, 'Transform into glowing Celestial Fox!']
+    ),
+  },
+  {
+    id: 'shadow-wolf', name: 'Shadow Wolf', rarity: 'Legendary', tierRow: 2, spriteRow: 0, spriteCol: 0, type: 'Beast',
+    useProceduralArt: true, iconSymbol: '🌙',
+    color: '#1e1b4b', accent: '#38bdf8', glow: '#818cf8', stemColor: '#0f172a', motif: 'beast',
+    value: 6800000, stockPrice: 32000, weight: 3.0,
+    skills: makeSkills('#4338ca', '#7dd3fc',
+      ['Eclipse Fang', 'dash-strike', 42, 14, 2.5, 28, 5.2, 'Shadow-step rending bite'],
+      ['Moonlight Howl', 'nova', 48, 22, 4.6, 26, 9.5, 'Chilling dark moon shockwave'],
+      ['Phantom Pack', 'teleport-strike', 58, 28, 6.2, 34, 8.5, 'Multi-angle shadow wolf strikes'],
+      ['Fenrir Eclipse', 'transform', 70, 36, 8.6, 28, 11.5, 'Transform into giant Shadow Wolf!']
+    ),
+  },
+
+  // ── 8 NEW NATURAL & ELEMENTAL FRUITS ────────────────────────────────────
+  {
+    id: 'solar', name: 'Solar', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Elemental',
+    useProceduralArt: true, iconSymbol: '☀️', elementalDodge: true,
+    color: '#f59e0b', accent: '#fef08a', glow: '#fde047', stemColor: '#b45309', motif: 'star',
+    value: 9500000, stockPrice: 36500, weight: 2.1,
+    skills: makeSkills('#f59e0b', '#ffffff',
+      ['Sun Spear', 'beam', 48, 16, 2.9, 46, 4.4, 'Blinding ray of pure daylight'],
+      ['Flare Burst', 'nova', 52, 22, 4.6, 26, 9.5, 'Superheated solar corona ring'],
+      ['Corona Rain', 'meteor-rain', 66, 30, 7.0, 38, 10.2, 'Mini suns raining from zenith'],
+      ['Daybreak Supernova', 'sky-drop', 78, 38, 9.4, 34, 13.0, 'Colossal miniature sun impact!']
+    ),
+  },
+  {
+    id: 'void', name: 'Void', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Elemental',
+    useProceduralArt: true, iconSymbol: '🕳️', elementalDodge: true,
+    color: '#09090b', accent: '#c084fc', glow: '#a855f7', stemColor: '#3b0764', motif: 'portal',
+    value: 11800000, stockPrice: 42000, weight: 1.7,
+    skills: makeSkills('#581c87', '#e879f9',
+      ['Null Lance', 'beam', 50, 17, 3.0, 46, 4.8, 'Erasure beam tearing spacetime'],
+      ['Singularity', 'tornado', 58, 24, 5.0, 30, 10.2, 'Black hole dragging foes together'],
+      ['Event Horizon', 'teleport-strike', 66, 30, 6.8, 36, 9.0, 'Warp behind foe and collapse space'],
+      ['Infinite Oblivion', 'nova', 82, 40, 9.6, 30, 13.5, 'Cataclysmic dark void implosion!']
+    ),
+  },
+  {
+    id: 'eclipse', name: 'Eclipse', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Natural',
+    useProceduralArt: true, iconSymbol: '🌒',
+    color: '#1e1b4b', accent: '#fb923c', glow: '#f97316', stemColor: '#020617', motif: 'star',
+    value: 8900000, stockPrice: 35000, weight: 2.3,
+    skills: makeSkills('#312e81', '#fb923c',
+      ['Dusk Blade', 'projectile', 44, 15, 2.7, 42, 4.4, 'Twin sun-moon crescent slash'],
+      ['Umbra Surge', 'dash-strike', 50, 22, 4.4, 30, 6.0, 'Blinding eclipse blitz cut'],
+      ['Solar Eclipse', 'freeze-dome', 62, 30, 6.8, 32, 11.0, 'Freeze foes in total darkness'],
+      ['Astral Convergence', 'meteor-rain', 74, 36, 9.0, 38, 11.2, 'Black sun & fire meteors descend!']
+    ),
+  },
+  {
+    id: 'plasma', name: 'Plasma', rarity: 'Legendary', tierRow: 2, spriteRow: 0, spriteCol: 0, type: 'Elemental',
+    useProceduralArt: true, iconSymbol: '⚛️', elementalDodge: true,
+    color: '#ec4899', accent: '#22d3ee', glow: '#f472b6', stemColor: '#831843', motif: 'lightning',
+    value: 5600000, stockPrice: 28500, weight: 3.5,
+    skills: makeSkills('#ec4899', '#22d3ee',
+      ['Ion Cannon', 'beam', 42, 15, 2.8, 44, 4.2, 'Focused neon plasma discharge'],
+      ['Arc Chain', 'projectile', 46, 20, 4.0, 40, 4.6, 'Overcharged plasma orb volley'],
+      ['Fusion Pulse', 'nova', 56, 26, 6.2, 26, 10.2, 'High-energy magnetic shockwave'],
+      ['Reactor Meltdown', 'sky-drop', 68, 34, 8.6, 34, 12.0, 'Drop a superheated plasma core!']
+    ),
+  },
+  {
+    id: 'nebula', name: 'Nebula', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Elemental',
+    useProceduralArt: true, iconSymbol: '🌌', elementalDodge: true,
+    color: '#4f46e5', accent: '#38bdf8', glow: '#a855f7', stemColor: '#1e1b4b', motif: 'star',
+    value: 10500000, stockPrice: 38500, weight: 1.9,
+    skills: makeSkills('#6366f1', '#f472b6',
+      ['Comet Dart', 'projectile', 44, 14, 2.6, 44, 4.5, 'Streaking starlight comet bolt'],
+      ['Cosmic Spiral', 'tornado', 54, 24, 4.8, 30, 9.8, 'Swirling purple stardust galaxy'],
+      ['Pulsar Beam', 'beam', 64, 30, 6.6, 48, 5.2, 'Piercing deep-space gamma ray'],
+      ['Star Cluster Fall', 'meteor-rain', 76, 38, 9.2, 40, 11.5, 'Rain an entire galaxy onto foes!']
+    ),
+  },
+  {
+    id: 'chrono', name: 'Chrono', rarity: 'Mythical', tierRow: 1, spriteRow: 0, spriteCol: 0, type: 'Natural',
+    useProceduralArt: true, iconSymbol: '⏳',
+    color: '#0ea5e9', accent: '#facc15', glow: '#7dd3fc', stemColor: '#0c4a6e', motif: 'rubik',
+    value: 9400000, stockPrice: 36000, weight: 2.1,
+    skills: makeSkills('#0ea5e9', '#facc15',
+      ['Hour Hand', 'projectile', 42, 14, 2.6, 42, 4.2, 'Golden clock-blade slice'],
+      ['Time Stop', 'freeze-dome', 52, 24, 5.4, 30, 11.0, 'Halt every enemy inside dome'],
+      ['Chrono Rewind', 'teleport-strike', 58, 26, 5.8, 34, 8.2, 'Rewind space to strike foe'],
+      ['Epoch Collapse', 'nova', 72, 36, 9.0, 28, 12.2, 'Shatter timelines in massive pulse!']
+    ),
+  },
+  {
+    id: 'storm', name: 'Storm', rarity: 'Legendary', tierRow: 2, spriteRow: 0, spriteCol: 0, type: 'Elemental',
+    useProceduralArt: true, iconSymbol: '🌩️', elementalDodge: true,
+    color: '#334155', accent: '#38bdf8', glow: '#94a3b8', stemColor: '#0f172a', motif: 'cloud',
+    value: 4900000, stockPrice: 26500, weight: 4.0,
+    skills: makeSkills('#475569', '#7dd3fc',
+      ['Squall Strike', 'projectile', 38, 13, 2.4, 40, 4.2, 'Wind-and-rain crackling bolt'],
+      ['Eye of Hurricane', 'tornado', 48, 20, 4.4, 30, 9.6, 'Huge swirling thunder cyclone'],
+      ['Flash Flood', 'beam', 54, 26, 5.8, 44, 5.0, 'Charged monsoon torrent beam'],
+      ['Supercell Fury', 'meteor-rain', 66, 34, 8.4, 38, 10.8, 'Relentless hail & thunder strikes!']
+    ),
+  },
+  {
+    id: 'mirage', name: 'Mirage', rarity: 'Rare', tierRow: 3, spriteRow: 0, spriteCol: 0, type: 'Natural',
+    useProceduralArt: true, iconSymbol: '🪞',
+    color: '#14b8a6', accent: '#fef08a', glow: '#2dd4bf', stemColor: '#115e59', motif: 'portal',
+    value: 3200000, stockPrice: 19500, weight: 6.2,
+    skills: makeSkills('#14b8a6', '#fde68a',
+      ['Prism Shard', 'projectile', 32, 12, 2.2, 38, 4.0, 'Refracting glass light dart'],
+      ['Phantom Shift', 'teleport-strike', 40, 18, 3.8, 30, 7.2, 'Blink illusion decoy strike'],
+      ['Sand Mirage', 'tornado', 46, 22, 5.2, 26, 8.8, 'Shimmering desert illusion vortex'],
+      ['Hall of Mirrors', 'nova', 56, 30, 7.8, 24, 10.8, 'Shatter illusions for massive burst!']
+    ),
+  },
 ];
 
 export const FRUIT_BY_ID: Record<string, BloxFruitDef> = Object.fromEntries(
   BLOX_FRUITS.map((f) => [f.id, f])
 );
 
-// ── Iconic Blox Fruits Swords ──────────────────────────────────────────────
+// ── Iconic Blox Fruits Swords (21 Total!) ──────────────────────────────────
 export const SWORDS: SwordDef[] = [
   { id: 'cutlass', name: 'Cutlass', rarity: 'Common', price: 0, damageBonus: 0, rangeBonus: 0, bladeColor: '#cbd5e1', guardColor: '#d97706', length: 2.1, desc: 'Classic pirate starter blade.' },
   { id: 'katana', name: 'Katana', rarity: 'Common', price: 1000, damageBonus: 8, rangeBonus: 0.6, bladeColor: '#e2e8f0', guardColor: '#1e293b', length: 2.45, desc: 'Crisp steel katana with swift reach.' },
@@ -1093,22 +1353,44 @@ export const SWORDS: SwordDef[] = [
   { id: 'bisento', name: 'Bisento', rarity: 'Legendary', price: 24000, damageBonus: 54, rangeBonus: 2.4, bladeColor: '#e0f2fe', guardColor: '#facc15', length: 3.3, desc: 'Towering polearm wielded by legends.' },
   { id: 'saber', name: 'Saber', rarity: 'Legendary', price: 35000, damageBonus: 68, rangeBonus: 2.2, bladeColor: '#facc15', guardColor: '#1e293b', length: 2.9, desc: 'Shanks-inspired golden crescent blade.' },
   { id: 'pole', name: 'Pole (Thunder)', rarity: 'Mythical', price: 52000, damageBonus: 86, rangeBonus: 2.8, bladeColor: '#38bdf8', guardColor: '#facc15', length: 3.4, desc: 'Crackling Thunder God lightning staff!' },
+  // Sea 2 & Sea 3 Swords
+  { id: 'rengoku', name: 'Rengoku', rarity: 'Legendary', price: 62000, damageBonus: 98, rangeBonus: 2.7, bladeColor: '#ef4444', guardColor: '#facc15', length: 3.0, desc: 'Blazing crimson katana forged in flame.' },
+  { id: 'shisui', name: 'Shisui', rarity: 'Legendary', price: 68000, damageBonus: 105, rangeBonus: 2.8, bladeColor: '#1e293b', guardColor: '#a855f7', length: 3.0, desc: 'Legendary black blade with purple edge.' },
+  { id: 'saddi', name: 'Saddi', rarity: 'Legendary', price: 68000, damageBonus: 104, rangeBonus: 2.7, bladeColor: '#38bdf8', guardColor: '#0f172a', length: 2.95, desc: 'Swift blue-sheen wind-slicing katana.' },
+  { id: 'wando', name: 'Wando', rarity: 'Legendary', price: 68000, damageBonus: 106, rangeBonus: 2.8, bladeColor: '#4ade80', guardColor: '#166534', length: 2.95, desc: 'Emerald-tempered Sea 2 master blade.' },
+  { id: 'midnight-blade', name: 'Midnight Blade', rarity: 'Legendary', price: 75000, damageBonus: 112, rangeBonus: 2.9, bladeColor: '#312e81', guardColor: '#38bdf8', length: 3.1, desc: 'Spectral blade forged inside Cursed Ship.' },
+  { id: 'dragon-trident', name: 'Dragon Trident', rarity: 'Legendary', price: 82000, damageBonus: 118, rangeBonus: 3.1, bladeColor: '#0ea5e9', guardColor: '#22d3ee', length: 3.45, desc: 'Tidal 3-prong polearm summoning waves.' },
+  { id: 'true-triple-katana', name: 'True Triple Katana', rarity: 'Mythical', price: 115000, damageBonus: 138, rangeBonus: 3.3, bladeColor: '#a855f7', guardColor: '#facc15', dual: true, length: 3.25, desc: 'Shisui, Saddi & Wando fused as one!' },
+  { id: 'spikey-trident', name: 'Spikey Trident', rarity: 'Mythical', price: 125000, damageBonus: 146, rangeBonus: 3.5, bladeColor: '#f472b6', guardColor: '#881337', length: 3.5, desc: 'Barbed crimson dough-king trident.' },
+  { id: 'hallow-scythe', name: 'Hallow Scythe', rarity: 'Mythical', price: 138000, damageBonus: 158, rangeBonus: 3.6, bladeColor: '#f97316', guardColor: '#1c1917', length: 3.7, desc: 'Fiery Soul Reaper scythe of Haunted Castle.' },
+  { id: 'dark-blade', name: 'Dark Blade', rarity: 'Mythical', price: 155000, damageBonus: 170, rangeBonus: 3.7, bladeColor: '#22c55e', guardColor: '#facc15', length: 3.85, desc: 'Giant emerald-flamed Supreme Great Blade!' },
+  { id: 'fox-lamp', name: 'Fox Lamp', rarity: 'Mythical', price: 165000, damageBonus: 178, rangeBonus: 3.5, bladeColor: '#38bdf8', guardColor: '#f472b6', length: 3.3, desc: 'Mystic blue foxfire katana of the Shrine.' },
+  { id: 'shark-anchor', name: 'Shark Anchor', rarity: 'Mythical', price: 185000, damageBonus: 192, rangeBonus: 3.6, bladeColor: '#0284c7', guardColor: '#67e8f9', length: 3.65, desc: 'Colossal oceanic sea-terror anchor blade.' },
+  { id: 'cursed-dual-katana', name: 'Cursed Dual Katana', rarity: 'Mythical', price: 210000, damageBonus: 215, rangeBonus: 3.9, bladeColor: '#ef4444', guardColor: '#fde047', dual: true, length: 3.45, desc: 'Ultimate twin cursed blades of Sea 3!' },
 ];
 
 export const SWORD_BY_ID: Record<string, SwordDef> = Object.fromEntries(SWORDS.map((s) => [s.id, s]));
 
-// ── Iconic Blox Fruits Fighting Styles ─────────────────────────────────────
+// ── Iconic Blox Fruits Fighting Styles (12 Total!) ─────────────────────────
 export const FIGHTING_STYLES: FightingStyleDef[] = [
   { id: 'combat', name: 'Combat', price: 0, damageMult: 1.0, speedMult: 1.0, color: '#cbd5e1', accent: '#64748b', desc: 'Balanced starter punches & kicks.' },
   { id: 'dark-step', name: 'Dark Step', price: 4000, damageMult: 1.24, speedMult: 1.15, color: '#f97316', accent: '#facc15', desc: 'Blazing ignited whirlwind kicks.' },
   { id: 'electric', name: 'Electric', price: 9500, damageMult: 1.4, speedMult: 1.25, color: '#38bdf8', accent: '#e0f2fe', desc: 'High-voltage lightning strikes.' },
   { id: 'water-kung-fu', name: 'Water Kung Fu', price: 16500, damageMult: 1.58, speedMult: 1.22, color: '#0ea5e9', accent: '#67e8f9', desc: 'Tidal palm bursts & surging speed.' },
   { id: 'dragon-breath', name: 'Dragon Breath', price: 28000, damageMult: 1.85, speedMult: 1.28, color: '#22c55e', accent: '#facc15', desc: 'Emerald-gold draconic claw mastery.' },
+  // Sea 2 & Sea 3 Master Fighting Styles
+  { id: 'superhuman', name: 'Superhuman', price: 42000, damageMult: 2.08, speedMult: 1.35, color: '#a855f7', accent: '#f8fafc', desc: 'Overcharged martial arts fusion.' },
+  { id: 'death-step', name: 'Death Step', price: 54000, damageMult: 2.25, speedMult: 1.38, color: '#dc2626', accent: '#fb923c', desc: 'Hellfire vermilion kick barrage.' },
+  { id: 'sharkman-karate', name: 'Sharkman Karate', price: 58000, damageMult: 2.32, speedMult: 1.4, color: '#0284c7', accent: '#67e8f9', desc: 'Abyssal tide-crushing karate palms.' },
+  { id: 'electric-claw', name: 'Electric Claw', price: 66000, damageMult: 2.48, speedMult: 1.46, color: '#38bdf8', accent: '#fde047', desc: 'Blinding lightning-dash claw flurry.' },
+  { id: 'dragon-talon', name: 'Dragon Talon', price: 78000, damageMult: 2.65, speedMult: 1.44, color: '#f97316', accent: '#fde047', desc: 'Emperor scorched dragon-claw style.' },
+  { id: 'sanguine-art', name: 'Sanguine Art', price: 96000, damageMult: 2.9, speedMult: 1.48, color: '#be123c', accent: '#fb7185', desc: 'Crimson life-draining Leviathan art!' },
+  { id: 'godhuman', name: 'Godhuman', price: 120000, damageMult: 3.2, speedMult: 1.56, color: '#fde047', accent: '#ffffff', desc: 'Absolute pinnacle of all fighting arts!' },
 ];
 
 export const STYLE_BY_ID: Record<string, FightingStyleDef> = Object.fromEntries(FIGHTING_STYLES.map((s) => [s.id, s]));
 
-// ── Iconic Accessories (visible 3D gear on avatar!) ────────────────────────
+// ── Iconic Accessories (12 Total, visible 3D gear on avatar!) ─────────────
 export const ACCESSORIES: AccessoryDef[] = [
   { id: 'black-cape', name: 'Black Cape', price: 3000, color: '#0f172a', accent: '#334155', slot: 'cape', hpBonus: 65, dmgMult: 1.06, speedMult: 1.04, desc: 'Flowing dark pirate captain cape.' },
   { id: 'cool-shades', name: 'Cool Shades', price: 7500, color: '#09090b', accent: '#f43f5e', slot: 'glasses', hpBonus: 80, dmgMult: 1.12, speedMult: 1.08, desc: '+12% Damage & crimson flair.' },
@@ -1116,6 +1398,13 @@ export const ACCESSORIES: AccessoryDef[] = [
   { id: 'warrior-helmet', name: 'Warrior Helmet', price: 11000, color: '#991b1b', accent: '#facc15', slot: 'hat', hpBonus: 180, dmgMult: 1.1, speedMult: 1.0, desc: 'Roman Colosseum gladiator helm.' },
   { id: 'usoap-hat', name: "Usoap's Hat", price: 5000, color: '#92400e', accent: '#facc15', slot: 'hat', hpBonus: 60, dmgMult: 1.08, speedMult: 1.12, desc: 'Sharp marksman hat (+12% Speed).' },
   { id: 'santa-hat', name: 'Festive Crown', price: 14000, color: '#dc2626', accent: '#ffffff', slot: 'hat', hpBonus: 160, dmgMult: 1.15, speedMult: 1.1, desc: 'Royal crimson helm with fluffy trim.' },
+  // Sea 2 & Sea 3 Accessories
+  { id: 'hunter-cape', name: 'Hunter Cape', price: 22000, color: '#7f1d1d', accent: '#f97316', slot: 'cape', hpBonus: 260, dmgMult: 1.18, speedMult: 1.2, desc: 'Sea 3 elite bounty hunter mantle.' },
+  { id: 'pale-scarf', name: 'Pale Scarf', price: 32000, color: '#f8fafc', accent: '#cbd5e1', slot: 'cape', hpBonus: 280, dmgMult: 1.25, speedMult: 1.18, desc: 'Dough Prince scarf (+25% Damage!).' },
+  { id: 'valkyrie-helm', name: 'Valkyrie Helm', price: 42000, color: '#facc15', accent: '#38bdf8', slot: 'hat', hpBonus: 360, dmgMult: 1.22, speedMult: 1.16, desc: 'Winged golden helm of Sea 3 legends.' },
+  { id: 'dark-coat', name: 'Dark Coat', price: 52000, color: '#09090b', accent: '#a855f7', slot: 'cape', hpBonus: 420, dmgMult: 1.28, speedMult: 1.22, desc: 'Emperor cloak pulsing dark energy!' },
+  { id: 'kitsune-ribbon', name: 'Kitsune Ribbon', price: 58000, color: '#38bdf8', accent: '#f472b6', slot: 'cape', hpBonus: 380, dmgMult: 1.26, speedMult: 1.32, desc: 'Blazing foxfire sash (+32% Speed!).' },
+  { id: 'leviathan-crown', name: 'Leviathan Crown', price: 68000, color: '#0284c7', accent: '#a5f3fc', slot: 'hat', hpBonus: 500, dmgMult: 1.32, speedMult: 1.22, desc: 'Mythic sea-king crown forged in ice!' },
 ];
 
 export const ACCESSORY_BY_ID: Record<string, AccessoryDef> = Object.fromEntries(ACCESSORIES.map((a) => [a.id, a]));
@@ -1126,6 +1415,12 @@ export const BLOX_CODES: Record<string, { beli: number; fragments: number; xp: n
   DRAGON2026: { beli: 20000, fragments: 600, xp: 1200, label: '+$20,000 Beli · +600 Fragments · +1,200 XP' },
   FREESPIN: { beli: 3500, fragments: 150, xp: 300, label: '+$3,500 Beli · +150 Fragments · +300 XP' },
   BLOXKING: { beli: 35000, fragments: 1000, xp: 2000, label: '+$35,000 Beli · +1,000 Fragments · +2,000 XP' },
+  SEA2KING: { beli: 45000, fragments: 1200, xp: 3000, label: '+$45,000 Beli · +1,200 Fragments · +3,000 XP' },
+  SEA3GOD: { beli: 85000, fragments: 2000, xp: 5500, label: '+$85,000 Beli · +2,000 Fragments · +5,500 XP' },
+  BEASTPACK: { beli: 55000, fragments: 1500, xp: 2800, label: '+$55,000 Beli · +1,500 Fragments · +2,800 XP' },
+  NEWFRUITS: { beli: 40000, fragments: 1000, xp: 2200, label: '+$40,000 Beli · +1,000 Fragments · +2,200 XP' },
+  DRACORACE: { beli: 50000, fragments: 1600, xp: 2600, label: '+$50,000 Beli · +1,600 Fragments · +2,600 XP' },
+  ALLSWORDS: { beli: 120000, fragments: 2500, xp: 4000, label: '+$120,000 Beli · +2,500 Fragments · +4,000 XP' },
 };
 
 export function getBountyTitle(bounty: number): string {
@@ -1139,12 +1434,19 @@ export function getBountyTitle(bounty: number): string {
 }
 
 export const RACES: RaceDef[] = [
-  { id: 'human', name: 'Human', rarity: 'Common', weight: 32, color: '#94a3b8', accent: '#facc15', buffs: '+12% All Damage', speedMult: 1.0, jumpMult: 1.0, damageMult: 1.12, defenseMult: 1.0, swimImmune: false, lifesteal: 0, energyRegenMult: 1.0, maxAirJumps: 1 },
-  { id: 'shark', name: 'Shark', rarity: 'Common', weight: 22, color: '#0284c7', accent: '#38bdf8', buffs: 'Swim Immune · -25% Damage Taken', speedMult: 1.02, jumpMult: 1.0, damageMult: 1.0, defenseMult: 0.75, swimImmune: true, lifesteal: 0, energyRegenMult: 1.05, maxAirJumps: 1 },
-  { id: 'angel', name: 'Angel', rarity: 'Common', weight: 20, color: '#fef08a', accent: '#ffffff', buffs: 'Triple Air Jump · Higher Leap', speedMult: 1.05, jumpMult: 1.24, damageMult: 1.0, defenseMult: 0.94, swimImmune: false, lifesteal: 0, energyRegenMult: 1.15, maxAirJumps: 3 },
-  { id: 'rabbit', name: 'Rabbit', rarity: 'Common', weight: 20, color: '#f8fafc', accent: '#f472b6', buffs: '+40% Move & Dash Speed', speedMult: 1.4, jumpMult: 1.12, damageMult: 1.0, defenseMult: 1.0, swimImmune: false, lifesteal: 0, energyRegenMult: 1.15, maxAirJumps: 2 },
-  { id: 'cyborg', name: 'Cyborg', rarity: 'Rare', weight: 10, color: '#38bdf8', accent: '#e879f9', buffs: '+18% Defense · +45% Energy Regen', speedMult: 1.08, jumpMult: 1.05, damageMult: 1.08, defenseMult: 0.82, swimImmune: false, lifesteal: 0, energyRegenMult: 1.45, maxAirJumps: 2 },
-  { id: 'ghoul', name: 'Ghoul', rarity: 'Legendary', weight: 8, color: '#ef4444', accent: '#a855f7', buffs: '14% Life Leech · +22% Speed', speedMult: 1.22, jumpMult: 1.08, damageMult: 1.1, defenseMult: 0.92, swimImmune: false, lifesteal: 0.14, energyRegenMult: 1.2, maxAirJumps: 2 },
+  { id: 'human', name: 'Human', rarity: 'Common', weight: 28, color: '#94a3b8', accent: '#facc15', buffs: '+12% All Damage', speedMult: 1.0, jumpMult: 1.0, damageMult: 1.12, defenseMult: 1.0, swimImmune: false, lifesteal: 0, energyRegenMult: 1.0, maxAirJumps: 1 },
+  { id: 'shark', name: 'Shark', rarity: 'Common', weight: 20, color: '#0284c7', accent: '#38bdf8', buffs: 'Swim Immune · -25% Damage Taken', speedMult: 1.02, jumpMult: 1.0, damageMult: 1.0, defenseMult: 0.75, swimImmune: true, lifesteal: 0, energyRegenMult: 1.05, maxAirJumps: 1 },
+  { id: 'angel', name: 'Angel', rarity: 'Common', weight: 18, color: '#fef08a', accent: '#ffffff', buffs: 'Triple Air Jump · Higher Leap', speedMult: 1.05, jumpMult: 1.24, damageMult: 1.0, defenseMult: 0.94, swimImmune: false, lifesteal: 0, energyRegenMult: 1.15, maxAirJumps: 3 },
+  { id: 'rabbit', name: 'Rabbit', rarity: 'Common', weight: 18, color: '#f8fafc', accent: '#f472b6', buffs: '+40% Move & Dash Speed', speedMult: 1.4, jumpMult: 1.12, damageMult: 1.0, defenseMult: 1.0, swimImmune: false, lifesteal: 0, energyRegenMult: 1.15, maxAirJumps: 2 },
+  { id: 'cyborg', name: 'Cyborg', rarity: 'Rare', weight: 12, color: '#38bdf8', accent: '#e879f9', buffs: '+18% Defense · +45% Energy Regen', speedMult: 1.08, jumpMult: 1.05, damageMult: 1.08, defenseMult: 0.82, swimImmune: false, lifesteal: 0, energyRegenMult: 1.45, maxAirJumps: 2 },
+  { id: 'ghoul', name: 'Ghoul', rarity: 'Rare', weight: 10, color: '#ef4444', accent: '#a855f7', buffs: '14% Life Leech · +22% Speed', speedMult: 1.22, jumpMult: 1.08, damageMult: 1.1, defenseMult: 0.92, swimImmune: false, lifesteal: 0.14, energyRegenMult: 1.2, maxAirJumps: 2 },
+  // 6 NEW RACES (12 Total!)
+  { id: 'draco', name: 'Draco', rarity: 'Legendary', weight: 7, color: '#16a34a', accent: '#facc15', buffs: 'Dragon Wings · +28% DMG · 4 Air Jumps', speedMult: 1.26, jumpMult: 1.26, damageMult: 1.28, defenseMult: 0.84, swimImmune: false, lifesteal: 0.06, energyRegenMult: 1.35, maxAirJumps: 4 },
+  { id: 'oni', name: 'Oni', rarity: 'Legendary', weight: 7, color: '#dc2626', accent: '#fde047', buffs: 'Demon Horns · +35% DMG · -20% Taken', speedMult: 1.16, jumpMult: 1.12, damageMult: 1.35, defenseMult: 0.8, swimImmune: false, lifesteal: 0.08, energyRegenMult: 1.25, maxAirJumps: 2 },
+  { id: 'leviathan', name: 'Leviathan', rarity: 'Legendary', weight: 7, color: '#0369a1', accent: '#67e8f9', buffs: 'Swim Immune · -38% Taken · +20% DMG', speedMult: 1.18, jumpMult: 1.1, damageMult: 1.2, defenseMult: 0.62, swimImmune: true, lifesteal: 0.06, energyRegenMult: 1.35, maxAirJumps: 2 },
+  { id: 'celestial', name: 'Celestial', rarity: 'Legendary', weight: 6, color: '#fef08a', accent: '#38bdf8', buffs: 'Radiant Halo · 5 Air Jumps · +65% Energy', speedMult: 1.32, jumpMult: 1.35, damageMult: 1.24, defenseMult: 0.82, swimImmune: false, lifesteal: 0.08, energyRegenMult: 1.65, maxAirJumps: 5 },
+  { id: 'vampire', name: 'Vampire', rarity: 'Rare', weight: 9, color: '#881337', accent: '#f43f5e', buffs: 'Bat Wings · 24% Life Leech · +32% Speed', speedMult: 1.32, jumpMult: 1.18, damageMult: 1.18, defenseMult: 0.88, swimImmune: false, lifesteal: 0.24, energyRegenMult: 1.3, maxAirJumps: 3 },
+  { id: 'titan', name: 'Titan', rarity: 'Legendary', weight: 7, color: '#f59e0b', accent: '#e2e8f0', buffs: 'Colossal Armor · -34% Taken · +32% DMG', speedMult: 1.08, jumpMult: 1.12, damageMult: 1.32, defenseMult: 0.66, swimImmune: false, lifesteal: 0.04, energyRegenMult: 1.2, maxAirJumps: 2 },
 ];
 
 export const RACE_BY_ID: Record<RaceId, RaceDef> = Object.fromEntries(RACES.map((r) => [r.id, r])) as Record<RaceId, RaceDef>;
@@ -1154,9 +1456,61 @@ export const BOATS: BoatDef[] = [
   { id: 'sloop', name: 'Sloop', price: 1500, speed: 38, turnSpeed: 2.15, hullColor: '#6b3416', trimColor: '#f59e0b', sailColor: '#fef3c7', lanternColor: '#fb923c', size: 1.32, desc: 'Fast merchant ship built for island hopping.' },
   { id: 'brigantine', name: 'Brigantine', price: 7500, speed: 48, turnSpeed: 1.95, hullColor: '#3f2213', trimColor: '#facc15', sailColor: '#e0f2fe', lanternColor: '#38bdf8', size: 1.65, desc: 'Twin-mast pirate cruiser with gilded bow.' },
   { id: 'miracle', name: 'Miracle Ship', price: 22000, speed: 60, turnSpeed: 2.45, hullColor: '#1e1b4b', trimColor: '#facc15', sailColor: '#fdf4ff', lanternColor: '#c084fc', size: 1.85, desc: 'Mythical flagship cutting cleanly through waves.' },
+  // 5 NEW BOATS
+  { id: 'lantern', name: 'Lantern Boat', price: 32000, speed: 68, turnSpeed: 2.6, hullColor: '#7c2d12', trimColor: '#fde047', sailColor: '#ffedd5', lanternColor: '#fb923c', size: 1.45, desc: 'Glowing spirit lantern skimmer built for speed.' },
+  { id: 'guardian', name: 'Guardian Ship', price: 46000, speed: 74, turnSpeed: 2.35, hullColor: '#0f172a', trimColor: '#38bdf8', sailColor: '#e0f2fe', lanternColor: '#0ea5e9', size: 2.0, desc: 'Armored Sea 2 naval cruiser.' },
+  { id: 'beast-hunter', name: 'Beast Hunter', price: 64000, speed: 82, turnSpeed: 2.4, hullColor: '#1e293b', trimColor: '#ef4444', sailColor: '#fee2e2', lanternColor: '#f97316', size: 2.15, desc: 'Heavy Sea Beast & Leviathan war galley!' },
+  { id: 'kitsune-shrine', name: 'Kitsune Shrine Vessel', price: 82000, speed: 92, turnSpeed: 2.75, hullColor: '#1e1b4b', trimColor: '#38bdf8', sailColor: '#fdf2f8', lanternColor: '#f472b6', size: 1.95, desc: 'Azure foxfire vessel gliding over waves.' },
+  { id: 'celestial-galleon', name: 'Celestial Galleon', price: 110000, speed: 105, turnSpeed: 2.8, hullColor: '#451a03', trimColor: '#facc15', sailColor: '#fef9c3', lanternColor: '#fde047', size: 2.35, desc: 'Radiant golden flagship of Sea 3 emperors!' },
 ];
 
 export const BOAT_BY_ID: Record<string, BoatDef> = Object.fromEntries(BOATS.map((b) => [b.id, b]));
+
+export const SEA_INFO: Record<1 | 2 | 3, {
+  id: 1 | 2 | 3;
+  name: string;
+  subtitle: string;
+  levelRange: string;
+  oceanColor: string;
+  fogColor: string;
+  skyTop: string;
+  skyHorizon: string;
+  accent: string;
+}> = {
+  1: {
+    id: 1,
+    name: 'First Sea',
+    subtitle: 'East Blue Archipelago',
+    levelRange: 'Lv. 1–700',
+    oceanColor: '#0f73b8',
+    fogColor: '#90d0ff',
+    skyTop: '#1666c9',
+    skyHorizon: '#a8e4ff',
+    accent: '#38bdf8',
+  },
+  2: {
+    id: 2,
+    name: 'Second Sea',
+    subtitle: 'Dressrosa & Cursed Waters',
+    levelRange: 'Lv. 700–1500',
+    oceanColor: '#0d5e85',
+    fogColor: '#84b8cc',
+    skyTop: '#312e81',
+    skyHorizon: '#fda4af',
+    accent: '#f472b6',
+  },
+  3: {
+    id: 3,
+    name: 'Third Sea',
+    subtitle: 'Emperors of the New World',
+    levelRange: 'Lv. 1500–2550',
+    oceanColor: '#172554',
+    fogColor: '#6d5e8f',
+    skyTop: '#0f172a',
+    skyHorizon: '#fb923c',
+    accent: '#facc15',
+  },
+};
 
 export const ISLANDS: IslandDef[] = [
   {
@@ -1256,12 +1610,140 @@ export const ISLANDS: IslandDef[] = [
     enemy: { id: 'galley-pirate', name: 'Galley Captain', level: 650, hp: 2800, damage: 82, xp: 1700, beli: 4800, bounty: 52000, bodyColor: '#0f172a', accentColor: '#38bdf8', scale: 1.15, count: 6 },
     boss: { id: 'cyborg-boss', name: 'Cyborg King', level: 700, hp: 6800, damage: 98, xp: 5500, beli: 26000, bounty: 280000, isBoss: true, bodyColor: '#0ea5e9', accentColor: '#f43f5e', scale: 1.92, count: 1 },
   },
+
+  // ── SECOND SEA (6 Islands · Lv. 700–1500) ───────────────────────────────
+  {
+    id: 'kingdom-of-rose', name: 'Kingdom of Rose', theme: 'colosseum', sea: 2,
+    x: 0, z: 0, y: 2.8, radius: 66, levelRange: 'Lv. 700–850', recommendedLevel: 700,
+    groundColor: '#84cc16', beachColor: '#fde68a', cliffColor: '#78716c', accentColor: '#ec4899',
+    dockAngle: Math.PI * 0.5,
+    hasFruitDealer: true, hasBoatDealer: true, hasRaceDealer: true, hasSwordDealer: true, hasStyleTeacher: true,
+    questKills: 5, questRewardXp: 7800, questRewardBeli: 28000,
+    enemy: { id: 'raider', name: 'Rose Raider', level: 725, hp: 3200, damage: 92, xp: 2200, beli: 6200, bounty: 68000, bodyColor: '#be185d', accentColor: '#facc15', scale: 1.12, count: 6 },
+    boss: { id: 'jeremy-boss', name: 'Jeremy', level: 850, hp: 8500, damage: 112, xp: 7500, beli: 34000, bounty: 360000, isBoss: true, bodyColor: '#ec4899', accentColor: '#f8fafc', scale: 1.75, count: 1 },
+  },
+  {
+    id: 'green-zone', name: 'Green Zone', theme: 'jungle', sea: 2,
+    x: -182, z: -136, y: 3.4, radius: 64, levelRange: 'Lv. 875–950', recommendedLevel: 875,
+    groundColor: '#15803d', beachColor: '#d9f99d', cliffColor: '#3f6212', accentColor: '#4ade80',
+    dockAngle: Math.PI * 0.25,
+    hasBoatDealer: true, hasSwordDealer: true,
+    questKills: 5, questRewardXp: 9600, questRewardBeli: 34000,
+    enemy: { id: 'marine-lt', name: 'Marine Lieutenant', level: 875, hp: 3900, damage: 106, xp: 2800, beli: 7800, bounty: 82000, bodyColor: '#166534', accentColor: '#facc15', scale: 1.12, count: 6 },
+    boss: { id: 'fajita-boss', name: 'Fajita', level: 925, hp: 10200, damage: 124, xp: 9200, beli: 42000, bounty: 440000, isBoss: true, bodyColor: '#581c87', accentColor: '#c084fc', scale: 1.82, count: 1 },
+  },
+  {
+    id: 'hot-and-cold', name: 'Hot & Cold', theme: 'magma', sea: 2,
+    x: 196, z: -128, y: 3.6, radius: 66, levelRange: 'Lv. 1100–1250', recommendedLevel: 1100,
+    groundColor: '#7c2d12', beachColor: '#bae6fd', cliffColor: '#1c1917', accentColor: '#38bdf8',
+    dockAngle: Math.PI * 0.72,
+    hasFruitDealer: true, hasBoatDealer: true, hasStyleTeacher: true,
+    questKills: 5, questRewardXp: 12400, questRewardBeli: 42000,
+    enemy: { id: 'lava-pirate', name: 'Lava Pirate', level: 1175, hp: 4900, damage: 122, xp: 3600, beli: 9600, bounty: 105000, bodyColor: '#ea580c', accentColor: '#38bdf8', scale: 1.15, count: 6 },
+    boss: { id: 'smoke-admiral', name: 'Smoke Admiral', level: 1150, hp: 13000, damage: 140, xp: 11800, beli: 52000, bounty: 560000, isBoss: true, bodyColor: '#cbd5e1', accentColor: '#f97316', scale: 1.88, count: 1 },
+  },
+  {
+    id: 'cursed-ship', name: 'Cursed Ship', theme: 'pirate', sea: 2,
+    x: 264, z: 138, y: 3.2, radius: 60, levelRange: 'Lv. 1250–1325', recommendedLevel: 1250,
+    groundColor: '#1e1b4b', beachColor: '#312e81', cliffColor: '#09090b', accentColor: '#a855f7',
+    dockAngle: Math.PI,
+    hasSwordDealer: true, hasRaceDealer: true,
+    questKills: 5, questRewardXp: 14800, questRewardBeli: 49000,
+    enemy: { id: 'ship-deckhand', name: 'Ship Deckhand', level: 1250, hp: 5600, damage: 134, xp: 4200, beli: 11500, bounty: 130000, bodyColor: '#312e81', accentColor: '#e879f9', scale: 1.14, count: 6 },
+    boss: { id: 'cursed-captain', name: 'Cursed Captain', level: 1325, hp: 15800, damage: 156, xp: 14600, beli: 64000, bounty: 720000, isBoss: true, bodyColor: '#0f172a', accentColor: '#38bdf8', scale: 1.95, count: 1 },
+  },
+  {
+    id: 'ice-castle', name: 'Ice Castle', theme: 'frozen', sea: 2,
+    x: -24, z: -318, y: 4.0, radius: 65, levelRange: 'Lv. 1350–1425', recommendedLevel: 1350,
+    groundColor: '#e0f2fe', beachColor: '#bae6fd', cliffColor: '#0369a1', accentColor: '#0ea5e9',
+    dockAngle: Math.PI * 0.5,
+    hasBoatDealer: true, hasStyleTeacher: true,
+    questKills: 5, questRewardXp: 17500, questRewardBeli: 58000,
+    enemy: { id: 'arctic-warrior', name: 'Arctic Warrior', level: 1350, hp: 6400, damage: 148, xp: 5000, beli: 13500, bounty: 160000, bodyColor: '#0284c7', accentColor: '#f8fafc', scale: 1.14, count: 6 },
+    boss: { id: 'awakened-ice', name: 'Awakened Ice Admiral', level: 1400, hp: 18500, damage: 172, xp: 17500, beli: 76000, bounty: 880000, isBoss: true, bodyColor: '#38bdf8', accentColor: '#facc15', scale: 1.95, count: 1 },
+  },
+  {
+    id: 'forgotten-island', name: 'Forgotten Island', theme: 'fountain', sea: 2,
+    x: -188, z: 224, y: 3.4, radius: 64, levelRange: 'Lv. 1425–1500', recommendedLevel: 1425,
+    groundColor: '#0f766e', beachColor: '#99f6e4', cliffColor: '#134e4a', accentColor: '#2dd4bf',
+    dockAngle: -Math.PI * 0.25,
+    hasFruitDealer: true, hasBoatDealer: true, hasRaceDealer: true, hasSwordDealer: true,
+    questKills: 5, questRewardXp: 21000, questRewardBeli: 70000,
+    enemy: { id: 'sea-soldier', name: 'Sea Soldier', level: 1425, hp: 7200, damage: 160, xp: 5900, beli: 15800, bounty: 190000, bodyColor: '#0f766e', accentColor: '#facc15', scale: 1.16, count: 6 },
+    boss: { id: 'tide-keeper', name: 'Tide Keeper', level: 1475, hp: 22000, damage: 186, xp: 22000, beli: 92000, bounty: 1100000, isBoss: true, bodyColor: '#0284c7', accentColor: '#22d3ee', scale: 2.02, count: 1 },
+  },
+
+  // ── THIRD SEA (6 Islands · Lv. 1500–2550) ───────────────────────────────
+  {
+    id: 'port-town', name: 'Port Town', theme: 'starter', sea: 3,
+    x: 0, z: 0, y: 2.8, radius: 66, levelRange: 'Lv. 1500–1575', recommendedLevel: 1500,
+    groundColor: '#d97706', beachColor: '#fef3c7', cliffColor: '#78350f', accentColor: '#facc15',
+    dockAngle: Math.PI * 0.5,
+    hasFruitDealer: true, hasBoatDealer: true, hasRaceDealer: true, hasSwordDealer: true, hasStyleTeacher: true,
+    questKills: 5, questRewardXp: 26000, questRewardBeli: 85000,
+    enemy: { id: 'pirate-millionaire', name: 'Pirate Millionaire', level: 1500, hp: 8400, damage: 178, xp: 7200, beli: 19500, bounty: 240000, bodyColor: '#b45309', accentColor: '#fde047', scale: 1.16, count: 6 },
+    boss: { id: 'stone-boss', name: 'Stone', level: 1550, hp: 26000, damage: 205, xp: 26500, beli: 115000, bounty: 1350000, isBoss: true, bodyColor: '#78716c', accentColor: '#f43f5e', scale: 1.98, count: 1 },
+  },
+  {
+    id: 'hydra-island', name: 'Hydra Island', theme: 'jungle', sea: 3,
+    x: -194, z: -148, y: 3.8, radius: 68, levelRange: 'Lv. 1575–1675', recommendedLevel: 1575,
+    groundColor: '#16a34a', beachColor: '#fce7f3', cliffColor: '#14532d', accentColor: '#f472b6',
+    dockAngle: Math.PI * 0.25,
+    hasBoatDealer: true, hasSwordDealer: true,
+    questKills: 5, questRewardXp: 32000, questRewardBeli: 105000,
+    enemy: { id: 'dragon-crew', name: 'Dragon Crew Warrior', level: 1600, hp: 9600, damage: 196, xp: 8800, beli: 23500, bounty: 300000, bodyColor: '#15803d', accentColor: '#f472b6', scale: 1.18, count: 6 },
+    boss: { id: 'island-empress', name: 'Island Empress', level: 1675, hp: 31000, damage: 224, xp: 32000, beli: 140000, bounty: 1650000, isBoss: true, bodyColor: '#be185d', accentColor: '#fde047', scale: 1.96, count: 1 },
+  },
+  {
+    id: 'great-tree', name: 'Great Tree', theme: 'sky', sea: 3,
+    x: 204, z: -144, y: 9.0, radius: 66, levelRange: 'Lv. 1700–1775', recommendedLevel: 1700,
+    groundColor: '#22c55e', beachColor: '#fef9c3', cliffColor: '#713f12', accentColor: '#4ade80',
+    dockAngle: Math.PI * 0.72,
+    hasFruitDealer: true, hasStyleTeacher: true,
+    questKills: 5, questRewardXp: 39000, questRewardBeli: 128000,
+    enemy: { id: 'marine-commodore', name: 'Marine Commodore', level: 1700, hp: 11200, damage: 215, xp: 10500, beli: 28000, bounty: 380000, bodyColor: '#0284c7', accentColor: '#f8fafc', scale: 1.18, count: 6 },
+    boss: { id: 'kilo-admiral', name: 'Kilo Admiral', level: 1750, hp: 36500, damage: 245, xp: 38000, beli: 168000, bounty: 2000000, isBoss: true, bodyColor: '#eab308', accentColor: '#38bdf8', scale: 2.0, count: 1 },
+  },
+  {
+    id: 'floating-turtle', name: 'Floating Turtle', theme: 'fountain', sea: 3,
+    x: -292, z: 124, y: 5.5, radius: 70, levelRange: 'Lv. 1775–1975', recommendedLevel: 1775,
+    groundColor: '#65a30d', beachColor: '#ecfccb', cliffColor: '#365314', accentColor: '#facc15',
+    dockAngle: 0,
+    hasFruitDealer: true, hasBoatDealer: true, hasRaceDealer: true, hasSwordDealer: true, hasStyleTeacher: true,
+    questKills: 5, questRewardXp: 48000, questRewardBeli: 155000,
+    enemy: { id: 'mythological-pirate', name: 'Mythological Pirate', level: 1850, hp: 13200, damage: 238, xp: 12800, beli: 34000, bounty: 480000, bodyColor: '#3f6212', accentColor: '#fde047', scale: 1.2, count: 6 },
+    boss: { id: 'captain-elephant', name: 'Captain Elephant', level: 1875, hp: 44000, damage: 270, xp: 48000, beli: 210000, bounty: 2500000, isBoss: true, bodyColor: '#475569', accentColor: '#f97316', scale: 2.15, count: 1 },
+  },
+  {
+    id: 'haunted-castle', name: 'Haunted Castle', theme: 'magma', sea: 3,
+    x: 244, z: 218, y: 3.6, radius: 66, levelRange: 'Lv. 1975–2075', recommendedLevel: 1975,
+    groundColor: '#27272a', beachColor: '#52525b', cliffColor: '#09090b', accentColor: '#f97316',
+    dockAngle: -Math.PI * 0.72,
+    hasSwordDealer: true, hasRaceDealer: true,
+    questKills: 5, questRewardXp: 58000, questRewardBeli: 185000,
+    enemy: { id: 'reborn-skeleton', name: 'Reborn Skeleton', level: 1975, hp: 15600, damage: 262, xp: 15500, beli: 42000, bounty: 620000, bodyColor: '#e2e8f0', accentColor: '#f97316', scale: 1.18, count: 6 },
+    boss: { id: 'soul-reaper', name: 'Soul Reaper', level: 2050, hp: 54000, damage: 300, xp: 60000, beli: 265000, bounty: 3200000, isBoss: true, bodyColor: '#09090b', accentColor: '#f97316', scale: 2.18, count: 1 },
+  },
+  {
+    id: 'tiki-outpost', name: 'Tiki Outpost', theme: 'colosseum', sea: 3,
+    x: 12, z: -332, y: 4.0, radius: 70, levelRange: 'Lv. 2450–2550', recommendedLevel: 2450,
+    groundColor: '#b45309', beachColor: '#fde68a', cliffColor: '#451a03', accentColor: '#38bdf8',
+    dockAngle: Math.PI * 0.5,
+    hasFruitDealer: true, hasBoatDealer: true, hasRaceDealer: true, hasSwordDealer: true, hasStyleTeacher: true,
+    questKills: 5, questRewardXp: 78000, questRewardBeli: 260000,
+    enemy: { id: 'isle-champion', name: 'Isle Champion', level: 2475, hp: 20000, damage: 315, xp: 21000, beli: 58000, bounty: 880000, bodyColor: '#7c2d12', accentColor: '#38bdf8', scale: 1.24, count: 6 },
+    boss: { id: 'leviathan-king', name: 'Tyrant of the Skies', level: 2550, hp: 72000, damage: 360, xp: 85000, beli: 380000, bounty: 5000000, isBoss: true, bodyColor: '#1e1b4b', accentColor: '#facc15', scale: 2.35, count: 1 },
+  },
 ];
 
 export const ISLAND_BY_ID: Record<string, IslandDef> = Object.fromEntries(ISLANDS.map((i) => [i.id, i]));
 
+export function getIslandsForSea(sea: 1 | 2 | 3): IslandDef[] {
+  return ISLANDS.filter((i) => (i.sea ?? 1) === sea);
+}
+
 export function getDealerStock(): BloxFruitDef[] {
-  // Rotating stock featuring guaranteed classics + high-tierMythical/Legendary fruits
+  // Featured rotating stock across classics + new Mythical/Beast additions!
   return [
     FRUIT_BY_ID.rocket,
     FRUIT_BY_ID.flame,
@@ -1272,6 +1754,14 @@ export function getDealerStock(): BloxFruitDef[] {
     FRUIT_BY_ID.dough,
     FRUIT_BY_ID.kitsune,
     FRUIT_BY_ID['east-dragon'],
+    FRUIT_BY_ID.cerberus,
+    FRUIT_BY_ID['leviathan-fruit'],
+    FRUIT_BY_ID['celestial-fox'],
+    FRUIT_BY_ID.hydra,
+    FRUIT_BY_ID.kraken,
+    FRUIT_BY_ID.solar,
+    FRUIT_BY_ID.void,
+    FRUIT_BY_ID.chrono,
   ].filter(Boolean);
 }
 
@@ -1340,6 +1830,7 @@ export function createDefaultBloxSave(): BloxFruitsSave {
     chestsOpened: 0,
     seaBeastsSlain: 0,
     awakenedNodes: {},
+    currentSea: 1,
   };
 }
 
@@ -1380,6 +1871,7 @@ export function loadBloxSave(): BloxFruitsSave {
         parsed.awakenedNodes && typeof parsed.awakenedNodes === 'object' && !Array.isArray(parsed.awakenedNodes)
           ? (parsed.awakenedNodes as Record<string, string[]>)
           : {},
+      currentSea: parsed.currentSea === 2 || parsed.currentSea === 3 ? parsed.currentSea : 1,
     };
   } catch {
     return createDefaultBloxSave();
