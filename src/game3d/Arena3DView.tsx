@@ -28,8 +28,14 @@ import { HotbarHUD } from '../components/HotbarHUD';
 import { FighterPortrait } from '../components/FighterPortrait';
 import { soundEngine } from '../game/audio';
 import { CHARACTER_LIST, CHARACTERS, MAHORAGA_MOVES } from '../game/characters';
+import {
+  CustomCharacterDef,
+  buildCustomCharacterConfig,
+  buildCustomSuperUltConfig,
+  loadCustomFighters,
+} from '../game/customStore';
 import { SUPER_ULTIMATES, getSuperAwakenedMoves } from '../game/superUltimates';
-import { CharacterId, HudSnapshot, MoveDefinition } from '../game/types';
+import { CharacterConfig, CharacterId, HudSnapshot, MoveDefinition } from '../game/types';
 import { createFighterRig3D, FighterRig3D, updateFighterRigAnimation } from './fighterMesh3d';
 import {
   ChatMessage,
@@ -46,11 +52,14 @@ import { VfxManager3D } from './vfx3d';
 
 interface Arena3DViewProps {
   initialCharacter: CharacterId;
+  initialCustomId?: string | null;
+  customFighters?: CustomCharacterDef[];
   playerName: string;
   serverKind: JoinRoomMode;
   roomCode?: string;
   createPrivate?: boolean;
   onExit: () => void;
+  onOpenCreator?: () => void;
 }
 
 function getOrCreateClientId(): string {
@@ -258,17 +267,50 @@ function dampAngle(current: number, target: number, lambda: number, dt: number):
 
 export function Arena3DView({
   initialCharacter,
+  initialCustomId = null,
+  customFighters: customFightersProp,
   playerName,
   serverKind,
   roomCode,
   createPrivate,
   onExit,
+  onOpenCreator,
 }: Arena3DViewProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
-  const [charId, setCharId] = useState<CharacterId>(initialCharacter);
-  const charIdRef = useRef<CharacterId>(initialCharacter);
+  const [savedCustoms] = useState<CustomCharacterDef[]>(() =>
+    customFightersProp && customFightersProp.length > 0 ? customFightersProp : loadCustomFighters()
+  );
+  const customList = customFightersProp ?? savedCustoms;
+  const customListRef = useRef<CustomCharacterDef[]>(customList);
+  customListRef.current = customList;
+
+  const validInitialCustom = initialCustomId ? customList.find((c) => c.id === initialCustomId) ?? null : null;
+  const resolvedInitialCharId: CharacterId = validInitialCustom ? validInitialCustom.baseTemplateId : initialCharacter;
+
+  const [charId, setCharId] = useState<CharacterId>(resolvedInitialCharId);
+  const charIdRef = useRef<CharacterId>(resolvedInitialCharId);
+  const [activeCustomId, setActiveCustomId] = useState<string | null>(validInitialCustom ? validInitialCustom.id : null);
+  const activeCustomIdRef = useRef<string | null>(validInitialCustom ? validInitialCustom.id : null);
+
+  const getActiveCustom = useCallback((): CustomCharacterDef | null => {
+    const cid = activeCustomIdRef.current;
+    if (!cid) return null;
+    return customListRef.current.find((c) => c.id === cid) ?? null;
+  }, []);
+
+  const getActiveCfg = useCallback((): CharacterConfig => {
+    const custom = getActiveCustom();
+    if (custom) return buildCustomCharacterConfig(custom);
+    return CHARACTERS[charIdRef.current];
+  }, [getActiveCustom]);
+
+  const getActiveSuperUlt = useCallback(() => {
+    const custom = getActiveCustom();
+    if (custom) return buildCustomSuperUltConfig(custom);
+    return SUPER_ULTIMATES[charIdRef.current];
+  }, [getActiveCustom]);
 
   const [connState, setConnState] = useState<'connecting' | 'connected' | 'reconnecting' | 'error'>('connecting');
   const [connError, setConnError] = useState<string | null>(null);
@@ -440,7 +482,10 @@ export function Arena3DView({
       evasiveCharges: 3,
       maxEvasiveCharges: 3,
       specialMeter: 100,
-      specialLabel: CHARACTERS[initialCharacter].specialName.toUpperCase(),
+      specialLabel: (validInitialCustom
+        ? buildCustomCharacterConfig(validInitialCustom)
+        : CHARACTERS[resolvedInitialCharId]
+      ).specialName.toUpperCase(),
       blocking: false,
       guardBroken: false,
       comboDealt: 0,
@@ -532,12 +577,12 @@ export function Arena3DView({
 
   const getCurrentMoves = useCallback((): [MoveDefinition, MoveDefinition, MoveDefinition, MoveDefinition] => {
     const loc = localRef.current;
-    const cfg = CHARACTERS[charIdRef.current];
-    if (loc.mahoragaActive) return MAHORAGA_MOVES;
+    const cfg = getActiveCfg();
+    if (loc.mahoragaActive && !activeCustomIdRef.current) return MAHORAGA_MOVES;
     if (loc.superAwakened) return getSuperAwakenedMoves(cfg);
     if (loc.awakened) return cfg.awakenedMoves;
     return cfg.baseMoves;
-  }, []);
+  }, [getActiveCfg]);
 
   const findEntityById = useCallback((id: string): NetPlayerState | null => {
     const p = remotePlayersRef.current.get(id);
@@ -642,7 +687,7 @@ export function Arena3DView({
     const loc = localRef.current;
     if (loc.m1Cooldown > 0 || loc.hitstunTimer > 0 || loc.framedTimer > 0 || loc.guardBrokenTimer > 0) return;
 
-    const cfg = CHARACTERS[charIdRef.current];
+    const cfg = getActiveCfg();
     const target = findNearestTarget(8.5);
     if (target) {
       loc.targetYaw = Math.atan2(target.x - loc.x, target.z - loc.z);
@@ -951,19 +996,37 @@ export function Arena3DView({
         showBanner('WITH THIS TREASURE, I SUMMON... MAHORAGA!', '#F59E0B', 2.2);
       }
 
+      const activeCustomForMove = getActiveCustom();
+      const customMoveRecipe = activeCustomForMove
+        ? (loc.superAwakened
+            ? activeCustomForMove.superAwakenedMoves
+            : loc.awakened
+            ? activeCustomForMove.awakenedMoves
+            : activeCustomForMove.baseMoves)[index]?.recipe
+        : undefined;
+      const customSteps = customMoveRecipe?.steps ?? [];
+
       const isVerticalBeam =
         move.id === 'cannon-barrage' ||
         move.id === 'sky-lightning-bolt' ||
         move.id === 'soul-resonance' ||
         move.id === 'subzero-pillar' ||
-        move.id === 'sketchbook-drop';
-      const isBeam = move.kind === 'beam' || move.kind === 'hold-beam';
+        move.id === 'sketchbook-drop' ||
+        customMoveRecipe?.delivery === 'sky-drop' ||
+        customSteps.some((s) => s.action === 'sky-bolt');
+      const isBeam =
+        move.kind === 'beam' ||
+        move.kind === 'hold-beam' ||
+        customMoveRecipe?.delivery === 'beam' ||
+        customSteps.some((s) => s.action === 'beam');
       const isDomain = move.kind === 'domain-cast';
       const isBlackFlash =
         move.id === 'final-black-flash' ||
         move.id === 'ratio-black-flash' ||
         move.id === 'brothers' ||
-        move.id === 'resonance-black-flash';
+        move.id === 'resonance-black-flash' ||
+        customMoveRecipe?.status === 'black-flash-chain' ||
+        customSteps.some((s) => s.status === 'black-flash-chain');
 
       if (isBeam || isVerticalBeam || isDomain || isBlackFlash) {
         soundEngine.playBlackFlash();
@@ -1075,7 +1138,7 @@ export function Arena3DView({
   // Trigger R Special
   const triggerSpecial = useCallback(() => {
     const loc = localRef.current;
-    const cfg = CHARACTERS[charIdRef.current];
+    const cfg = getActiveCfg();
     const noCd = psSettingsRef.current.noCooldowns;
     const todoInfSwap = charIdRef.current === 'todo' && (loc.awakened || loc.superAwakened);
     if (!noCd && !todoInfSwap && loc.specialCooldown > 0.05) return;
@@ -1369,11 +1432,12 @@ export function Arena3DView({
   // Trigger G Awakening / Domain OR Stage-2 Super Ultimate!
   const triggerAwaken = useCallback(() => {
     const loc = localRef.current;
-    const cfg = CHARACTERS[charIdRef.current];
+    const cfg = getActiveCfg();
+    const activeCustom = getActiveCustom();
 
-    // Stage 2 Super Ultimate for ALL 31 characters!
+    // Stage 2 Super Ultimate for ALL fighters + Custom Fighters!
     if (loc.awakened && !loc.superAwakened && (loc.superUlt >= 100 || psSettingsRef.current.infiniteUlt)) {
-      const su = SUPER_ULTIMATES[cfg.id];
+      const su = getActiveSuperUlt();
       const target = findNearestTarget(36);
       if (target) {
         loc.yaw = Math.atan2(target.x - loc.x, target.z - loc.z);
@@ -1517,7 +1581,12 @@ export function Arena3DView({
     fovBoostRef.current = cfg.hasDomain ? 9.5 : 7.8;
 
     const move4DomainChars = new Set(['gojo', 'sukuna', 'yuji', 'mahito', 'yuta', 'naoya']);
-    const autoDomain = cfg.hasDomain && !move4DomainChars.has(cfg.id);
+    const customHasDomainMove = activeCustom
+      ? cfg.awakenedMoves.some((m) => m.kind === 'domain-cast')
+      : false;
+    const autoDomain = activeCustom
+      ? Boolean(activeCustom.domain.enabled && !customHasDomainMove)
+      : cfg.hasDomain && !move4DomainChars.has(cfg.id);
 
     if (autoDomain) {
       triggerCinematic({
@@ -1557,7 +1626,7 @@ export function Arena3DView({
       isDomain: autoDomain,
       duration: 1.0,
     });
-  }, [findNearestTarget, playerName, sendCastMove, triggerCinematic]);
+  }, [findNearestTarget, getActiveCfg, getActiveCustom, getActiveSuperUlt, playerName, sendCastMove, triggerCinematic]);
 
   const triggerEmote = useCallback(() => {
     const loc = localRef.current;
@@ -1565,10 +1634,10 @@ export function Arena3DView({
     loc.actionMoveId = 'emote';
     loc.actionTimer = 1.6;
     loc.actionElapsed = 0;
-    const cfg = CHARACTERS[charIdRef.current];
+    const cfg = getActiveCfg();
     soundEngine.playVoiceLine(charIdRef.current, cfg.title, 'normal');
     showBanner(`${cfg.name.toUpperCase()} — ${cfg.title.toUpperCase()}`, cfg.primaryColor, 1.3);
-  }, [showBanner]);
+  }, [getActiveCfg, showBanner]);
 
   // Connect to Real-Time WebSocket Server (with keepalive & automatic reconnect)
   useEffect(() => {
@@ -2277,7 +2346,7 @@ export function Arena3DView({
         scene.add(localRig.root);
       }
 
-      const cfg = CHARACTERS[charIdRef.current];
+      const cfg = getActiveCfg();
       const keys = keysRef.current;
       const ps = psSettingsRef.current;
 
@@ -2910,6 +2979,8 @@ export function Arena3DView({
   }, [playerName, toggleLockOn, triggerM1]);
 
   const handleSwitchCharacter = (nextId: CharacterId) => {
+    setActiveCustomId(null);
+    activeCustomIdRef.current = null;
     setCharId(nextId);
     charIdRef.current = nextId;
     const nextCfg = CHARACTERS[nextId];
@@ -2929,6 +3000,31 @@ export function Arena3DView({
       ws.send(JSON.stringify({ type: 'switch_character', characterId: nextId }));
     }
     showBanner(`EQUIPPED ${nextCfg.name.toUpperCase()}`, nextCfg.primaryColor, 1.3);
+  };
+
+  const handleSwitchCustomFighter = (def: CustomCharacterDef) => {
+    const nextCfg = buildCustomCharacterConfig(def);
+    setActiveCustomId(def.id);
+    activeCustomIdRef.current = def.id;
+    setCharId(def.baseTemplateId);
+    charIdRef.current = def.baseTemplateId;
+    const scaledHp = 1000;
+    localRef.current.maxHp = scaledHp;
+    localRef.current.hp = scaledHp;
+    localRef.current.awakened = false;
+    localRef.current.mahoragaActive = false;
+    localRef.current.superAwakened = false;
+    localRef.current.superUlt = 0;
+    localRef.current.blackHoleCharge = 0;
+    localRef.current.blackHoleUsed = false;
+    localRef.current.cooldowns = [0, 0, 0, 0];
+    localRef.current.specialCooldown = 0;
+    setShowCharSwitch(false);
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'switch_character', characterId: def.baseTemplateId }));
+    }
+    showBanner(`EQUIPPED CUSTOM: ${nextCfg.name.toUpperCase()}`, nextCfg.primaryColor, 1.5);
   };
 
   const sendPsCommand = (command: string) => {
@@ -2974,7 +3070,8 @@ export function Arena3DView({
     }
   };
 
-  const activeCfg = CHARACTERS[charId];
+  const activeCustomObj = activeCustomId ? customList.find((c) => c.id === activeCustomId) ?? null : null;
+  const activeCfg = activeCustomObj ? buildCustomCharacterConfig(activeCustomObj) : CHARACTERS[charId];
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#070b14] select-none">
@@ -3243,7 +3340,13 @@ export function Arena3DView({
                 className="h-14 w-14 sm:h-16 sm:w-16 shrink-0 skew-x-12 overflow-hidden border-2 bg-slate-950"
                 style={{ borderColor: cinematic.color }}
               >
-                <FighterPortrait character={CHARACTERS[cinematic.characterId]} />
+                <FighterPortrait
+                  character={
+                    activeCustomObj && cinematic.casterName === playerName
+                      ? activeCfg
+                      : CHARACTERS[cinematic.characterId]
+                  }
+                />
               </div>
               <div className="min-w-0 flex-1 skew-x-12">
                 <div className="flex items-center gap-2 text-[10px] sm:text-xs font-extrabold tracking-[0.22em] text-slate-300 uppercase">
@@ -3425,12 +3528,14 @@ export function Arena3DView({
         </div>
       )}
 
-      {/* Character Switcher Modal (All 31 Sorcerers!) */}
+      {/* Character Switcher Modal (Custom Movesets + All Fighters!) */}
       {showCharSwitch && (
         <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-3xl rounded-xl border border-slate-700 bg-slate-950 p-4 shadow-2xl max-h-[85vh] overflow-y-auto">
             <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2">
-              <h2 className="font-display text-xl font-extrabold text-white">SWITCH SORCERER ({CHARACTER_LIST.length})</h2>
+              <h2 className="font-display text-xl font-extrabold text-white">
+                SWITCH SORCERER ({CHARACTER_LIST.length + customList.length})
+              </h2>
               <button
                 type="button"
                 onClick={() => setShowCharSwitch(false)}
@@ -3439,6 +3544,71 @@ export function Arena3DView({
                 Close
               </button>
             </div>
+
+            {/* Custom Movesets Section */}
+            <div className="mb-4 rounded-xl border border-sky-500/35 bg-slate-900/70 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-sky-400" />
+                  <h3 className="text-xs font-black tracking-wider text-sky-300 uppercase">
+                    Your Custom Movesets ({customList.length})
+                  </h3>
+                </div>
+                {onOpenCreator && (
+                  <button
+                    type="button"
+                    onClick={onOpenCreator}
+                    className="rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-black text-slate-950 hover:bg-sky-400 cursor-pointer"
+                  >
+                    + Create / Edit
+                  </button>
+                )}
+              </div>
+
+              {customList.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  No custom movesets yet. Open <strong className="text-sky-300">Create</strong> in the lobby to build your own fighter, moves, Ultimate & Domain, then equip it right here!
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                  {customList.map((def) => {
+                    const cfg = buildCustomCharacterConfig(def);
+                    const isSelected = activeCustomId === def.id;
+                    return (
+                      <button
+                        key={def.id}
+                        type="button"
+                        onClick={() => handleSwitchCustomFighter(def)}
+                        className={`flex flex-col overflow-hidden rounded-lg border text-left transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-sky-300 bg-sky-950/60 ring-1 ring-sky-400/60'
+                            : 'border-slate-700 bg-slate-950 hover:border-sky-500/70'
+                        }`}
+                      >
+                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                          <FighterPortrait character={cfg} />
+                          <span
+                            className="absolute left-1 top-1 rounded px-1 py-0.5 text-[9px] font-black text-slate-950"
+                            style={{ backgroundColor: def.primaryColor || '#38bdf8' }}
+                          >
+                            CUSTOM
+                          </span>
+                        </div>
+                        <div className="px-1.5 py-1">
+                          <div className="font-display text-xs font-extrabold text-white truncate">
+                            {cfg.name}
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate">
+                            {def.baseMoves.map((m) => m.name).slice(0, 2).join(' · ')}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
               {CHARACTER_LIST.map((c) => (
                 <button
@@ -3446,7 +3616,9 @@ export function Arena3DView({
                   type="button"
                   onClick={() => handleSwitchCharacter(c.id)}
                   className={`flex flex-col overflow-hidden rounded-lg border text-left cursor-pointer ${
-                    c.id === charId ? 'border-white bg-slate-800' : 'border-slate-800 bg-slate-900 hover:border-slate-600'
+                    !activeCustomId && c.id === charId
+                      ? 'border-white bg-slate-800'
+                      : 'border-slate-800 bg-slate-900 hover:border-slate-600'
                   }`}
                 >
                   <div className="aspect-[4/3] w-full overflow-hidden bg-slate-950">

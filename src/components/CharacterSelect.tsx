@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2 } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -41,6 +41,7 @@ interface CharacterSelectProps {
   onEnterBloxFruits: () => void;
   onOpenWorlds: () => void;
   onEnterWorld: (screen: GameScreenState) => void;
+  onOpenMiniGames: () => void;
 }
 
 const HEADER_GAME_MODES: Array<{
@@ -116,6 +117,7 @@ export function CharacterSelect({
   onEnterBloxFruits,
   onOpenWorlds,
   onEnterWorld,
+  onOpenMiniGames,
 }: CharacterSelectProps) {
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
   const [rosterFilter, setRosterFilter] = useState<'all' | 'jjk' | 'crossover'>('all');
@@ -231,6 +233,14 @@ export function CharacterSelect({
               <span className="font-mono-tabular">
                 Best Combo: <strong className="text-slate-100">{bestCombo} Hits</strong>
               </span>
+              <button
+                type="button"
+                onClick={onOpenMiniGames}
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-emerald-400 cursor-pointer"
+              >
+                <Gamepad2 className="h-3.5 w-3.5" />
+                Mini-Games
+              </button>
               <button
                 type="button"
                 onClick={onOpenWorlds}

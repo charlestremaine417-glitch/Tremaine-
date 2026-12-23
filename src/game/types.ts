@@ -59,7 +59,8 @@ export type GameScreenState =
   | 'PLAYING_SOLO_LEVELING'
   | 'PLAYING_DEMON_SLAYER'
   | 'PLAYING_TOWER_DEFENSE'
-  | 'PLAYING_SHINOBI';
+  | 'PLAYING_SHINOBI'
+  | 'PLAYING_MINIGAMES';
 
 export type MoveTag = 'USE TWICE' | 'USE THRICE' | 'USE 4X' | 'TARGET' | 'HOLD' | 'SPECIAL' | 'DIRECTION' | 'HIT' | 'DOMAIN';
 

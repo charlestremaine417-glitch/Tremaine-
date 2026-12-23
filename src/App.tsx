@@ -26,6 +26,8 @@ import { SoloLevelingView } from './components/SoloLevelingView';
 import { DemonSlayerView } from './components/DemonSlayerView';
 import { TowerDefenseView } from './components/TowerDefenseView';
 import { ShinobiVillageView } from './components/ShinobiVillageView';
+import { MiniGamesView } from './components/MiniGamesView';
+import { MiniGameId } from './components/minigames/scores';
 import { GameWorldsModal } from './components/GameWorldsModal';
 import { setArcadeMuted } from './game/synthSfx';
 import { JoinRoomMode } from './game3d/netTypes';
@@ -80,6 +82,7 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [showMoveList, setShowMoveList] = useState(false);
   const [showWorlds, setShowWorlds] = useState(false);
+  const [initialMiniGame, setInitialMiniGame] = useState<MiniGameId | null>(null);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900 : false
   );
@@ -443,14 +446,33 @@ export default function App() {
     return <ShinobiVillageView onExit={() => setScreen('TITLE_MENU')} />;
   }
 
+  if (screen === 'PLAYING_MINIGAMES') {
+    return (
+      <MiniGamesView
+        initialGame={initialMiniGame}
+        onExit={() => {
+          setInitialMiniGame(null);
+          setScreen('TITLE_MENU');
+        }}
+      />
+    );
+  }
+
   if (screen === 'PLAYING_3D' && server3D) {
     return (
       <Arena3DView
         initialCharacter={p1Char}
+        initialCustomId={selectedCustomP1Id}
+        customFighters={customFighters}
         playerName={playerName.trim() || 'Sorcerer'}
         serverKind={server3D.kind}
         roomCode={server3D.roomCode}
         createPrivate={server3D.createPrivate}
+        onOpenCreator={() => {
+          setServer3D(null);
+          setScreen('TITLE_MENU');
+          setCreatorState({ open: true, tab: 'moves', fighterId: selectedCustomP1Id });
+        }}
         onExit={() => {
           setServer3D(null);
           setScreen('TITLE_MENU');
@@ -555,12 +577,21 @@ export default function App() {
           onEnterBloxFruits={() => setScreen('PLAYING_BLOX_FRUITS')}
           onOpenWorlds={() => setShowWorlds(true)}
           onEnterWorld={(nextScreen) => setScreen(nextScreen)}
+          onOpenMiniGames={() => {
+            setInitialMiniGame(null);
+            setScreen('PLAYING_MINIGAMES');
+          }}
         />
         {showWorlds && (
           <GameWorldsModal
             onSelect={(nextScreen) => {
               setShowWorlds(false);
               setScreen(nextScreen);
+            }}
+            onSelectMiniGame={(id) => {
+              setShowWorlds(false);
+              setInitialMiniGame(id);
+              setScreen('PLAYING_MINIGAMES');
             }}
             onClose={() => setShowWorlds(false)}
           />
