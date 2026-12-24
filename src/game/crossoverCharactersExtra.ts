@@ -799,6 +799,25 @@ const SEEDS: ExtraFighterSeed[] = [
   },
 ];
 
+const EXTRA_PORTRAITS: Record<ExtraCrossoverId, string> = {
+  asta: '/src/assets/images/portrait_asta_1798151259273.jpg',
+  denji: '/src/assets/images/portrait_denji_1798151259409.jpg',
+  bakugo: '/src/assets/images/portrait_bakugo_1798151260423.jpg',
+  todoroki: '/src/assets/images/portrait_todoroki_1798151260485.jpg',
+  aizen: '/src/assets/images/portrait_aizen_1798151260648.jpg',
+  madara: '/src/assets/images/portrait_madara_1798151261120.jpg',
+  itachi: '/src/assets/images/portrait_itachi_1798151261597.jpg',
+  broly: '/src/assets/images/portrait_broly_1798151261830.jpg',
+  frieza: '/src/assets/images/portrait_frieza_1798151277435.jpg',
+  jinwoo: '/src/assets/images/portrait_jinwoo_1798151278163.jpg',
+  rengoku: '/src/assets/images/portrait_rengoku_1798151278678.jpg',
+  killua: '/src/assets/images/portrait_killua_1798151279249.jpg',
+  gon: '/src/assets/images/portrait_gon_1798151280230.jpg',
+  meliodas: '/src/assets/images/portrait_meliodas_1798151280309.jpg',
+  levi: '/src/assets/images/portrait_levi_1798151280659.jpg',
+  shadow: '/src/assets/images/portrait_shadow_1798151280740.jpg',
+};
+
 export const EXTRA_CROSSOVER_CHARACTERS = Object.fromEntries(
   SEEDS.map((s) => [
     s.id,
@@ -808,6 +827,8 @@ export const EXTRA_CROSSOVER_CHARACTERS = Object.fromEntries(
       title: s.title,
       barLabel: s.barLabel,
       universe: s.universe,
+      portrait: EXTRA_PORTRAITS[s.id],
+      portraitPosition: 'object-[50%_18%]',
       primaryColor: s.primaryColor,
       secondaryColor: s.secondaryColor,
       glowColor: s.glowColor,
