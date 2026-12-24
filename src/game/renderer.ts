@@ -2139,17 +2139,17 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     const auraProf = getAuraProfile(f.characterId);
     const isAct = Boolean(f.activeAction && f.activeAction.type !== 'dash');
     const intensity = f.superAwakened
-      ? 1.25
+      ? 1.35
       : f.awakened || f.buffTimer > 0
-      ? 1.0
+      ? 1.08
       : isAct
-      ? 0.72
-      : auraProf.idleIntensity * 0.45;
+      ? 0.82
+      : Math.max(0.55, auraProf.idleIntensity * 0.65);
     const auraY = isGiantScale ? -115 : -46;
-    const auraR = (isGiantScale ? 132 : 56 + intensity * 18) * (1 + Math.sin(f.animTime * 7) * 0.08);
+    const auraR = (isGiantScale ? 138 : 62 + intensity * 20) * (1 + Math.sin(f.animTime * 7) * 0.08);
     const auraCol = isMahoraga ? '#F59E0B' : f.superAwakened && Math.sin(f.animTime * 11) > 0 ? '#FDE047' : auraProf.primary;
     ctx.save();
-    ctx.globalAlpha = Math.min(0.85, intensity * 0.48);
+    ctx.globalAlpha = Math.min(0.9, intensity * 0.56);
     const auraGrad = ctx.createRadialGradient(0, auraY, 6, 0, auraY, auraR);
     auraGrad.addColorStop(0, auraCol);
     auraGrad.addColorStop(0.55, auraProf.secondary === '#09090B' || auraProf.secondary === '#090D16' ? 'rgba(9,9,11,0.35)' : `${auraProf.secondary}44`);

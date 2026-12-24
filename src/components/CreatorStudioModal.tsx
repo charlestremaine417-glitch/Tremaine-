@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Plus, Trash2, Copy, Save, Play, MapPin, Check } from 'lucide-react';
+import { X, Plus, Trash2, Copy, Save, Play, MapPin, Check, Bot } from 'lucide-react';
 import {
   BASE_TEMPLATE_OPTIONS,
   CustomCharacterDef,
@@ -70,6 +70,7 @@ interface CreatorStudioModalProps {
   onDeleteMap: (id: string) => void;
   onEquipMap: (id: string | null) => void;
   onPlayNow: (fighter?: CustomCharacterDef | null, map?: CustomMapDef | null) => void;
+  onOpenAI?: () => void;
   onClose: () => void;
 }
 
@@ -96,6 +97,7 @@ export function CreatorStudioModal({
   onDeleteMap,
   onEquipMap,
   onPlayNow,
+  onOpenAI,
   onClose,
 }: CreatorStudioModalProps) {
   const [tab, setTab] = useState<StudioTab>(initialTab);
@@ -880,6 +882,16 @@ export function CreatorStudioModal({
           </div>
 
           <div className="flex items-center gap-2">
+            {onOpenAI && (
+              <button
+                type="button"
+                onClick={onOpenAI}
+                className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 cursor-pointer"
+              >
+                <Bot className="h-3.5 w-3.5" />
+                Ask AI to Build Domain / Moveset
+              </button>
+            )}
             {notice && (
               <span className="flex items-center gap-1 text-xs font-medium text-emerald-400">
                 <Check className="h-3.5 w-3.5" />

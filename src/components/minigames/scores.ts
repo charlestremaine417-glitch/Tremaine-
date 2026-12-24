@@ -1,4 +1,13 @@
-export type MiniGameId = 'blackflash' | 'slash' | 'reaction' | 'handsign' | 'kiblitz';
+export type MiniGameId =
+  | 'blackflash'
+  | 'slash'
+  | 'reaction'
+  | 'handsign'
+  | 'kiblitz'
+  | 'dodge'
+  | 'flight'
+  | 'clash'
+  | 'rhythm';
 
 export interface MiniGameScores {
   blackflashBestScore: number;
@@ -10,6 +19,10 @@ export interface MiniGameScores {
   handsignBestRound: number;
   kiblitzBestScore: number;
   kiblitzBestAccuracy: number;
+  dodgeBestSec: number;
+  flightBestScore: number;
+  clashBestRival: number;
+  rhythmBestScore: number;
 }
 
 const STORAGE_KEY = 'shibuya_minigames_scores_v1';
@@ -24,6 +37,10 @@ const DEFAULT_SCORES: MiniGameScores = {
   handsignBestRound: 0,
   kiblitzBestScore: 0,
   kiblitzBestAccuracy: 0,
+  dodgeBestSec: 0,
+  flightBestScore: 0,
+  clashBestRival: 0,
+  rhythmBestScore: 0,
 };
 
 export function loadMiniGameScores(): MiniGameScores {
@@ -41,6 +58,10 @@ export function loadMiniGameScores(): MiniGameScores {
       handsignBestRound: Number(parsed.handsignBestRound) || 0,
       kiblitzBestScore: Number(parsed.kiblitzBestScore) || 0,
       kiblitzBestAccuracy: Number(parsed.kiblitzBestAccuracy) || 0,
+      dodgeBestSec: Number(parsed.dodgeBestSec) || 0,
+      flightBestScore: Number(parsed.flightBestScore) || 0,
+      clashBestRival: Number(parsed.clashBestRival) || 0,
+      rhythmBestScore: Number(parsed.rhythmBestScore) || 0,
     };
   } catch {
     return { ...DEFAULT_SCORES };

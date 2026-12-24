@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2 } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -42,6 +42,7 @@ interface CharacterSelectProps {
   onOpenWorlds: () => void;
   onEnterWorld: (screen: GameScreenState) => void;
   onOpenMiniGames: () => void;
+  onOpenAI: (mode?: 'build' | 'coach') => void;
 }
 
 const HEADER_GAME_MODES: Array<{
@@ -86,6 +87,24 @@ const HEADER_GAME_MODES: Array<{
     icon: Sparkles,
     className: 'from-orange-500 to-rose-600 text-white shadow-orange-500/25',
   },
+  {
+    screen: 'PLAYING_BLEACH',
+    label: 'Bleach Duel',
+    icon: Swords,
+    className: 'from-cyan-400 to-indigo-600 text-slate-950 shadow-cyan-500/25',
+  },
+  {
+    screen: 'PLAYING_GRAND_LINE',
+    label: 'Grand Line',
+    icon: Anchor,
+    className: 'from-yellow-400 to-red-500 text-slate-950 shadow-yellow-500/25',
+  },
+  {
+    screen: 'PLAYING_MY_HERO',
+    label: 'Hero Gauntlet',
+    icon: Zap,
+    className: 'from-lime-400 to-emerald-600 text-slate-950 shadow-emerald-500/25',
+  },
 ];
 
 export function CharacterSelect({
@@ -118,6 +137,7 @@ export function CharacterSelect({
   onOpenWorlds,
   onEnterWorld,
   onOpenMiniGames,
+  onOpenAI,
 }: CharacterSelectProps) {
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
   const [rosterFilter, setRosterFilter] = useState<'all' | 'jjk' | 'crossover'>('all');
@@ -250,6 +270,14 @@ export function CharacterSelect({
               </button>
               <button
                 type="button"
+                onClick={() => onOpenAI('build')}
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-violet-500/25 transition-all hover:brightness-110 cursor-pointer"
+              >
+                <Bot className="h-3.5 w-3.5" />
+                AI
+              </button>
+              <button
+                type="button"
                 onClick={() => onOpenCreator('character', null)}
                 className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-sky-400 cursor-pointer"
               >
@@ -259,7 +287,7 @@ export function CharacterSelect({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-9">
             {HEADER_GAME_MODES.map((m) => {
               const Icon = m.icon;
               return (
@@ -386,34 +414,42 @@ export function CharacterSelect({
                       key={char.id}
                       type="button"
                       onClick={() => onSelectP1(char.id)}
-                      className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all cursor-pointer ${
+                      className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
                         isSelected
-                          ? 'border-white/80 bg-slate-900 shadow-lg'
-                          : 'border-slate-800 bg-slate-900/60 hover:border-slate-600'
+                          ? 'border-white bg-slate-900 shadow-xl ring-1 ring-white/40'
+                          : 'border-slate-700/80 bg-slate-900/75 hover:border-slate-400'
                       }`}
                       style={{
-                        boxShadow: isSelected ? `0 0 24px -6px ${char.glowColor}` : undefined,
+                        boxShadow: isSelected
+                          ? `0 0 28px -4px ${char.glowColor}, 0 8px 20px -8px #000000`
+                          : undefined,
                       }}
                     >
                       <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
                         <FighterPortrait
                           character={char}
-                          className="transition-transform duration-300 group-hover:scale-105"
+                          className="brightness-105 contrast-105 saturate-110 transition-transform duration-300 group-hover:scale-110"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/15 to-transparent" />
                         <div
                           className="absolute inset-x-0 bottom-0 h-1"
-                          style={{ backgroundColor: char.primaryColor }}
+                          style={{
+                            background: `linear-gradient(90deg, ${char.primaryColor}, ${char.secondaryColor})`,
+                          }}
+                        />
+                        <span
+                          className="pointer-events-none absolute right-1.5 top-1.5 h-2 w-2 rounded-full opacity-80"
+                          style={{ backgroundColor: char.primaryColor, boxShadow: `0 0 8px ${char.primaryColor}` }}
                         />
                       </div>
 
                       <div className="px-2.5 py-2">
-                        <div className="font-display text-base font-extrabold leading-none text-white truncate">
+                        <div className="font-display text-base font-extrabold leading-none text-white drop-shadow-sm truncate">
                           {char.name}
                         </div>
                         <div
-                          className={`mt-0.5 truncate text-[10px] ${
-                            char.universe ? 'font-semibold text-amber-300' : 'text-slate-400'
+                          className={`mt-1 truncate text-[10px] font-semibold ${
+                            char.universe ? 'text-amber-300' : 'text-sky-300/90'
                           }`}
                         >
                           {char.universe ?? char.barLabel}

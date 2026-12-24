@@ -1,10 +1,26 @@
 import { useState } from 'react';
-import { ArrowLeft, Crosshair, Eye, Gamepad2, Sparkles, Swords, Zap } from 'lucide-react';
+import {
+  ArrowLeft,
+  Crosshair,
+  Eye,
+  Flame,
+  Gamepad2,
+  Music,
+  ShieldAlert,
+  Sparkles,
+  Swords,
+  Wind,
+  Zap,
+} from 'lucide-react';
 import { BlackFlashGame } from './minigames/BlackFlashGame';
+import { CursedRhythmGame } from './minigames/CursedRhythmGame';
 import { CursedSlicerGame } from './minigames/CursedSlicerGame';
+import { DomainClashGame } from './minigames/DomainClashGame';
 import { HandSignMemoryGame } from './minigames/HandSignMemoryGame';
+import { HollowPurpleDodgeGame } from './minigames/HollowPurpleDodgeGame';
 import { KiTargetBlitzGame } from './minigames/KiTargetBlitzGame';
 import { ReactionDuelGame } from './minigames/ReactionDuelGame';
+import { ShibuyaFlightGame } from './minigames/ShibuyaFlightGame';
 import { MiniGameId, MiniGameScores, loadMiniGameScores } from './minigames/scores';
 
 interface MiniGamesViewProps {
@@ -66,6 +82,42 @@ export const MINI_GAMES_META: Array<{
     accent: '#facc15',
     icon: Crosshair,
   },
+  {
+    id: 'dodge',
+    title: 'Hollow Purple Dodge',
+    tag: 'Survival · Bullet-Hell',
+    desc: 'Dodge Blue, Red, Hollow Purple orbs & Shrine slashes with timed Blink-Dash invulnerability.',
+    controls: 'WASD / Drag · Space Dash',
+    accent: '#a855f7',
+    icon: ShieldAlert,
+  },
+  {
+    id: 'flight',
+    title: 'Shibuya Ki Flight',
+    tag: 'Endless · Reflex',
+    desc: 'Soar through shrinking cursed-energy gates and thread golden Ki rings at rising speed.',
+    controls: 'Space / Click',
+    accent: '#22d3ee',
+    icon: Wind,
+  },
+  {
+    id: 'clash',
+    title: 'Domain Clash Masher',
+    tag: 'Tug-of-War · 5 Rivals',
+    desc: 'Overpower Mahito, Jogo, Gojo, Sukuna & UI Goku with rapid clashes and [E] Burst Surges.',
+    controls: 'Space / Click · E Burst',
+    accent: '#fb7185',
+    icon: Flame,
+  },
+  {
+    id: 'rhythm',
+    title: 'Cursed Rhythm Beats',
+    tag: '4-Lane Rhythm',
+    desc: 'Strike falling energy beats on the bar to chain massive combos and hit high track scores.',
+    controls: 'D / F / J / K or Tap',
+    accent: '#06b6d4',
+    icon: Music,
+  },
 ];
 
 function getBestLabel(id: MiniGameId, scores: MiniGameScores): string {
@@ -90,6 +142,14 @@ function getBestLabel(id: MiniGameId, scores: MiniGameScores): string {
       return scores.kiblitzBestScore > 0
         ? `Best: ${scores.kiblitzBestScore} · ${scores.kiblitzBestAccuracy}%`
         : 'No record yet';
+    case 'dodge':
+      return scores.dodgeBestSec > 0 ? `Best: ${scores.dodgeBestSec}s` : 'No record yet';
+    case 'flight':
+      return scores.flightBestScore > 0 ? `Best: ${scores.flightBestScore} gates` : 'No record yet';
+    case 'clash':
+      return scores.clashBestRival > 0 ? `Best: ${scores.clashBestRival}/5 rivals` : 'No record yet';
+    case 'rhythm':
+      return scores.rhythmBestScore > 0 ? `Best: ${scores.rhythmBestScore}` : 'No record yet';
   }
 }
 
@@ -100,7 +160,6 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
   return (
     <div className="min-h-screen w-full bg-[#090b10] text-slate-100">
       <div className="mx-auto flex min-h-screen max-w-6xl flex-col gap-5 px-4 py-5 sm:px-8">
-        {/* Top Arcade Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
           <div className="flex items-center gap-3">
             <button
@@ -116,7 +175,7 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
               <h1 className="font-display text-xl sm:text-2xl font-black tracking-tight text-white">
                 {selected
                   ? MINI_GAMES_META.find((m) => m.id === selected)?.title
-                  : 'ARCADE MINI-GAMES'}
+                  : `ARCADE MINI-GAMES (${MINI_GAMES_META.length})`}
               </h1>
             </div>
           </div>
@@ -132,7 +191,6 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
           )}
         </header>
 
-        {/* Quick Game Switcher Strip when playing */}
         {selected && (
           <div className="flex flex-wrap items-center gap-2">
             {MINI_GAMES_META.map((m) => {
@@ -143,25 +201,24 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
                   key={m.id}
                   type="button"
                   onClick={() => setSelected(m.id)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'border-white/60 bg-slate-800 text-white'
                       : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-600 hover:text-slate-200'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" style={{ color: active ? m.accent : undefined }} />
-                  <span>{m.title.split(' ')[0]} {m.title.split(' ')[1]}</span>
+                  <span>{m.title.split(' ').slice(0, 2).join(' ')}</span>
                 </button>
               );
             })}
           </div>
         )}
 
-        {/* Hub Grid */}
         {!selected && (
           <div className="flex flex-1 flex-col gap-5">
             <p className="max-w-2xl text-sm text-slate-400">
-              Fast, replayable anime skill challenges between arena matches. Every personal best saves automatically in your browser.
+              9 fast, replayable anime skill challenges between arena matches. Every personal best saves automatically in your browser.
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {MINI_GAMES_META.map((m) => {
@@ -208,22 +265,15 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
           </div>
         )}
 
-        {/* Active Mini-Game */}
-        {selected === 'blackflash' && (
-          <BlackFlashGame scores={scores} onUpdateScores={setScores} />
-        )}
-        {selected === 'slash' && (
-          <CursedSlicerGame scores={scores} onUpdateScores={setScores} />
-        )}
-        {selected === 'reaction' && (
-          <ReactionDuelGame scores={scores} onUpdateScores={setScores} />
-        )}
-        {selected === 'handsign' && (
-          <HandSignMemoryGame scores={scores} onUpdateScores={setScores} />
-        )}
-        {selected === 'kiblitz' && (
-          <KiTargetBlitzGame scores={scores} onUpdateScores={setScores} />
-        )}
+        {selected === 'blackflash' && <BlackFlashGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'slash' && <CursedSlicerGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'reaction' && <ReactionDuelGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'handsign' && <HandSignMemoryGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'kiblitz' && <KiTargetBlitzGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'dodge' && <HollowPurpleDodgeGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'flight' && <ShibuyaFlightGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'clash' && <DomainClashGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'rhythm' && <CursedRhythmGame scores={scores} onUpdateScores={setScores} />}
       </div>
     </div>
   );

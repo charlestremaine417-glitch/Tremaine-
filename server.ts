@@ -3,6 +3,14 @@ import { createServer } from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
+import { GoogleGenAI } from '@google/genai';
+
+const geminiClient = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1085,6 +1093,151 @@ async function start() {
       maxPlayers: room.maxPlayers,
       full: room.players.size >= room.maxPlayers,
     });
+  });
+
+  app.post('/api/ai-assistant', async (req, res) => {
+    try {
+      if (!process.env.GEMINI_API_KEY || !geminiClient) {
+        res.status(503).json({
+          error: 'AI is not configured yet. Please check your API key in Settings > Secrets.',
+        });
+        return;
+      }
+
+      const mode = req.body?.mode === 'coach' ? 'coach' : 'build';
+      const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 600) : '';
+      const fighterName = typeof req.body?.fighterName === 'string' ? req.body.fighterName.trim().slice(0, 48) : 'Gojo';
+      const fighterSummary = typeof req.body?.fighterSummary === 'string' ? req.body.fighterSummary.trim().slice(0, 320) : '';
+
+      if (!prompt) {
+        res.status(400).json({ error: 'Please describe what you want to build or ask.' });
+        return;
+      }
+
+      if (mode === 'coach') {
+        const interaction = await geminiClient.interactions.create({
+          model: 'gemini-helium',
+          system_instruction:
+            'You are a sharp, fun combat coach for Shibuya Shenanigans, an anime fighting game with 1000 HP for every fighter, 3 rechargeable dash charges [Q], 3 rechargeable combo-escape evasive charges, block [F], M1 4-hit combos, 4 skills [1-4], R Special, G Awakening / Domain Expansion, and Stage-2 Super Ultimates. Keep advice punchy, practical, and easy to read.',
+          input: `Active fighter: ${fighterName}. ${fighterSummary}\nPlayer question: ${prompt}`,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                reply: { type: 'string' },
+                tips: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['reply', 'tips'],
+            },
+          },
+        });
+        const rawText = interaction.output_text?.trim() || '{}';
+        const parsed = JSON.parse(rawText);
+        res.json({
+          reply: String(parsed.reply || 'Here are my top tips for your matchup.'),
+          tips: Array.isArray(parsed.tips) ? parsed.tips.slice(0, 5).map(String) : [],
+        });
+        return;
+      }
+
+      const interaction = await geminiClient.interactions.create({
+        model: 'gemini-helium',
+        system_instruction:
+          'You are the Shibuya Shenanigans AI Fighter & Domain Architect. Turn the player idea into a balanced, hype, playable custom fighter blueprint with 4 base moves, 4 awakened moves, a Domain Expansion, and a Super Ultimate. Use valid 6-digit hex colors (like #38bdf8). For baseTemplateId pick one of: gojo, yuji, sukuna, yuta, megumi, kashimo, hakari, toji, goku, naruto, luffy, ichigo, tanjiro, deku, sonic. For move kind pick from: pull-orb, repel-blast, rapid-rush, launcher-kick, combo-rush, ground-slam, divergent-hit, counter, volley, crush-doors, uppercut-surge, dive-kick, slash-wave, cleave-grab, beam, hold-beam, domain-cast, world-slash, radial-slashes, meteor-drop.',
+        input: `Player request: ${prompt}`,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: { type: 'string' },
+              blueprint: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  title: { type: 'string' },
+                  baseTemplateId: { type: 'string' },
+                  primaryColor: { type: 'string' },
+                  secondaryColor: { type: 'string' },
+                  glowColor: { type: 'string' },
+                  hairColor: { type: 'string' },
+                  outfitColor: { type: 'string' },
+                  accentOutfitColor: { type: 'string' },
+                  specialName: { type: 'string' },
+                  specialSummary: { type: 'string' },
+                  awakeningName: { type: 'string' },
+                  awakeningTitle: { type: 'string' },
+                  domainEnabled: { type: 'boolean' },
+                  domainName: { type: 'string' },
+                  domainDescription: { type: 'string' },
+                  baseMoves: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        name: { type: 'string' },
+                        kind: { type: 'string' },
+                        damage: { type: 'number' },
+                        cooldown: { type: 'number' },
+                        color: { type: 'string' },
+                        summary: { type: 'string' },
+                      },
+                      required: ['name', 'kind', 'damage', 'cooldown', 'color', 'summary'],
+                    },
+                  },
+                  awakenedMoves: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        name: { type: 'string' },
+                        kind: { type: 'string' },
+                        damage: { type: 'number' },
+                        cooldown: { type: 'number' },
+                        color: { type: 'string' },
+                        summary: { type: 'string' },
+                      },
+                      required: ['name', 'kind', 'damage', 'cooldown', 'color', 'summary'],
+                    },
+                  },
+                  superUltTitle: { type: 'string' },
+                  superUltCastName: { type: 'string' },
+                  superUltDamage: { type: 'number' },
+                },
+                required: [
+                  'name', 'title', 'baseTemplateId', 'primaryColor', 'secondaryColor',
+                  'specialName', 'awakeningName', 'domainEnabled', 'domainName',
+                  'domainDescription', 'baseMoves', 'awakenedMoves',
+                  'superUltTitle', 'superUltCastName', 'superUltDamage',
+                ],
+              },
+            },
+            required: ['reply', 'blueprint'],
+          },
+        },
+      });
+      const rawText = interaction.output_text?.trim() || '{}';
+      const parsed = JSON.parse(rawText);
+      res.json({
+        reply: String(parsed.reply || 'I forged your custom fighter and Domain! Click Save & Equip to test it.'),
+        blueprint: parsed.blueprint,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'AI request failed.';
+      console.error('[ai-assistant] error:', msg);
+      res.status(502).json({
+        error: msg.includes('403') || msg.includes('API_KEY')
+          ? 'Please verify your API key in Settings > Secrets.'
+          : msg.includes('429')
+          ? 'AI rate limit reached. Please wait a moment and try again.'
+          : 'AI encountered an error generating that response. Please try again.',
+      });
+    }
   });
 
   if (process.env.NODE_ENV !== 'production') {

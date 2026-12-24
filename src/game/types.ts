@@ -60,6 +60,9 @@ export type GameScreenState =
   | 'PLAYING_DEMON_SLAYER'
   | 'PLAYING_TOWER_DEFENSE'
   | 'PLAYING_SHINOBI'
+  | 'PLAYING_BLEACH'
+  | 'PLAYING_GRAND_LINE'
+  | 'PLAYING_MY_HERO'
   | 'PLAYING_MINIGAMES';
 
 export type MoveTag = 'USE TWICE' | 'USE THRICE' | 'USE 4X' | 'TARGET' | 'HOLD' | 'SPECIAL' | 'DIRECTION' | 'HIT' | 'DOMAIN';

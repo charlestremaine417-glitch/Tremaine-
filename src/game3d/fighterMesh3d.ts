@@ -47,16 +47,18 @@ export interface FighterRig3D {
 
 function makeMat(
   color: string | number,
-  roughness = 0.62,
-  metalness = 0.1,
+  roughness = 0.44,
+  metalness = 0.16,
   emissive?: string | number,
   emissiveIntensity = 0
 ) {
   return new THREE.MeshStandardMaterial({
     color,
-    roughness,
-    metalness,
-    ...(emissive !== undefined ? { emissive, emissiveIntensity } : {}),
+    roughness: Math.min(0.75, roughness * 0.88),
+    metalness: Math.min(0.95, metalness),
+    ...(emissive !== undefined
+      ? { emissive, emissiveIntensity }
+      : { emissive: color, emissiveIntensity: 0.08 }),
   });
 }
 

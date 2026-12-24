@@ -26,6 +26,10 @@ import { SoloLevelingView } from './components/SoloLevelingView';
 import { DemonSlayerView } from './components/DemonSlayerView';
 import { TowerDefenseView } from './components/TowerDefenseView';
 import { ShinobiVillageView } from './components/ShinobiVillageView';
+import { BleachSoulView } from './components/BleachSoulView';
+import { GrandLineView } from './components/GrandLineView';
+import { MyHeroGauntletView } from './components/MyHeroGauntletView';
+import { AIAssistantModal } from './components/AIAssistantModal';
 import { MiniGamesView } from './components/MiniGamesView';
 import { MiniGameId } from './components/minigames/scores';
 import { GameWorldsModal } from './components/GameWorldsModal';
@@ -82,6 +86,7 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [showMoveList, setShowMoveList] = useState(false);
   const [showWorlds, setShowWorlds] = useState(false);
+  const [aiState, setAiState] = useState<{ open: boolean; mode: 'build' | 'coach' }>({ open: false, mode: 'build' });
   const [initialMiniGame, setInitialMiniGame] = useState<MiniGameId | null>(null);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900 : false
@@ -446,6 +451,18 @@ export default function App() {
     return <ShinobiVillageView onExit={() => setScreen('TITLE_MENU')} />;
   }
 
+  if (screen === 'PLAYING_BLEACH') {
+    return <BleachSoulView onExit={() => setScreen('TITLE_MENU')} />;
+  }
+
+  if (screen === 'PLAYING_GRAND_LINE') {
+    return <GrandLineView onExit={() => setScreen('TITLE_MENU')} />;
+  }
+
+  if (screen === 'PLAYING_MY_HERO') {
+    return <MyHeroGauntletView onExit={() => setScreen('TITLE_MENU')} />;
+  }
+
   if (screen === 'PLAYING_MINIGAMES') {
     return (
       <MiniGamesView
@@ -581,7 +598,27 @@ export default function App() {
             setInitialMiniGame(null);
             setScreen('PLAYING_MINIGAMES');
           }}
+          onOpenAI={(m = 'build') => setAiState({ open: true, mode: m })}
         />
+        {aiState.open && (
+          <AIAssistantModal
+            activeFighterName={
+              selectedCustomP1Id
+                ? (customFighters.find((f) => f.id === selectedCustomP1Id)?.name || 'Custom Fighter')
+                : CHARACTERS[p1Char].name
+            }
+            activeFighterSummary={
+              selectedCustomP1Id
+                ? `Custom fighter based on ${CHARACTERS[p1Char].name}`
+                : `${CHARACTERS[p1Char].title}. Moves: ${CHARACTERS[p1Char].baseMoves.map((mv) => mv.name).join(', ')}. Special: ${CHARACTERS[p1Char].specialName}.`
+            }
+            initialMode={aiState.mode}
+            onSaveAndEquipFighter={(def) => {
+              handleSaveCustomFighter(def, true);
+            }}
+            onClose={() => setAiState({ open: false, mode: 'build' })}
+          />
+        )}
         {showWorlds && (
           <GameWorldsModal
             onSelect={(nextScreen) => {
@@ -604,6 +641,10 @@ export default function App() {
             selectedMapId={selectedMapId}
             initialTab={creatorState.tab}
             editingFighterId={creatorState.fighterId}
+            onOpenAI={() => {
+              setCreatorState((prev) => ({ ...prev, open: false }));
+              setAiState({ open: true, mode: 'build' });
+            }}
             onSaveFighter={(def, equipP1) => handleSaveCustomFighter(def, equipP1)}
             onDeleteFighter={handleDeleteCustomFighter}
             onEquipFighterP1={(id) => {

@@ -65,6 +65,30 @@ const WORLDS: Array<{
     accent: '#fbbf24',
     icon: Anchor,
   },
+  {
+    screen: 'PLAYING_BLEACH',
+    title: 'Bleach: Soul Society Duel',
+    tag: 'Bankai · Espada Rush',
+    desc: 'Flash-step with Shunpo to interrupt Cero blasts, unleash Getsuga Tensho, and activate Bankai against Espada bosses.',
+    accent: '#22d3ee',
+    icon: Swords,
+  },
+  {
+    screen: 'PLAYING_GRAND_LINE',
+    title: 'One Piece: Grand Line Bounty',
+    tag: 'Naval Waves · Haki',
+    desc: 'Defend your pirate ship from Marine fleets & Warlords, fire broadside cannons, unleash Conqueror’s Haki, and grow your bounty.',
+    accent: '#f59e0b',
+    icon: Anchor,
+  },
+  {
+    screen: 'PLAYING_MY_HERO',
+    title: 'My Hero: UA Hero Gauntlet',
+    tag: 'Quirks · Villain Rush',
+    desc: 'Switch between One For All, Explosion, Half-Cold Half-Hot & Zero Gravity and unleash 1,000,000% Plus Ultra smashes.',
+    accent: '#10b981',
+    icon: Zap,
+  },
 ];
 
 export function GameWorldsModal({ onSelect, onSelectMiniGame, onClose }: GameWorldsModalProps) {
@@ -122,7 +146,7 @@ export function GameWorldsModal({ onSelect, onSelectMiniGame, onClose }: GameWor
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Gamepad2 className="h-4 w-4 text-emerald-400" />
-                <h3 className="text-sm font-black tracking-wide text-white uppercase">Arcade Mini-Games (5)</h3>
+                <h3 className="text-sm font-black tracking-wide text-white uppercase">Arcade Mini-Games (9)</h3>
               </div>
               <button
                 type="button"
