@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Shield, ChevronLeft, ChevronRight, ArrowUp, Sparkles, Users } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Shield, ChevronLeft, ChevronRight, ArrowUp, Sparkles, Users, Flame } from 'lucide-react';
 import { MAHORAGA_MOVES } from '../game/characters';
 import { getCharacterForms, getFormLabelTitle } from '../game/characterForms';
 import { SUPER_ULTIMATES, SuperUltConfig, getSuperAwakenedMoves } from '../game/superUltimates';
@@ -53,6 +53,13 @@ export function HotbarHUD({
   onSpawnClones,
 }: HotbarHUDProps) {
   const [formsOpen, setFormsOpen] = useState(false);
+  const ultFiredAtRef = useRef(0);
+  const triggerUltSafe = () => {
+    const now = performance.now();
+    if (now - ultFiredAtRef.current < 220) return;
+    ultFiredAtRef.current = now;
+    onTriggerAwaken();
+  };
   const { p1 } = hud;
   const su = superUltOverride ?? SUPER_ULTIMATES[character.id];
   const charForms = isCustom ? null : getCharacterForms(character.id);
@@ -174,24 +181,48 @@ export function HotbarHUD({
         </div>
       )}
 
-      {/* Compact Floating Jump Button on touch devices when using auto-hiding joystick */}
+      {/* Compact Floating Jump + ULT Ready Buttons on touch devices when using auto-hiding joystick */}
       {showTouchControls && useJoystick && (
-        <button
-          type="button"
-          aria-label="Jump"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            onTouchJump();
-          }}
-          className="pointer-events-auto absolute bottom-28 right-3 z-20 flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 border-white/35 bg-black/55 text-white shadow-lg active:scale-95 active:bg-sky-500/40 select-none touch-none"
-        >
-          <ArrowUp className="h-5 w-5" />
-          <span className="text-[9px] font-black tracking-wide">JUMP</span>
-        </button>
+        <div className="pointer-events-auto absolute bottom-32 right-3 z-30 flex flex-col items-center gap-2 select-none">
+          {ultReady && (
+            <button
+              type="button"
+              aria-label="Activate Awakening or Ultimate"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                triggerUltSafe();
+              }}
+              onClick={triggerUltSafe}
+              className="flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 border-white text-slate-950 shadow-[0_0_24px_rgba(255,255,255,0.75)] active:scale-95 animate-pulse touch-none cursor-pointer"
+              style={{
+                backgroundColor: isStage2Ready ? su.color : character.primaryColor,
+              }}
+            >
+              <Flame className="h-5 w-5" />
+              <span className="text-[9px] font-black leading-none tracking-wide">
+                {isStage2Ready ? 'SUPER' : character.hasDomain && !DOMAIN_ON_MOVE4.has(character.id) ? 'DOMAIN' : 'ULT G'}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Jump"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onTouchJump();
+            }}
+            className="flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 border-white/35 bg-black/55 text-white shadow-lg active:scale-95 active:bg-sky-500/40 select-none touch-none"
+          >
+            <ArrowUp className="h-5 w-5" />
+            <span className="text-[9px] font-black tracking-wide">JUMP</span>
+          </button>
+        </div>
       )}
 
       {/* Main Bottom-Center JJS Hotbar */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex flex-col items-center gap-1.5 px-2 select-none">
+      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-30 flex flex-col items-center gap-1.5 px-2 select-none">
         {character.id === 'yuki' && p1.superAwakened && !p1.blackHoleUsed && p1.hp > 0 && (
           <button
             type="button"
@@ -385,17 +416,26 @@ export function HotbarHUD({
 
           <button
             type="button"
-            onClick={ultReady ? onTriggerAwaken : undefined}
+            onPointerDown={
+              ultReady
+                ? (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    triggerUltSafe();
+                  }
+                : undefined
+            }
+            onClick={ultReady ? triggerUltSafe : undefined}
             disabled={!ultReady}
             aria-label="Awakening gauge"
-            className={`relative flex h-5.5 sm:h-6 w-full items-center justify-center overflow-hidden rounded-[2px] border bg-black/60 ${
+            className={`relative flex h-9 sm:h-7 w-full items-center justify-center overflow-hidden rounded-[3px] border bg-black/65 touch-none select-none ${
               ultReady
-                ? 'cursor-pointer border-white/90 shadow-[0_0_20px_rgba(56,189,248,0.65)]'
+                ? 'cursor-pointer border-white shadow-[0_0_24px_rgba(56,189,248,0.85)] active:scale-[0.985] animate-pulse'
                 : 'cursor-default border-white/40'
             }`}
           >
             <div
-              className="absolute inset-y-0 left-0 transition-all duration-150"
+              className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-150"
               style={{
                 width: `${ultPercent}%`,
                 backgroundColor: p1.superAwakened || isStage2Ready
@@ -405,13 +445,13 @@ export function HotbarHUD({
                   : character.primaryColor,
               }}
             />
-            <span className="relative z-10 font-display text-xs sm:text-sm font-extrabold tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+            <span className="pointer-events-none relative z-10 font-display text-xs sm:text-sm font-extrabold tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
               {isStage2Ready
-                ? `Press G — SUPER ULT: ${su.castName.toUpperCase()}`
+                ? `TAP / G — SUPER ULT: ${su.castName.toUpperCase()}`
                 : ultReady
                 ? character.hasDomain && !DOMAIN_ON_MOVE4.has(character.id)
-                  ? 'Press G — DOMAIN EXPANSION'
-                  : 'Press G to Awaken'
+                  ? 'TAP / G — DOMAIN EXPANSION'
+                  : 'TAP / G TO AWAKEN'
                 : p1.superAwakened
                 ? `SUPER AWAKENED · ${p1.awakenedTimer.toFixed(1)}s`
                 : p1.awakened

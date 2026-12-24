@@ -950,7 +950,7 @@ export default function App() {
             }
           }}
           accentColor={char1Cfg.primaryColor}
-          className="left-0 bottom-24 h-[52vh] max-h-[380px] w-[42vw] max-w-[320px]"
+          className="left-0 bottom-44 sm:bottom-36 h-[46vh] max-h-[340px] w-[42vw] max-w-[320px]"
         />
       )}
 

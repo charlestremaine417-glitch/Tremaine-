@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Box, RotateCcw, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Box, RotateCcw, Sparkles, Trophy, Volume2, VolumeX, Zap } from 'lucide-react';
+import { hypeMusic } from '../../game/hypeMusic';
 import { arcadeSfx } from '../../game/synthSfx';
 import {
   CLASH_DIFFICULTIES,
@@ -11,7 +12,7 @@ import {
 } from './domainClashData';
 import { MiniGameScores, saveMiniGameScores } from './scores';
 
-type Phase = 'TITLE_MENU' | 'READY_TO_OPEN' | 'CLASHING' | 'WIN' | 'LOSE';
+type Phase = 'TITLE_MENU' | 'READY_TO_OPEN' | 'CLASHING' | 'CLIMAX' | 'WIN' | 'LOSE';
 
 interface Props {
   scores: MiniGameScores;
@@ -30,16 +31,16 @@ function createCrackCanvasTex(colorHex: string): THREE.CanvasTexture {
   const cy = s / 2;
   ctx.clearRect(0, 0, s, s);
   const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, s * 0.48);
-  g.addColorStop(0, 'rgba(3,5,10,0.9)');
-  g.addColorStop(0.45, 'rgba(10,14,24,0.55)');
+  g.addColorStop(0, 'rgba(3,5,10,0.92)');
+  g.addColorStop(0.45, 'rgba(10,14,24,0.58)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(cx, cy, s * 0.48, 0, Math.PI * 2);
   ctx.fill();
 
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + Math.sin(i * 4.7) * 0.22;
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + Math.sin(i * 4.7) * 0.22;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     let px = cx;
@@ -73,6 +74,8 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
   const [burstReady, setBurstReady] = useState(0);
   const [clicks, setClicks] = useState(0);
   const [winsRun, setWinsRun] = useState(0);
+  const [climaxWinner, setClimaxWinner] = useState<'player' | 'rival' | null>(null);
+  const [muted, setMuted] = useState(() => hypeMusic.isMuted());
 
   const mountRef = useRef<HTMLDivElement | null>(null);
   const phaseRef = useRef<Phase>('TITLE_MENU');
@@ -83,7 +86,10 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
   const playerIdRef = useRef('gojo');
   const rushRef = useRef(false);
   const shakeRef = useRef(0);
-  const pulseEventRef = useRef<Array<{ color: string; x: number; scale: number; crack?: boolean }>>([]);
+  const flashAlphaRef = useRef(0);
+  const climaxTimerRef = useRef(0);
+  const climaxOutcomeRef = useRef<'player' | 'rival'>('player');
+  const pulseEventRef = useRef<Array<{ color: string; x: number; scale: number; crack?: boolean; shatter?: boolean }>>([]);
   const camYawRef = useRef(0);
 
   const getDiff = () => CLASH_DIFFICULTIES.find((d) => d.id === diffRef.current) ?? CLASH_DIFFICULTIES[1];
@@ -91,6 +97,18 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     CLASH_FIGHTERS.find((f) => f.id === playerIdRef.current) ?? CLASH_FIGHTERS[13];
   const getRival = (): ClashFighter =>
     CLASH_FIGHTERS[rivalIdxRef.current] ?? CLASH_FIGHTERS[14];
+
+  useEffect(() => {
+    return () => {
+      hypeMusic.stop();
+    };
+  }, []);
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    hypeMusic.setMuted(next);
+  };
 
   const recordWin = useCallback(() => {
     const cleared = rushRef.current ? rivalIdxRef.current + 1 : Math.max(1, scores.clash3dBestRival);
@@ -106,6 +124,34 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     }
   }, [onUpdateScores, scores.clash3dBestDiff, scores.clash3dBestRival]);
 
+  const triggerClimax = useCallback((outcome: 'player' | 'rival') => {
+    if (phaseRef.current === 'CLIMAX' || phaseRef.current === 'WIN' || phaseRef.current === 'LOSE') return;
+    const p = getPlayer();
+    const r = getRival();
+    phaseRef.current = 'CLIMAX';
+    climaxOutcomeRef.current = outcome;
+    climaxTimerRef.current = 1.45;
+    setClimaxWinner(outcome);
+    setPhase('CLIMAX');
+    shakeRef.current = 1.65;
+    flashAlphaRef.current = 0.95;
+    pulseEventRef.current.push({
+      color: outcome === 'player' ? p.color : r.color,
+      x: 0,
+      scale: 22,
+      crack: true,
+      shatter: true,
+    });
+    hypeMusic.stop();
+    if (outcome === 'player') {
+      setWinsRun((w) => w + 1);
+      recordWin();
+      arcadeSfx.levelUp();
+    } else {
+      arcadeSfx.fail();
+    }
+  }, [recordWin]);
+
   const openDomain = useCallback(() => {
     if (phaseRef.current !== 'READY_TO_OPEN') return;
     phaseRef.current = 'CLASHING';
@@ -115,11 +161,13 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     setBalance(50);
     setBurstReady(0);
     setClicks(0);
-    shakeRef.current = 1.2;
+    shakeRef.current = 1.3;
+    flashAlphaRef.current = 0.55;
     const p = getPlayer();
     const r = getRival();
-    pulseEventRef.current.push({ color: p.color, x: -3.5, scale: 12, crack: true });
-    pulseEventRef.current.push({ color: r.color, x: 3.5, scale: 12, crack: true });
+    pulseEventRef.current.push({ color: p.color, x: -3.5, scale: 14, crack: true });
+    pulseEventRef.current.push({ color: r.color, x: 3.5, scale: 14, crack: true });
+    hypeMusic.startSynth('domain-symphony');
     arcadeSfx.transform();
   }, []);
 
@@ -133,20 +181,12 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     setBalance(balRef.current);
     setBurstReady(burstRef.current);
     const seamX = THREE.MathUtils.lerp(-6, 6, balRef.current / 100);
-    pulseEventRef.current.push({ color: p.color, x: seamX, scale: 5.5, crack: Math.random() < 0.3 });
-    shakeRef.current = Math.max(shakeRef.current, 0.55);
+    pulseEventRef.current.push({ color: p.color, x: seamX, scale: 6.5, crack: Math.random() < 0.35 });
+    shakeRef.current = Math.max(shakeRef.current, 0.62);
     arcadeSfx.hit(false);
 
-    if (balRef.current >= 100) {
-      phaseRef.current = 'WIN';
-      setPhase('WIN');
-      setWinsRun((w) => w + 1);
-      shakeRef.current = 1.45;
-      pulseEventRef.current.push({ color: p.color, x: 0, scale: 18, crack: true });
-      arcadeSfx.levelUp();
-      recordWin();
-    }
-  }, [recordWin]);
+    if (balRef.current >= 100) triggerClimax('player');
+  }, [triggerClimax]);
 
   const fireBurst = useCallback(() => {
     if (phaseRef.current !== 'CLASHING' || burstRef.current < 100) return;
@@ -156,19 +196,15 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     setBurstReady(0);
     setBalance(balRef.current);
     const seamX = THREE.MathUtils.lerp(-6, 6, balRef.current / 100);
-    pulseEventRef.current.push({ color: p.accent, x: seamX, scale: 14, crack: true });
-    shakeRef.current = 1.3;
+    pulseEventRef.current.push({ color: p.accent, x: seamX, scale: 16, crack: true });
+    shakeRef.current = 1.4;
+    flashAlphaRef.current = 0.65;
     arcadeSfx.beamFire();
-    if (balRef.current >= 100) {
-      phaseRef.current = 'WIN';
-      setPhase('WIN');
-      setWinsRun((w) => w + 1);
-      recordWin();
-      arcadeSfx.levelUp();
-    }
-  }, [recordWin]);
+    if (balRef.current >= 100) triggerClimax('player');
+  }, [triggerClimax]);
 
   const startStage = useCallback((idx: number, isRush: boolean) => {
+    hypeMusic.stop();
     rushRef.current = isRush;
     setRushMode(isRush);
     rivalIdxRef.current = idx;
@@ -178,7 +214,9 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     balRef.current = 50;
     burstRef.current = 0;
     shakeRef.current = 0;
+    flashAlphaRef.current = 0;
     pulseEventRef.current = [];
+    setClimaxWinner(null);
     setBalance(50);
     setBurstReady(0);
     setClicks(0);
@@ -215,7 +253,7 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [fireBurst, openDomain, pushBeam]);
 
-  // Three.js 3D Arena
+  // Three.js 3D Arena with Geodesic Cages, Sky Pillars & Slow-Mo Shatter Climax
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -224,7 +262,7 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth || 800, container.clientHeight || 420);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
     const gl = renderer.getContext();
@@ -233,28 +271,32 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     const isSoftwareGl = /swiftshader|llvmpipe|software/i.test(rendererStr);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x060912);
-    scene.fog = new THREE.FogExp2(0x060912, 0.022);
+    scene.background = new THREE.Color(0x050812);
+    scene.fog = new THREE.FogExp2(0x050812, 0.019);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(56, (container.clientWidth || 800) / Math.max(1, container.clientHeight || 420), 0.1, 160);
+    const camera = new THREE.PerspectiveCamera(56, (container.clientWidth || 800) / Math.max(1, container.clientHeight || 420), 0.1, 180);
     camera.position.set(0, 6.2, 16.5);
 
-    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.75);
-    const key = new THREE.DirectionalLight(0xffffff, 1.8);
-    key.position.set(10, 18, 12);
-    scene.add(hemi, key);
+    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.85);
+    const key = new THREE.DirectionalLight(0xffffff, 1.9);
+    key.position.set(10, 22, 12);
+    const pLightL = new THREE.PointLight(0x38bdf8, 8, 28, 1.5);
+    pLightL.position.set(-8, 4.5, 2);
+    const pLightR = new THREE.PointLight(0xef4444, 8, 28, 1.5);
+    pLightR.position.set(8, 4.5, 2);
+    scene.add(hemi, key, pLightL, pLightR);
 
-    // Arena floor with grid texture
+    // Arena floor with dark obsidian grid + glowing perimeter rune ring
     const floorCanvas = document.createElement('canvas');
     floorCanvas.width = 512;
     floorCanvas.height = 512;
     const fctx = floorCanvas.getContext('2d')!;
-    fctx.fillStyle = '#0c1220';
+    fctx.fillStyle = '#090e1c';
     fctx.fillRect(0, 0, 512, 512);
     fctx.strokeStyle = '#1e293b';
     fctx.lineWidth = 4;
@@ -268,68 +310,103 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     floorTex.wrapT = THREE.RepeatWrapping;
     floorTex.repeat.set(6, 6);
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(34, 48),
-      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.78, metalness: 0.18 })
+      new THREE.CircleGeometry(36, 48),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.24 })
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
+
+    const arenaRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+    const arenaRing = new THREE.Mesh(new THREE.RingGeometry(13.2, 13.8, 64), arenaRingMat);
+    arenaRing.rotation.x = -Math.PI / 2;
+    arenaRing.position.y = 0.06;
+    scene.add(arenaRing);
+
+    // Towering corner Shibuya monolith pillars
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.35 });
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.3;
+      const dist = 19;
+      const h = 11 + (i % 2) * 5;
+      const col = new THREE.Mesh(new THREE.BoxGeometry(1.8, h, 1.8), pillarMat);
+      col.position.set(Math.cos(ang) * dist, h / 2, Math.sin(ang) * dist);
+      col.lookAt(0, h / 2, 0);
+      scene.add(col);
+    }
 
     // Procedural ground crack decal mesh pool
     const crackDecalGeo = new THREE.PlaneGeometry(1, 1);
     crackDecalGeo.rotateX(-Math.PI / 2);
     const decals: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; tex: THREE.CanvasTexture; life: number }> = [];
 
-    // Left & Right 3D Domain Domes
+    // Dual colliding Domain Domes + wireframe geodesic cages
     const leftDomeMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       emissive: 0x38bdf8,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 0.95,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.32,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     const rightDomeMat = new THREE.MeshStandardMaterial({
       color: 0xef4444,
       emissive: 0xef4444,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 0.95,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.32,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const domeGeo = new THREE.SphereGeometry(1, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const leftWireMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.42 });
+    const rightWireMat = new THREE.MeshBasicMaterial({ color: 0xef4444, wireframe: true, transparent: true, opacity: 0.42 });
+    const domeGeo = new THREE.SphereGeometry(1, 28, 20, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    const cageGeo = new THREE.IcosahedronGeometry(1.03, 1);
     const leftDome = new THREE.Mesh(domeGeo, leftDomeMat);
     const rightDome = new THREE.Mesh(domeGeo, rightDomeMat);
+    const leftWire = new THREE.Mesh(cageGeo, leftWireMat);
+    const rightWire = new THREE.Mesh(cageGeo, rightWireMat);
+    leftDome.add(leftWire);
+    rightDome.add(rightWire);
     leftDome.position.set(-6.5, 0, 0);
     rightDome.position.set(6.5, 0, 0);
     scene.add(leftDome, rightDome);
 
-    // Clash core sphere + spinning rings at seam
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
-    const clashCore = new THREE.Mesh(new THREE.SphereGeometry(1.05, 18, 14), coreMat);
+    // Sky-piercing Clash Seam Pillar + spinning rings
+    const pillarBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 1.15, 36, 16, 1, true), pillarBeamMat);
+    skyBeam.position.set(0, 18, 0);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.98 });
+    const clashCore = new THREE.Mesh(new THREE.SphereGeometry(1.15, 18, 14), coreMat);
     clashCore.position.set(0, 2.2, 0);
-    const ringMatA = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
-    const ringMatB = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
-    const ringA = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.14, 10, 32), ringMatA);
-    const ringB = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.12, 10, 32), ringMatB);
+    const ringMatA = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+    const ringMatB = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+    const ringA = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.16, 10, 32), ringMatA);
+    const ringB = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.14, 10, 32), ringMatB);
     clashCore.add(ringA, ringB);
-    scene.add(clashCore);
+    scene.add(clashCore, skyBeam);
 
-    // Stylized 3D Fighters on both sides
+    // Stylized 3D Fighter Silhouettes with Aura Rings
     const buildStandee = (x: number, facing: number) => {
       const g = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.2 });
-      const glowMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.4 });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.5, 0.55), bodyMat);
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.3 });
+      const glowMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.55 });
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.55, 0.55), bodyMat);
       torso.position.y = 1.85;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf1f5f9 }));
-      head.position.y = 3.0;
-      const aura = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.08, 8, 24), glowMat);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf1f5f9 }));
+      head.position.y = 3.05;
+      const aura = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.09, 8, 28), glowMat);
       aura.rotation.x = Math.PI / 2;
       aura.position.y = 0.08;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.28, 0.28), glowMat);
-      arm.position.set(facing * 0.9, 2.0, 0);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.3, 0.3), glowMat);
+      arm.position.set(facing * 0.95, 2.0, 0);
       g.add(torso, head, aura, arm);
       g.position.set(x, 0, 0);
       scene.add(g);
@@ -338,12 +415,21 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     const leftFighter = buildStandee(-8.5, 1);
     const rightFighter = buildStandee(8.5, -1);
 
-    // Dynamic shockwave ring pool
-    const waves: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; maxScale: number }> = [];
-    const sparkGeo = new THREE.OctahedronGeometry(0.22, 0);
-    const sparks: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; vx: number; vy: number; vz: number; life: number }> = [];
+    // Screen flash plane tied close to camera for climax impact
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false });
+    const flashPlane = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), flashMat);
+    flashPlane.renderOrder = 999;
+    camera.add(flashPlane);
+    flashPlane.position.set(0, 0, -2);
+    scene.add(camera);
 
-    const spawnPulse3D = (colorHex: string, x: number, maxScale: number, withCrack?: boolean) => {
+    // Dynamic shockwave, spark, and shattering glass shard pools
+    const waves: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; maxScale: number }> = [];
+    const sparkGeo = new THREE.OctahedronGeometry(0.24, 0);
+    const shardGeo = new THREE.TetrahedronGeometry(0.75, 0);
+    const sparks: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; vx: number; vy: number; vz: number; rx: number; ry: number; life: number; maxLife: number }> = [];
+
+    const spawnPulse3D = (colorHex: string, x: number, maxScale: number, withCrack?: boolean, shatter?: boolean) => {
       const mat = new THREE.MeshBasicMaterial({
         color: colorHex,
         transparent: true,
@@ -352,24 +438,45 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 1.0, 28), mat);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 1.0, 32), mat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(x, 0.14, 0);
       scene.add(ring);
-      waves.push({ mesh: ring, mat, life: 0.65, maxScale });
+      waves.push({ mesh: ring, mat, life: shatter ? 1.35 : 0.65, maxScale });
 
-      for (let i = 0; i < 8; i++) {
-        const sm = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? colorHex : '#ffffff', transparent: true, opacity: 1 });
-        const m = new THREE.Mesh(sparkGeo, sm);
-        m.position.set(x, 2.0, 0);
+      const count = shatter ? 36 : 9;
+      for (let i = 0; i < count; i++) {
+        const sm = new THREE.MeshBasicMaterial({
+          color: i % 3 === 0 ? '#ffffff' : colorHex,
+          transparent: true,
+          opacity: 1,
+        });
+        const m = new THREE.Mesh(shatter ? shardGeo : sparkGeo, sm);
+        if (shatter) {
+          m.scale.set(0.5 + Math.random() * 1.1, 0.8 + Math.random() * 1.4, 0.35);
+          m.position.set(x + (Math.random() - 0.5) * 8, 1.5 + Math.random() * 5, (Math.random() - 0.5) * 6);
+        } else {
+          m.position.set(x, 2.0, 0);
+        }
         scene.add(m);
         const ang = Math.random() * Math.PI * 2;
-        const spd = 6 + Math.random() * 10;
-        sparks.push({ mesh: m, mat: sm, vx: Math.cos(ang) * spd, vy: 2 + Math.random() * 7, vz: Math.sin(ang) * spd, life: 0.55 });
+        const spd = shatter ? 8 + Math.random() * 16 : 6 + Math.random() * 10;
+        const maxLife = shatter ? 1.8 : 0.55;
+        sparks.push({
+          mesh: m,
+          mat: sm,
+          vx: Math.cos(ang) * spd,
+          vy: shatter ? 5 + Math.random() * 12 : 2 + Math.random() * 7,
+          vz: Math.sin(ang) * spd,
+          rx: (Math.random() - 0.5) * 10,
+          ry: (Math.random() - 0.5) * 10,
+          life: maxLife,
+          maxLife,
+        });
       }
 
       if (withCrack) {
-        if (decals.length >= 8) {
+        if (decals.length >= 10) {
           const old = decals.shift()!;
           scene.remove(old.mesh);
           old.tex.dispose();
@@ -387,27 +494,24 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
         });
         const dm = new THREE.Mesh(crackDecalGeo, dmat);
         dm.position.set(x, 0.05, 0);
-        dm.scale.setScalar(Math.max(4.5, maxScale * 0.85));
+        dm.scale.setScalar(Math.max(4.8, maxScale * 0.85));
         dm.rotation.y = Math.random() * Math.PI * 2;
         scene.add(dm);
-        decals.push({ mesh: dm, mat: dmat, tex, life: 8 });
+        decals.push({ mesh: dm, mat: dmat, tex, life: 9 });
       }
     };
 
-    // Drag-to-orbit camera on both desktop mouse and mobile touch
+    // Drag-to-orbit camera
     const domEl = renderer.domElement;
     domEl.style.touchAction = 'none';
     let dragging = false;
     let lastX = 0;
-    const onDown = (e: PointerEvent) => {
-      dragging = true;
-      lastX = e.clientX;
-    };
+    const onDown = (e: PointerEvent) => { dragging = true; lastX = e.clientX; };
     const onMove = (e: PointerEvent) => {
       if (!dragging) return;
       const dx = e.clientX - lastX;
       lastX = e.clientX;
-      camYawRef.current = THREE.MathUtils.clamp(camYawRef.current - dx * 0.008, -1.1, 1.1);
+      camYawRef.current = THREE.MathUtils.clamp(camYawRef.current - dx * 0.008, -1.2, 1.2);
     };
     const onUp = () => { dragging = false; };
     domEl.addEventListener('pointerdown', onDown);
@@ -451,8 +555,10 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     const tick = () => {
       if (disposed) return;
       const now = performance.now();
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+      const isClimax = phaseRef.current === 'CLIMAX';
+      const dt = isClimax ? rawDt * 0.34 : rawDt;
       const t = now * 0.001;
 
       const p = getPlayer();
@@ -460,62 +566,66 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
       const diff = getDiff();
 
       if (phaseRef.current === 'CLASHING') {
-        const enemyPush = r.power * diff.enemyMult * (dt * 30);
+        const enemyPush = r.power * diff.enemyMult * (rawDt * 30);
         balRef.current = Math.max(0, balRef.current - enemyPush);
         setBalance(balRef.current);
-        if (balRef.current <= 0) {
-          phaseRef.current = 'LOSE';
-          setPhase('LOSE');
-          shakeRef.current = 1.4;
-          pulseEventRef.current.push({ color: r.color, x: 0, scale: 18, crack: true });
-          arcadeSfx.fail();
+        if (balRef.current <= 0) triggerClimax('rival');
+      } else if (phaseRef.current === 'CLIMAX') {
+        climaxTimerRef.current -= rawDt;
+        if (climaxTimerRef.current <= 0) {
+          const finalPhase: Phase = climaxOutcomeRef.current === 'player' ? 'WIN' : 'LOSE';
+          phaseRef.current = finalPhase;
+          setPhase(finalPhase);
         }
       }
 
-      // Consume queued shockwave/crack events
       while (pulseEventRef.current.length > 0) {
         const ev = pulseEventRef.current.shift()!;
-        spawnPulse3D(ev.color, ev.x, ev.scale, ev.crack);
+        spawnPulse3D(ev.color, ev.x, ev.scale, ev.crack, ev.shatter);
       }
 
-      // Sync colors & scales
+      // Sync colors, lights & domes
       const ratio = balRef.current / 100;
       const seamX = THREE.MathUtils.lerp(-6, 6, ratio);
-      leftDomeMat.color.set(p.color);
-      leftDomeMat.emissive.set(p.color);
-      rightDomeMat.color.set(r.color);
-      rightDomeMat.emissive.set(r.color);
-      leftFighter.glowMat.color.set(p.color);
-      leftFighter.glowMat.emissive.set(p.color);
-      rightFighter.glowMat.color.set(r.color);
-      rightFighter.glowMat.emissive.set(r.color);
+      leftDomeMat.color.set(p.color); leftDomeMat.emissive.set(p.color);
+      rightDomeMat.color.set(r.color); rightDomeMat.emissive.set(r.color);
+      leftWireMat.color.set(p.accent);
+      rightWireMat.color.set(r.accent);
+      pLightL.color.set(p.color); pLightR.color.set(r.color);
+      arenaRingMat.color.set(ratio >= 0.5 ? p.color : r.color);
+      leftFighter.glowMat.color.set(p.color); leftFighter.glowMat.emissive.set(p.color);
+      rightFighter.glowMat.color.set(r.color); rightFighter.glowMat.emissive.set(r.color);
       ringMatA.color.set(p.color);
       ringMatB.color.set(r.color);
 
-      const showDomes = phaseRef.current !== 'READY_TO_OPEN' && phaseRef.current !== 'TITLE_MENU';
+      const showDomes = phaseRef.current === 'CLASHING' || phaseRef.current === 'WIN' || phaseRef.current === 'LOSE';
       leftDome.visible = showDomes;
       rightDome.visible = showDomes;
-      clashCore.visible = phaseRef.current === 'CLASHING';
+      leftWire.rotation.y += dt * 0.45;
+      rightWire.rotation.y -= dt * 0.45;
+      clashCore.visible = phaseRef.current === 'CLASHING' || isClimax;
+      skyBeam.visible = phaseRef.current === 'CLASHING' || isClimax;
 
-      const targetL = THREE.MathUtils.lerp(2.5, 11.5, ratio);
-      const targetR = THREE.MathUtils.lerp(11.5, 2.5, ratio);
-      leftDome.scale.setScalar(THREE.MathUtils.damp(leftDome.scale.x, targetL, 8, dt));
-      rightDome.scale.setScalar(THREE.MathUtils.damp(rightDome.scale.x, targetR, 8, dt));
+      const targetL = THREE.MathUtils.lerp(2.5, 11.8, ratio);
+      const targetR = THREE.MathUtils.lerp(11.8, 2.5, ratio);
+      leftDome.scale.setScalar(THREE.MathUtils.damp(leftDome.scale.x, targetL, 8, rawDt));
+      rightDome.scale.setScalar(THREE.MathUtils.damp(rightDome.scale.x, targetR, 8, rawDt));
 
-      clashCore.position.x = THREE.MathUtils.damp(clashCore.position.x, seamX, 14, dt);
-      const pulse = 1 + Math.sin(t * 20) * 0.14;
-      clashCore.scale.setScalar(pulse);
-      ringA.rotation.x += dt * 4;
-      ringA.rotation.y += dt * 2.5;
-      ringB.rotation.z -= dt * 5;
+      clashCore.position.x = THREE.MathUtils.damp(clashCore.position.x, seamX, 14, rawDt);
+      skyBeam.position.x = clashCore.position.x;
+      skyBeam.rotation.y += dt * 6;
+      const pulse = 1 + Math.sin(t * 22) * 0.16;
+      clashCore.scale.setScalar(isClimax ? 2.4 : pulse);
+      ringA.rotation.x += dt * 4.5;
+      ringA.rotation.y += dt * 2.8;
+      ringB.rotation.z -= dt * 5.2;
 
-      // Update waves, sparks, decals
       for (let i = waves.length - 1; i >= 0; i--) {
         const w = waves[i];
         w.life -= dt;
-        const frac = 1 - Math.max(0, w.life) / 0.65;
-        w.mesh.scale.setScalar(0.8 + frac * w.maxScale);
-        w.mat.opacity = 0.95 * (1 - frac);
+        const frac = 1 - Math.max(0, w.life) / 0.85;
+        w.mesh.scale.setScalar(0.8 + Math.min(1, frac) * w.maxScale);
+        w.mat.opacity = Math.max(0, 0.95 * (1 - Math.min(1, frac)));
         if (w.life <= 0) {
           scene.remove(w.mesh);
           w.mesh.geometry.dispose();
@@ -530,7 +640,15 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
         sp.mesh.position.x += sp.vx * dt;
         sp.mesh.position.y += sp.vy * dt;
         sp.mesh.position.z += sp.vz * dt;
-        sp.mat.opacity = Math.max(0, sp.life / 0.55);
+        if (sp.mesh.position.y < 0.25) {
+          sp.mesh.position.y = 0.25;
+          sp.vy = Math.abs(sp.vy) * 0.42;
+          sp.vx *= 0.72;
+          sp.vz *= 0.72;
+        }
+        sp.mesh.rotation.x += sp.rx * dt;
+        sp.mesh.rotation.y += sp.ry * dt;
+        sp.mat.opacity = Math.max(0, sp.life / sp.maxLife);
         if (sp.life <= 0) {
           scene.remove(sp.mesh);
           sp.mat.dispose();
@@ -539,7 +657,7 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
       }
       for (let i = decals.length - 1; i >= 0; i--) {
         const d = decals[i];
-        d.life -= dt;
+        d.life -= rawDt;
         d.mat.opacity = d.life < 2 ? (d.life / 2) * 0.95 : 0.95;
         if (d.life <= 0) {
           scene.remove(d.mesh);
@@ -549,19 +667,29 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
         }
       }
 
-      // Orbit + squared-trauma shake
-      const yaw = camYawRef.current + Math.sin(t * 0.35) * 0.08;
-      let cx = Math.sin(yaw) * 16.5;
-      let cy = 6.2;
-      let cz = Math.cos(yaw) * 16.5;
+      // Flash decay
+      flashAlphaRef.current = Math.max(0, flashAlphaRef.current - rawDt * 1.9);
+      flashMat.opacity = flashAlphaRef.current;
+
+      // Dynamic camera orbit + slow-motion climax zoom!
+      const targetDist = isClimax ? 10.5 : 16.5;
+      const targetH = isClimax ? 4.2 : 6.2;
+      const yaw = camYawRef.current + (isClimax ? Math.sin(t * 1.4) * 0.35 : Math.sin(t * 0.35) * 0.08);
+      let cx = Math.sin(yaw) * targetDist;
+      let cy = targetH;
+      let cz = Math.cos(yaw) * targetDist;
       if (shakeRef.current > 0.005) {
         const sq = shakeRef.current * shakeRef.current;
-        cx += (Math.random() - 0.5) * sq * 1.4;
-        cy += (Math.random() - 0.5) * sq * 1.1;
-        cz += (Math.random() - 0.5) * sq * 0.6;
-        shakeRef.current = Math.max(0, shakeRef.current - dt * 2.2);
+        cx += (Math.random() - 0.5) * sq * 1.35;
+        cy += (Math.random() - 0.5) * sq * 1.05;
+        cz += (Math.random() - 0.5) * sq * 0.55;
+        shakeRef.current = Math.max(0, shakeRef.current - rawDt * 2.0);
       }
-      camera.position.set(cx, cy, cz);
+      camera.position.set(
+        THREE.MathUtils.damp(camera.position.x, cx, 6, rawDt),
+        THREE.MathUtils.damp(camera.position.y, cy, 6, rawDt),
+        THREE.MathUtils.damp(camera.position.z, cz, 6, rawDt)
+      );
       camera.lookAt(0, 2.2, 0);
 
       renderer.render(scene, camera);
@@ -587,7 +715,7 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
       renderer.dispose();
       if (domEl.parentNode === container) container.removeChild(domEl);
     };
-  }, []);
+  }, [triggerClimax]);
 
   const player = getPlayer();
   const rival = getRival();
@@ -608,11 +736,19 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
           </span>
           <span className="text-slate-400">SURGES <strong className="text-sky-300">{clicks}</strong></span>
         </div>
-        <div className="flex items-center gap-3 font-mono-tabular text-slate-400">
+        <div className="flex items-center gap-2 font-mono-tabular text-slate-400">
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-bold text-slate-200 hover:border-slate-500 cursor-pointer"
+          >
+            {muted ? <VolumeX className="h-3.5 w-3.5 text-rose-400" /> : <Volume2 className="h-3.5 w-3.5 text-emerald-400" />}
+            {muted ? 'Muted' : 'Music'}
+          </button>
           {phase !== 'TITLE_MENU' && (
             <button
               type="button"
-              onClick={() => { phaseRef.current = 'TITLE_MENU'; setPhase('TITLE_MENU'); }}
+              onClick={() => { hypeMusic.stop(); phaseRef.current = 'TITLE_MENU'; setPhase('TITLE_MENU'); }}
               className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-bold text-slate-200 hover:border-slate-500 cursor-pointer"
             >
               Change Fighter / Mode
@@ -629,6 +765,14 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
         className="relative flex flex-1 min-h-[430px] overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 select-none"
       >
         <div ref={mountRef} className="h-full min-h-[430px] w-full flex-1" />
+
+        {phase === 'CLIMAX' && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div className="font-display text-5xl sm:text-6xl font-black italic tracking-tight text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)] animate-pulse">
+              {climaxWinner === 'player' ? 'BARRIER SHATTERED!!' : 'OVERWHELMED!!'}
+            </div>
+          </div>
+        )}
 
         {(phase === 'READY_TO_OPEN' || phase === 'CLASHING') && (
           <div className="pointer-events-none absolute inset-x-0 top-3 flex flex-col items-center gap-1.5 px-4">
@@ -697,7 +841,7 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
                     DOMAIN CLASH 3D ({TOTAL_FIGHTERS} FIGHTERS)
                   </h2>
                   <p className="mt-1 text-xs text-slate-300">
-                    Press <strong className="text-white">[R]</strong> to spawn your 3D Domain, drag to orbit, and mash <strong className="text-white">Space / Tap</strong> to shatter your rival!
+                    Press <strong className="text-white">[R]</strong> to drop the beat & spawn your 3D Domain with shattering slow-mo climax!
                   </p>
                 </div>
               </div>
@@ -721,9 +865,7 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
             </div>
 
             <div>
-              <div className="mb-1.5 text-[11px] font-black uppercase tracking-wider text-sky-300">
-                1. Pick Your Fighter
-              </div>
+              <div className="mb-1.5 text-[11px] font-black uppercase tracking-wider text-sky-300">1. Pick Your Fighter</div>
               <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9">
                 {CLASH_FIGHTERS.map((f) => {
                   const active = playerFighterId === f.id;
@@ -769,20 +911,11 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
             </div>
 
             <div className="mt-auto flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => startStage(rivalIdx, false)}
-                className="rounded-xl bg-sky-500 px-6 py-2.5 text-sm font-black text-slate-950 hover:bg-sky-400 cursor-pointer"
-              >
+              <button type="button" onClick={() => startStage(rivalIdx, false)} className="rounded-xl bg-sky-500 px-6 py-2.5 text-sm font-black text-slate-950 hover:bg-sky-400 cursor-pointer">
                 3D Clash vs {CLASH_FIGHTERS[rivalIdx].name}
               </button>
-              <button
-                type="button"
-                onClick={() => { setWinsRun(0); startStage(0, true); }}
-                className="flex items-center gap-1.5 rounded-xl bg-rose-500 px-6 py-2.5 text-sm font-black text-white hover:bg-rose-400 cursor-pointer"
-              >
-                <Trophy className="h-4 w-4" />
-                {TOTAL_FIGHTERS}-Rival 3D Rush
+              <button type="button" onClick={() => { setWinsRun(0); startStage(0, true); }} className="flex items-center gap-1.5 rounded-xl bg-rose-500 px-6 py-2.5 text-sm font-black text-white hover:bg-rose-400 cursor-pointer">
+                <Trophy className="h-4 w-4" /> {TOTAL_FIGHTERS}-Rival 3D Rush
               </button>
             </div>
           </div>
@@ -801,11 +934,7 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
               >
                 Next Rival: {CLASH_FIGHTERS[(rivalIdx + 1) % TOTAL_FIGHTERS].name}
               </button>
-              <button
-                type="button"
-                onClick={() => startStage(rivalIdx, rushMode)}
-                className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-700 cursor-pointer"
-              >
+              <button type="button" onClick={() => startStage(rivalIdx, rushMode)} className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-700 cursor-pointer">
                 <RotateCcw className="h-4 w-4" /> Rematch
               </button>
             </div>
@@ -817,18 +946,10 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
             <div className="text-xs font-black tracking-widest text-rose-400 uppercase">Domain Overwhelmed</div>
             <div className="font-display text-4xl font-black text-white">{rival.name} Won</div>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => startStage(rivalIdx, rushMode)}
-                className="flex items-center gap-2 rounded-xl bg-rose-500 px-6 py-2.5 text-sm font-black text-white hover:bg-rose-400 cursor-pointer"
-              >
+              <button type="button" onClick={() => startStage(rivalIdx, rushMode)} className="flex items-center gap-2 rounded-xl bg-rose-500 px-6 py-2.5 text-sm font-black text-white hover:bg-rose-400 cursor-pointer">
                 <RotateCcw className="h-4 w-4" /> Rematch
               </button>
-              <button
-                type="button"
-                onClick={() => { phaseRef.current = 'TITLE_MENU'; setPhase('TITLE_MENU'); }}
-                className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-700 cursor-pointer"
-              >
+              <button type="button" onClick={() => { phaseRef.current = 'TITLE_MENU'; setPhase('TITLE_MENU'); }} className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-700 cursor-pointer">
                 Change Mode / Rival
               </button>
             </div>

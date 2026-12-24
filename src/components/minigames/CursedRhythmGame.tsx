@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Music, RotateCcw } from 'lucide-react';
+import { Flame, Music, RotateCcw, Upload, Volume2, VolumeX, X } from 'lucide-react';
+import { HYPE_TRACKS, HypeTrackId, hypeMusic } from '../../game/hypeMusic';
 import { arcadeSfx } from '../../game/synthSfx';
 import { MiniGameScores, saveMiniGameScores } from './scores';
 
 type Phase = 'TITLE_MENU' | 'PLAYING' | 'GAME_OVER';
+type RhythmDiff = 'easy' | 'normal' | 'hard' | 'special';
+
+const DIFF_META: Record<RhythmDiff, { label: string; color: string; speed: number; doubleChance: number; spawnRate: number }> = {
+  easy: { label: 'Easy', color: '#22c55e', speed: 0.5, doubleChance: 0.05, spawnRate: 0.62 },
+  normal: { label: 'Normal', color: '#38bdf8', speed: 0.64, doubleChance: 0.22, spawnRate: 0.48 },
+  hard: { label: 'Hard', color: '#f97316', speed: 0.8, doubleChance: 0.38, spawnRate: 0.36 },
+  special: { label: 'Special Grade', color: '#ef4444', speed: 0.96, doubleChance: 0.52, spawnRate: 0.28 },
+};
 
 const LANES = [
   { key: 'D', code: 'KeyD', color: '#38bdf8', pitch: 0 },
@@ -15,8 +24,15 @@ const LANES = [
 interface Note {
   id: number;
   lane: number;
-  y: number; // 0..1 (hit bar at 0.86)
+  y: number;
   hit: boolean;
+}
+
+interface HitSpark {
+  id: number;
+  lane: number;
+  color: string;
+  life: number;
 }
 
 interface Props {
@@ -26,21 +42,55 @@ interface Props {
 
 export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
   const [phase, setPhase] = useState<Phase>('TITLE_MENU');
-  const [hud, setHud] = useState({ score: 0, combo: 0, bestCombo: 0, timeLeft: 40, call: '' });
+  const [trackId, setTrackId] = useState<HypeTrackId>('shibuya');
+  const [diff, setDiff] = useState<RhythmDiff>('normal');
+  const [useCustom, setUseCustom] = useState(false);
+  const [customLabel, setCustomLabel] = useState(() => hypeMusic.getCustomAudioName());
+  const [muted, setMuted] = useState(() => hypeMusic.isMuted());
+  const [beatPulse, setBeatPulse] = useState(0);
+  const [eqBars, setEqBars] = useState<number[]>(() => Array(16).fill(0.2));
+  const [hud, setHud] = useState({
+    score: 0,
+    combo: 0,
+    bestCombo: 0,
+    timeLeft: 45,
+    call: '',
+    callColor: '#38bdf8',
+    hits: 0,
+    totalNotes: 0,
+    fever: false,
+  });
   const [notes, setNotes] = useState<Note[]>([]);
+  const [sparks, setSparks] = useState<HitSpark[]>([]);
   const [flashLane, setFlashLane] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const stateRef = useRef({
     phase: 'TITLE_MENU' as Phase,
     notes: [] as Note[],
+    sparks: [] as HitSpark[],
     nextId: 1,
     score: 0,
     combo: 0,
     bestCombo: 0,
-    timeLeft: 40,
-    spawnTimer: 0.4,
+    hits: 0,
+    totalNotes: 0,
+    timeLeft: 45,
+    spawnTimer: 0.35,
     call: '',
+    callColor: '#38bdf8',
+    diff: 'normal' as RhythmDiff,
   });
+
+  useEffect(() => {
+    stateRef.current.diff = diff;
+  }, [diff]);
+
+  useEffect(() => {
+    return () => {
+      hypeMusic.stop();
+    };
+  }, []);
 
   const syncHud = useCallback(() => {
     const s = stateRef.current;
@@ -50,18 +100,37 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
       bestCombo: s.bestCombo,
       timeLeft: Math.ceil(s.timeLeft),
       call: s.call,
+      callColor: s.callColor,
+      hits: s.hits,
+      totalNotes: s.totalNotes,
+      fever: s.combo >= 12,
     });
   }, []);
+
+  const handleUploadSong = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const name = hypeMusic.loadCustomFile(file);
+    setCustomLabel(name);
+    setUseCustom(true);
+    e.target.value = '';
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    hypeMusic.setMuted(next);
+  };
 
   const hitLane = useCallback(
     (laneIdx: number) => {
       const s = stateRef.current;
       if (s.phase !== 'PLAYING') return;
       setFlashLane(laneIdx);
-      window.setTimeout(() => setFlashLane((p) => (p === laneIdx ? null : p)), 110);
+      window.setTimeout(() => setFlashLane((p) => (p === laneIdx ? null : p)), 120);
 
       let bestIdx = -1;
-      let bestDist = 0.14;
+      let bestDist = 0.15;
       for (let i = 0; i < s.notes.length; i++) {
         const n = s.notes[i];
         if (!n.hit && n.lane === laneIdx) {
@@ -76,15 +145,22 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
       if (bestIdx >= 0) {
         s.notes[bestIdx].hit = true;
         s.combo += 1;
+        s.hits += 1;
         if (s.combo > s.bestCombo) s.bestCombo = s.combo;
-        const perfect = bestDist < 0.06;
-        const pts = (perfect ? 200 : 100) * Math.min(4, 1 + Math.floor(s.combo / 8));
-        s.score += pts;
-        s.call = perfect ? 'PERFECT!' : 'GOOD';
+        const perfect = bestDist < 0.055;
+        const great = !perfect && bestDist < 0.1;
+        const feverBonus = s.combo >= 12 ? 2 : 1;
+        const mult = Math.min(4, 1 + Math.floor(s.combo / 8)) * feverBonus;
+        const basePts = perfect ? 250 : great ? 150 : 90;
+        s.score += basePts * mult;
+        s.call = s.combo >= 12 && perfect ? 'BLACK FLASH!' : perfect ? 'PERFECT!' : great ? 'GREAT!' : 'GOOD';
+        s.callColor = s.combo >= 12 && perfect ? '#facc15' : perfect ? '#34d399' : great ? '#38bdf8' : '#cbd5e1';
+        s.sparks.push({ id: s.nextId++, lane: laneIdx, color: s.combo >= 12 ? '#facc15' : LANES[laneIdx].color, life: 0.28 });
         arcadeSfx.seal(LANES[laneIdx].pitch);
       } else {
         s.combo = 0;
         s.call = 'MISS';
+        s.callColor = '#f43f5e';
         arcadeSfx.click();
       }
       syncHud();
@@ -96,17 +172,37 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
     const s = stateRef.current;
     s.phase = 'PLAYING';
     s.notes = [];
+    s.sparks = [];
     s.score = 0;
     s.combo = 0;
     s.bestCombo = 0;
-    s.timeLeft = 40;
-    s.spawnTimer = 0.3;
+    s.hits = 0;
+    s.totalNotes = 0;
+    s.timeLeft = 45;
+    s.spawnTimer = 0.28;
     s.call = '';
+    s.diff = diff;
     setNotes([]);
+    setSparks([]);
     setPhase('PLAYING');
-    arcadeSfx.click();
+
+    const onBeat = (_step: number, isKick: boolean, _isDrop: boolean, intensity: number) => {
+      if (isKick) setBeatPulse(1);
+      setEqBars((prev) =>
+        prev.map((_, idx) => {
+          const wave = Math.abs(Math.sin(idx * 0.65 + performance.now() * 0.008));
+          return Math.min(1, 0.14 + intensity * 0.72 * (0.45 + wave * 0.75));
+        })
+      );
+    };
+
+    if (useCustom && hypeMusic.hasCustomAudio()) {
+      hypeMusic.startCustom(onBeat);
+    } else {
+      hypeMusic.startSynth(trackId, onBeat);
+    }
     syncHud();
-  }, [syncHud]);
+  }, [diff, syncHud, trackId, useCustom]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -130,11 +226,14 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
       last = now;
       const s = stateRef.current;
 
+      setBeatPulse((p) => Math.max(0, p - dt * 5.2));
+
       if (s.phase === 'PLAYING') {
         s.timeLeft -= dt;
         if (s.timeLeft <= 0) {
           s.timeLeft = 0;
           s.phase = 'GAME_OVER';
+          hypeMusic.stop();
           setPhase('GAME_OVER');
           arcadeSfx.levelUp();
           if (s.score > scores.rhythmBestScore) {
@@ -142,18 +241,22 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
           }
           syncHud();
         } else {
+          const cfg = DIFF_META[s.diff];
           s.spawnTimer -= dt;
-          const interval = Math.max(0.28, 0.56 - (40 - s.timeLeft) * 0.006);
+          const ramp = (45 - s.timeLeft) * 0.003;
           if (s.spawnTimer <= 0) {
             const lane = Math.floor(Math.random() * 4);
             s.notes.push({ id: s.nextId++, lane, y: 0, hit: false });
-            if (s.timeLeft < 20 && Math.random() < 0.25) {
-              s.notes.push({ id: s.nextId++, lane: (lane + 2) % 4, y: 0, hit: false });
+            s.totalNotes += 1;
+            if (Math.random() < cfg.doubleChance) {
+              const second = (lane + 1 + Math.floor(Math.random() * 2)) % 4;
+              s.notes.push({ id: s.nextId++, lane: second, y: 0, hit: false });
+              s.totalNotes += 1;
             }
-            s.spawnTimer = interval;
+            s.spawnTimer = Math.max(0.22, cfg.spawnRate - ramp);
           }
 
-          const fallSpeed = 0.58 + (40 - s.timeLeft) * 0.006;
+          const fallSpeed = cfg.speed + (45 - s.timeLeft) * 0.004;
           for (let i = s.notes.length - 1; i >= 0; i--) {
             const n = s.notes[i];
             n.y += fallSpeed * dt;
@@ -161,14 +264,21 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
               if (!n.hit && n.y > 1.04) {
                 s.combo = 0;
                 s.call = 'MISS';
+                s.callColor = '#f43f5e';
               }
               s.notes.splice(i, 1);
             }
           }
 
+          for (let i = s.sparks.length - 1; i >= 0; i--) {
+            s.sparks[i].life -= dt;
+            if (s.sparks[i].life <= 0) s.sparks.splice(i, 1);
+          }
+
           setNotes([...s.notes]);
+          setSparks([...s.sparks]);
           uiTick += dt;
-          if (uiTick >= 0.15) {
+          if (uiTick >= 0.12) {
             uiTick = 0;
             syncHud();
           }
@@ -182,39 +292,108 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
     return () => cancelAnimationFrame(raf);
   }, [onUpdateScores, scores.rhythmBestScore, syncHud]);
 
+  const activeTrack = HYPE_TRACKS.find((t) => t.id === trackId) ?? HYPE_TRACKS[0];
+  const accuracy = hud.totalNotes > 0 ? Math.min(100, Math.round((hud.hits / hud.totalNotes) * 100)) : 100;
+  const grade = accuracy >= 96 ? 'S+' : accuracy >= 90 ? 'S' : accuracy >= 80 ? 'A' : accuracy >= 68 ? 'B' : 'C';
+
   return (
-    <div className="flex h-full min-h-[540px] flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/90 px-4 py-2.5 text-xs">
-        <div className="flex items-center gap-4 font-mono-tabular">
+    <div className="flex h-full min-h-[560px] flex-col gap-3">
+      {/* Top Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-4 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-3 font-mono-tabular">
           <span className="text-slate-400">TIME <strong className="ml-1 text-base text-white">{hud.timeLeft}s</strong></span>
           <span className="text-slate-400">SCORE <strong className="ml-1 text-base text-cyan-300">{hud.score}</strong></span>
           <span className="text-slate-400">COMBO <strong className="ml-1 text-amber-300">{hud.combo}x</strong></span>
-          {hud.call && <span className="font-black text-emerald-300">{hud.call}</span>}
+          {hud.fever && (
+            <span className="flex items-center gap-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950 animate-pulse">
+              <Flame className="h-3 w-3" /> FEVER 2x
+            </span>
+          )}
+          {hud.call && (
+            <span className="font-black" style={{ color: hud.callColor }}>
+              {hud.call}
+            </span>
+          )}
         </div>
-        <div className="font-mono-tabular text-slate-400">
-          BEST <strong className="text-cyan-300">{scores.rhythmBestScore}</strong>
+        <div className="flex items-center gap-3 font-mono-tabular text-slate-400">
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] font-bold text-slate-200 hover:border-slate-500 cursor-pointer"
+          >
+            {muted ? <VolumeX className="h-3.5 w-3.5 text-rose-400" /> : <Volume2 className="h-3.5 w-3.5 text-emerald-400" />}
+            {muted ? 'Muted' : 'Music On'}
+          </button>
+          <span>BEST <strong className="text-cyan-300">{scores.rhythmBestScore}</strong></span>
         </div>
       </div>
 
-      <div className="relative flex flex-1 min-h-[420px] flex-col items-center overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 p-4">
-        <div className="relative grid h-full min-h-[380px] w-full max-w-md grid-cols-4 gap-2 overflow-hidden rounded-xl border border-slate-800 bg-[#060913] px-2">
-          {/* Hit Bar */}
-          <div className="pointer-events-none absolute inset-x-0 top-[86%] h-2 -translate-y-1/2 bg-white/30" />
+      {/* Main Beat Arena */}
+      <div
+        className="relative flex flex-1 min-h-[440px] flex-col items-center overflow-hidden rounded-2xl border bg-slate-950 p-3 sm:p-4 transition-colors"
+        style={{
+          borderColor: hud.fever ? '#facc15' : activeTrack.color + '66',
+          boxShadow: hud.fever ? 'inset 0 0 60px rgba(250,204,21,0.18)' : undefined,
+        }}
+      >
+        {/* Live Background EQ Bars */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-44 items-end justify-center gap-1.5 px-6 opacity-25">
+          {eqBars.map((val, idx) => (
+            <div
+              key={idx}
+              className="w-full max-w-[34px] rounded-t transition-all duration-100"
+              style={{
+                height: `${Math.max(10, val * 100)}%`,
+                background: `linear-gradient(to top, ${hud.fever ? '#facc15' : activeTrack.color}, ${activeTrack.accent})`,
+              }}
+            />
+          ))}
+        </div>
+
+        {/* 4-Lane Highway */}
+        <div
+          className="relative z-10 grid h-full min-h-[395px] w-full max-w-md grid-cols-4 gap-1.5 overflow-hidden rounded-xl border bg-[#060913]/92 px-2 transition-transform duration-75"
+          style={{
+            borderColor: beatPulse > 0.45 ? '#ffffff' : activeTrack.color + '88',
+            transform: `scale(${1 + beatPulse * 0.015})`,
+          }}
+        >
+          {/* Beat-Reactive Strike Bar */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-[86%] h-3 -translate-y-1/2 transition-all duration-75"
+            style={{
+              backgroundColor: hud.fever ? '#facc1588' : activeTrack.color + '66',
+              boxShadow: `0 0 ${16 + beatPulse * 24}px ${hud.fever ? '#facc15' : activeTrack.color}`,
+            }}
+          />
 
           {LANES.map((lane, idx) => (
             <button
               key={lane.key}
               type="button"
-              onPointerDown={() => hitLane(idx)}
-              className="relative h-full border-x border-slate-800/70 transition-colors cursor-pointer"
-              style={{ backgroundColor: flashLane === idx ? `${lane.color}28` : 'transparent' }}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                hitLane(idx);
+              }}
+              className="relative h-full border-x border-slate-800/70 transition-colors cursor-pointer touch-none select-none"
+              style={{
+                backgroundColor: flashLane === idx ? `${lane.color}38` : 'transparent',
+              }}
             >
+              {/* Target receptor */}
+              <div
+                className="pointer-events-none absolute left-1/2 top-[86%] h-6 w-[78%] -translate-x-1/2 -translate-y-1/2 rounded-md border-2"
+                style={{
+                  borderColor: flashLane === idx ? '#ffffff' : `${lane.color}99`,
+                  boxShadow: flashLane === idx ? `0 0 20px ${lane.color}` : undefined,
+                }}
+              />
               <span
-                className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border px-2.5 py-1 text-xs font-black"
+                className="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-md border px-2.5 py-1 text-xs font-black"
                 style={{
                   borderColor: lane.color,
                   color: flashLane === idx ? '#090b10' : lane.color,
-                  backgroundColor: flashLane === idx ? lane.color : 'rgba(15,23,42,0.85)',
+                  backgroundColor: flashLane === idx ? lane.color : 'rgba(15,23,42,0.9)',
                 }}
               >
                 {lane.key}
@@ -222,54 +401,167 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
             </button>
           ))}
 
-          {/* Falling Notes */}
+          {/* Falling Energy Notes */}
           {notes.map((n) => {
             const lane = LANES[n.lane];
             return (
               <div
                 key={n.id}
-                className="pointer-events-none absolute h-5 rounded-lg border-2 border-white shadow-lg"
+                className="pointer-events-none absolute h-6 rounded-lg border-2 border-white shadow-lg"
                 style={{
-                  left: `calc(${n.lane * 25}% + 8px)`,
-                  width: 'calc(25% - 16px)',
+                  left: `calc(${n.lane * 25}% + 7px)`,
+                  width: 'calc(25% - 14px)',
                   top: `${n.y * 100}%`,
                   transform: 'translateY(-50%)',
-                  backgroundColor: lane.color,
-                  boxShadow: `0 0 16px ${lane.color}`,
+                  backgroundColor: hud.fever ? '#facc15' : lane.color,
+                  boxShadow: `0 0 18px ${hud.fever ? '#facc15' : lane.color}`,
                 }}
               />
             );
           })}
+
+          {/* Hit Flash Bursts */}
+          {sparks.map((sp) => (
+            <div
+              key={sp.id}
+              className="pointer-events-none absolute top-[86%] h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 animate-ping"
+              style={{
+                left: `${sp.lane * 25 + 12.5}%`,
+                borderColor: sp.color,
+              }}
+            />
+          ))}
         </div>
 
+        {/* TITLE MENU: Track Selector + Custom Song Upload + Difficulty */}
         {phase === 'TITLE_MENU' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950/85 p-6 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-500/20 text-cyan-400">
-              <Music className="h-8 w-8" />
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-slate-950/92 p-5 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/20 text-cyan-400">
+              <Music className="h-7 w-7" />
             </div>
             <div>
               <h2 className="font-display text-3xl font-black text-white">CURSED RHYTHM BEATS</h2>
-              <p className="mt-1.5 max-w-md text-sm text-slate-300">
-                Hit falling energy beats with <strong className="text-white">D / F / J / K</strong> (or tap the lanes) when they cross the strike bar!
+              <p className="mt-1 max-w-md text-xs text-slate-300">
+                Built-in hype anime battle tracks—or upload your own MP3/WAV! Hit beats with <strong className="text-white">D / F / J / K</strong> or tap the lanes.
               </p>
             </div>
-            <button type="button" onClick={startGame} className="rounded-xl bg-cyan-400 px-7 py-3 text-sm font-black text-slate-950 hover:bg-cyan-300 cursor-pointer">
+
+            {/* 3 Built-In Hype Tracks */}
+            <div className="grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-3">
+              {HYPE_TRACKS.map((tr) => {
+                const active = !useCustom && trackId === tr.id;
+                return (
+                  <button
+                    key={tr.id}
+                    type="button"
+                    onClick={() => {
+                      setTrackId(tr.id);
+                      setUseCustom(false);
+                    }}
+                    className={`flex flex-col rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                      active ? 'border-white bg-slate-800 ring-1 ring-white/60' : 'border-slate-800 bg-slate-900 hover:border-slate-600'
+                    }`}
+                  >
+                    <span className="text-xs font-black" style={{ color: tr.color }}>
+                      {tr.name}
+                    </span>
+                    <span className="mt-0.5 text-[10px] font-bold text-slate-400">
+                      {tr.bpm} BPM · {tr.tag}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Upload Custom Song */}
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*"
+                onChange={handleUploadSong}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className={`flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-black transition-all cursor-pointer ${
+                  useCustom
+                    ? 'border-emerald-300 bg-emerald-500/20 text-emerald-300'
+                    : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
+                }`}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {customLabel ? `Custom: ${customLabel}` : 'Upload Your Song (MP3/WAV)'}
+              </button>
+              {customLabel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hypeMusic.clearCustomAudio();
+                    setCustomLabel('');
+                    setUseCustom(false);
+                  }}
+                  aria-label="Clear custom song"
+                  className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Difficulty Picker */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {(Object.keys(DIFF_META) as RhythmDiff[]).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDiff(d)}
+                  className={`rounded-lg border px-3 py-1.5 text-[11px] font-black transition-all cursor-pointer ${
+                    diff === d ? 'border-white text-slate-950' : 'border-slate-700 bg-slate-900 text-slate-300'
+                  }`}
+                  style={diff === d ? { backgroundColor: DIFF_META[d].color } : undefined}
+                >
+                  {DIFF_META[d].label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={startGame}
+              className="rounded-xl bg-cyan-400 px-8 py-3 text-sm font-black text-slate-950 shadow-lg hover:bg-cyan-300 cursor-pointer"
+            >
               Start Track
             </button>
           </div>
         )}
 
+        {/* GAME OVER */}
         {phase === 'GAME_OVER' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950/85 p-6 text-center">
-            <div className="text-xs font-bold tracking-widest text-cyan-400 uppercase">Track Complete</div>
-            <div className="font-display text-4xl font-black text-white font-mono-tabular">{hud.score} PTS</div>
-            <div className="text-sm text-slate-300 font-mono-tabular">
-              Max Combo: <strong className="text-amber-300">{hud.bestCombo}x</strong> · Best: <strong className="text-cyan-300">{Math.max(scores.rhythmBestScore, hud.score)}</strong>
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-slate-950/90 p-6 text-center">
+            <div className="text-xs font-black tracking-widest text-cyan-400 uppercase">Track Complete</div>
+            <div className="font-display text-6xl font-black text-amber-300">{grade}</div>
+            <div className="font-display text-3xl font-black text-white font-mono-tabular">{hud.score} PTS</div>
+            <div className="text-xs text-slate-300 font-mono-tabular">
+              Accuracy: <strong className="text-emerald-300">{accuracy}%</strong> · Max Combo: <strong className="text-amber-300">{hud.bestCombo}x</strong> · Best: <strong className="text-cyan-300">{Math.max(scores.rhythmBestScore, hud.score)}</strong>
             </div>
-            <button type="button" onClick={startGame} className="flex items-center gap-2 rounded-xl bg-cyan-400 px-6 py-2.5 text-sm font-black text-slate-950 hover:bg-cyan-300 cursor-pointer">
-              <RotateCcw className="h-4 w-4" />
-              Play Again
-            </button>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={startGame} className="flex items-center gap-2 rounded-xl bg-cyan-400 px-6 py-2.5 text-sm font-black text-slate-950 hover:bg-cyan-300 cursor-pointer">
+                <RotateCcw className="h-4 w-4" /> Play Again
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  hypeMusic.stop();
+                  stateRef.current.phase = 'TITLE_MENU';
+                  setPhase('TITLE_MENU');
+                }}
+                className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-black text-white hover:bg-slate-700 cursor-pointer"
+              >
+                Change Song
+              </button>
+            </div>
           </div>
         )}
       </div>
