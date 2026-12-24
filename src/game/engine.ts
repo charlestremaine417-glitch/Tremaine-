@@ -97,7 +97,7 @@ export class GameEngine {
     color: string;
     life: number;
   }> = [];
-  public craterMarks: Array<{ x: number; width: number; alpha: number }> = [];
+  public craterMarks: Array<{ x: number; width: number; alpha: number; color?: string; seed?: number }> = [];
 
   public mode: GameMode;
   public aiDifficulty: AIDifficulty;
@@ -458,16 +458,28 @@ export class GameEngine {
     const step = slot === 'p1' ? 0.044 : -0.044;
     this.domainClash.ratio = Math.max(0.05, Math.min(0.95, this.domainClash.ratio + step));
     const seamX = ARENA_WIDTH * this.domainClash.ratio;
+    const col = slot === 'p1' ? this.domainClash.p1Color : this.domainClash.p2Color;
     this.spawnExplosion(
       seamX,
       GROUND_Y - 160 + (Math.random() - 0.5) * 200,
-      slot === 'p1' ? this.domainClash.p1Color : this.domainClash.p2Color,
+      col,
       '#FFFFFF',
-      8
+      12
     );
+    this.spawnRing(seamX, GROUND_Y - 140, col, 160);
+    if (Math.random() < 0.45) {
+      this.craterMarks.push({
+        x: seamX + (Math.random() - 0.5) * 40,
+        width: 96 + Math.random() * 54,
+        alpha: 0.96,
+        color: col,
+        seed: Math.random() * 100,
+      });
+      if (this.craterMarks.length > 16) this.craterMarks.shift();
+    }
     soundEngine.playHit(false);
-    this.shakeAmount = Math.max(this.shakeAmount, 9);
-    this.chromaticAmount = Math.max(this.chromaticAmount, 0.38);
+    this.shakeAmount = Math.max(this.shakeAmount, 14);
+    this.chromaticAmount = Math.max(this.chromaticAmount, 0.55);
   }
 
   public triggerCallout(text: string, color: string, duration = 1.45) {
@@ -6768,6 +6780,16 @@ export class GameEngine {
       loser.awakened = false;
       loser.awakenedTimer = 0;
       loser.ult = 0;
+
+      // Shatter shockwave + massive ground fissure + screen shake!
+      const shatterX = ARENA_WIDTH * 0.5;
+      this.spawnRing(shatterX, GROUND_Y - 120, wCfg.awakeningColor, 360);
+      this.spawnRing(shatterX, GROUND_Y - 120, '#FFFFFF', 240);
+      this.spawnExplosion(shatterX, GROUND_Y - 120, wCfg.awakeningColor, '#FFFFFF', 26);
+      this.craterMarks.push({ x: shatterX, width: 280, alpha: 1.0, color: wCfg.awakeningColor, seed: 7.7 });
+      if (this.craterMarks.length > 16) this.craterMarks.shift();
+      this.shakeAmount = Math.max(this.shakeAmount, 22);
+      this.chromaticAmount = Math.max(this.chromaticAmount, 0.85);
 
       this.domainActive = {
         owner: winnerSlot,

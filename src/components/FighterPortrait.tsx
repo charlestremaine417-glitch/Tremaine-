@@ -449,18 +449,49 @@ export function FighterPortrait({ character, className = '' }: FighterPortraitPr
           strokeWidth="2.2"
         />
       )}
-      {character.barLabel === 'CUSTOM' && (
+      {(character.barLabel === 'CUSTOM' || (!character.portrait && character.universe)) && (
         <>
+          {/* Rear anime hair spikes */}
           <path
-            d="M34 48 L24 22 L42 28 L52 10 L62 24 L74 10 L82 28 L98 20 L86 48 L76 34 L62 42 L48 33 Z"
+            d="M28 54 L16 32 L34 36 L26 14 L46 26 L56 8 L66 24 L78 8 L86 28 L104 18 L92 42 L100 58 L84 52 L74 36 L60 40 L46 36 L34 54 Z"
             fill={character.hairColor}
             stroke="#090b10"
             strokeWidth="2.2"
             strokeLinejoin="round"
           />
-          <path d="M44 48 L55 50 L46 53 Z" fill={character.primaryColor} />
-          <path d="M76 48 L65 50 L74 53 Z" fill={character.primaryColor} />
-          <circle cx="60" cy="58" r="52" fill="none" stroke={character.primaryColor} strokeWidth="2.5" strokeOpacity="0.45" />
+          {/* Front bang locks */}
+          <path
+            d="M36 42 L44 52 L52 38 L60 54 L68 38 L76 52 L84 42 L76 30 L60 28 L44 30 Z"
+            fill={character.hairColor}
+            stroke="#090b10"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {/* Glowing anime eyes */}
+          <path d="M43 48 L55 50 L45 54 Z" fill={character.primaryColor} />
+          <path d="M77 48 L65 50 L75 54 Z" fill={character.primaryColor} />
+          <circle cx="49" cy="50.5" r="1.4" fill="#ffffff" />
+          <circle cx="71" cy="50.5" r="1.4" fill="#ffffff" />
+          {/* Energy rim aura + diagonal slash */}
+          <circle cx="60" cy="58" r="52" fill="none" stroke={character.primaryColor} strokeWidth="2.8" strokeOpacity="0.55" />
+          <path d="M10 100 L110 24" stroke={character.secondaryColor} strokeWidth="2.2" strokeOpacity="0.35" strokeLinecap="round" />
+          {/* Universe / custom emblem at bottom right */}
+          {character.universe && (
+            <g>
+              <rect x="6" y="6" width="56" height="15" rx="4" fill="#090b10" fillOpacity="0.82" stroke={character.primaryColor} strokeWidth="1" />
+              <text
+                x="34"
+                y="16.5"
+                textAnchor="middle"
+                fill={character.primaryColor}
+                fontSize="7"
+                fontWeight="800"
+                fontFamily="system-ui, sans-serif"
+              >
+                {character.universe.slice(0, 10).toUpperCase()}
+              </text>
+            </g>
+          )}
         </>
       )}
     </svg>

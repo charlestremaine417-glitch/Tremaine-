@@ -44,7 +44,23 @@ export type CharacterId =
   | 'zoro'
   | 'vegeta'
   | 'sasuke'
-  | 'saitama';
+  | 'saitama'
+  | 'asta'
+  | 'denji'
+  | 'bakugo'
+  | 'todoroki'
+  | 'aizen'
+  | 'madara'
+  | 'itachi'
+  | 'broly'
+  | 'frieza'
+  | 'jinwoo'
+  | 'rengoku'
+  | 'killua'
+  | 'gon'
+  | 'meliodas'
+  | 'levi'
+  | 'shadow';
 
 export type GameMode = 'vs-ai' | 'training' | 'local-2p';
 export type AIDifficulty = 'casual' | 'sorcerer' | 'special-grade' | 'extreme';

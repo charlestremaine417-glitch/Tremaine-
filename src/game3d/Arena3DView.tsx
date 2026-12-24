@@ -25,6 +25,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { HotbarHUD } from '../components/HotbarHUD';
+import { DynamicJoystick, JoystickVector } from '../components/DynamicJoystick';
 import { FighterPortrait } from '../components/FighterPortrait';
 import { soundEngine } from '../game/audio';
 import { CHARACTER_LIST, CHARACTERS, MAHORAGA_MOVES } from '../game/characters';
@@ -435,6 +436,7 @@ export function Arena3DView({
   const blackHoleHeldRef = useRef(false);
   const hGuardUntilRef = useRef(0);
   const touchMoveRef = useRef({ left: false, right: false });
+  const joystickVecRef = useRef<JoystickVector>({ x: 0, y: 0 });
   const remotePlayersRef = useRef<Map<string, NetPlayerState>>(new Map());
   const dummiesRef = useRef<Map<string, NetPlayerState>>(new Map());
   const domainRef = useRef<NetDomainState | null>(null);
@@ -1365,6 +1367,10 @@ export function Arena3DView({
     if (keys.has('KeyS') || keys.has('ArrowDown')) inZ += 1;
     if (keys.has('KeyA') || keys.has('ArrowLeft') || touchMoveRef.current.left) inX -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight') || touchMoveRef.current.right) inX += 1;
+    if (Math.abs(joystickVecRef.current.x) > 0.05 || Math.abs(joystickVecRef.current.y) > 0.05) {
+      inX += joystickVecRef.current.x;
+      inZ += joystickVecRef.current.y;
+    }
 
     let dx = Math.sin(loc.yaw);
     let dz = Math.cos(loc.yaw);
@@ -2292,11 +2298,79 @@ export function Arena3DView({
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
 
     const domEl = renderer.domElement;
+    domEl.style.touchAction = 'none';
     domEl.addEventListener('mousedown', onPointerDown);
     window.addEventListener('mousemove', onPointerMove);
     window.addEventListener('mouseup', onPointerUp);
     domEl.addEventListener('wheel', onWheel, { passive: true });
     domEl.addEventListener('contextmenu', onContextMenu);
+
+    // Mobile touch camera orbit, 2-finger pinch zoom & quick-tap M1
+    let activeTouchCamId: number | null = null;
+    let touchLastX = 0;
+    let touchLastY = 0;
+    let touchDownTime = 0;
+    let touchMovedDist = 0;
+    let pinchStartDist = 0;
+    let pinchStartCamDist = 8.5;
+
+    const getTouchDist = (a: Touch, b: Touch) =>
+      Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        activeTouchCamId = null;
+        pinchStartDist = Math.max(10, getTouchDist(e.touches[0], e.touches[1]));
+        pinchStartCamDist = localRef.current.camDist;
+        return;
+      }
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        activeTouchCamId = t.identifier;
+        touchLastX = t.clientX;
+        touchLastY = t.clientY;
+        touchDownTime = performance.now();
+        touchMovedDist = 0;
+      }
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        e.preventDefault();
+        const curr = getTouchDist(e.touches[0], e.touches[1]);
+        const ratio = pinchStartDist / Math.max(10, curr);
+        localRef.current.camDist = THREE.MathUtils.clamp(pinchStartCamDist * ratio, 4.5, 16);
+        return;
+      }
+      if (activeTouchCamId === null) return;
+      const t = Array.from(e.touches).find((item) => item.identifier === activeTouchCamId);
+      if (!t) return;
+      e.preventDefault();
+      const dx = t.clientX - touchLastX;
+      const dy = t.clientY - touchLastY;
+      touchLastX = t.clientX;
+      touchLastY = t.clientY;
+      touchMovedDist += Math.hypot(dx, dy);
+      localRef.current.camYaw -= dx * 0.0085;
+      localRef.current.camPitch = THREE.MathUtils.clamp(localRef.current.camPitch + dy * 0.0065, 0.08, 1.15);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinchStartDist = 0;
+      if (activeTouchCamId !== null) {
+        const stillThere = Array.from(e.touches).some((item) => item.identifier === activeTouchCamId);
+        if (!stillThere) {
+          const dtMs = performance.now() - touchDownTime;
+          if (touchMovedDist < 12 && dtMs < 240) {
+            triggerM1();
+          }
+          activeTouchCamId = null;
+        }
+      }
+    };
+
+    domEl.addEventListener('touchstart', onTouchStart, { passive: false });
+    domEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    domEl.addEventListener('touchend', onTouchEnd);
+    domEl.addEventListener('touchcancel', onTouchEnd);
 
     const onResize = () => {
       const w = container.clientWidth || window.innerWidth;
@@ -2529,6 +2603,10 @@ export function Arena3DView({
         if (keys.has('KeyS') || keys.has('ArrowDown')) inZ += 1;
         if (keys.has('KeyA') || keys.has('ArrowLeft') || touchMoveRef.current.left) inX -= 1;
         if (keys.has('KeyD') || keys.has('ArrowRight') || touchMoveRef.current.right) inX += 1;
+        if (Math.abs(joystickVecRef.current.x) > 0.05 || Math.abs(joystickVecRef.current.y) > 0.05) {
+          inX += joystickVecRef.current.x;
+          inZ += joystickVecRef.current.y;
+        }
 
         const moveSpeed = (cfg.moveSpeed / 30) * (loc.blocking ? 0.45 : loc.superAwakened ? 1.28 : loc.awakened ? 1.15 : 1.0);
         if (inX !== 0 || inZ !== 0) {
@@ -2962,6 +3040,10 @@ export function Arena3DView({
       window.removeEventListener('mouseup', onPointerUp);
       domEl.removeEventListener('wheel', onWheel);
       domEl.removeEventListener('contextmenu', onContextMenu);
+      domEl.removeEventListener('touchstart', onTouchStart);
+      domEl.removeEventListener('touchmove', onTouchMove);
+      domEl.removeEventListener('touchend', onTouchEnd);
+      domEl.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('resize', onResize);
 
       localRig.dispose();
@@ -3669,11 +3751,23 @@ export function Arena3DView({
         </div>
       )}
 
+      {/* Auto-Hiding Mobile Touch Joystick (Left Screen — invisible when idle!) */}
+      {showTouchControls && (
+        <DynamicJoystick
+          onChange={(vec) => {
+            joystickVecRef.current = vec;
+          }}
+          accentColor={activeCfg.primaryColor}
+          className="left-0 bottom-24 h-[52vh] max-h-[380px] w-[42vw] max-w-[320px]"
+        />
+      )}
+
       {/* Shared JJS Bottom Hotbar HUD */}
       <HotbarHUD
         character={activeCfg}
         hud={hud}
         showTouchControls={showTouchControls}
+        useJoystick={showTouchControls}
         onMoveDown={(idx) => triggerSkill(idx)}
         onMoveUp={() => {}}
         onTriggerSpecial={triggerSpecial}

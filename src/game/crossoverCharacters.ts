@@ -2,6 +2,16 @@ import { CharacterConfig, CharacterId, MoveDefinition } from './types';
 import { SuperUltConfig } from './superUltimates';
 import { SuperMoveQuad } from './superAwakenedMoves';
 import { FighterAuraProfile } from './combatChoreography';
+import {
+  ExtraCrossoverId,
+  EXTRA_CROSSOVER_AURA_PROFILES,
+  EXTRA_CROSSOVER_AWAKEN_LINES,
+  EXTRA_CROSSOVER_CHARACTERS,
+  EXTRA_CROSSOVER_IDS,
+  EXTRA_CROSSOVER_SUPER_MOVES,
+  EXTRA_CROSSOVER_SUPER_ULTIMATES,
+  EXTRA_CROSSOVER_VOICE_PROFILES,
+} from './crossoverCharactersExtra';
 
 export type CrossoverId =
   | 'goku'
@@ -14,7 +24,8 @@ export type CrossoverId =
   | 'zoro'
   | 'vegeta'
   | 'sasuke'
-  | 'saitama';
+  | 'saitama'
+  | ExtraCrossoverId;
 
 export const CROSSOVER_IDS: CrossoverId[] = [
   'goku',
@@ -28,6 +39,7 @@ export const CROSSOVER_IDS: CrossoverId[] = [
   'vegeta',
   'sasuke',
   'saitama',
+  ...EXTRA_CROSSOVER_IDS,
 ];
 
 export const CROSSOVER_CHARACTERS: Record<CrossoverId, CharacterConfig> = {
@@ -1461,6 +1473,7 @@ export const CROSSOVER_CHARACTERS: Record<CrossoverId, CharacterConfig> = {
       { key: '4', id: 'saitama-serious-punch', name: 'Serious Punch', kind: 'supernova-burst', damage: 82, cooldown: 8.6, guardBreak: true, unblockable: true, hitstun: 1.15, knockbackX: 820, knockbackY: -460, windup: 0.16, duration: 0.56, range: 620, color: '#EF4444', accentColor: '#FFFFFF', summary: 'Parts the clouds and obliterates everything in front of you.' },
     ],
   },
+  ...EXTRA_CROSSOVER_CHARACTERS,
 };
 
 export const CROSSOVER_SUPER_ULTIMATES: Record<CrossoverId, SuperUltConfig> = {
@@ -1574,6 +1587,7 @@ export const CROSSOVER_SUPER_ULTIMATES: Record<CrossoverId, SuperUltConfig> = {
     accentColor: '#FACC15',
     summary: 'One deadpan, sky-splitting Serious Punch that levels the arena!',
   },
+  ...EXTRA_CROSSOVER_SUPER_ULTIMATES,
 };
 
 function cmv(
@@ -1678,6 +1692,7 @@ export const CROSSOVER_SUPER_MOVES: Record<CrossoverId, SuperMoveQuad> = {
     cmv('3', 'su-saitama-rapid', 'Serious Consecutive', 'rapid-rush', 68, 4.8, 380, '#EF4444', '#FFFFFF', 'Relentless blurred flurry of serious punches.'),
     cmv('4', 'su-saitama-punch', 'Killer Move: Serious Punch', 'supernova-burst', 108, 8.8, 720, '#EF4444', '#FDE047', 'Splits the clouds and blows the whole arena wide open!', { unblockable: true }),
   ],
+  ...EXTRA_CROSSOVER_SUPER_MOVES,
 };
 
 export const CROSSOVER_VOICE_PROFILES: Record<CrossoverId, { pitch: number; rate: number }> = {
@@ -1692,6 +1707,7 @@ export const CROSSOVER_VOICE_PROFILES: Record<CrossoverId, { pitch: number; rate
   vegeta: { pitch: 0.92, rate: 1.1 },
   sasuke: { pitch: 0.95, rate: 1.06 },
   saitama: { pitch: 0.94, rate: 0.96 },
+  ...EXTRA_CROSSOVER_VOICE_PROFILES,
 };
 
 export const CROSSOVER_AWAKEN_LINES: Record<CrossoverId, string> = {
@@ -1706,6 +1722,7 @@ export const CROSSOVER_AWAKEN_LINES: Record<CrossoverId, string> = {
   vegeta: 'I am the Prince of all Saiyans! Ultra Ego!',
   sasuke: 'Feel the power of the Rinnegan — Susanoo!',
   saitama: 'OK. Serious Series.',
+  ...EXTRA_CROSSOVER_AWAKEN_LINES,
 };
 
 export const CROSSOVER_AURA_PROFILES: Record<CrossoverId, FighterAuraProfile> = {
@@ -1830,6 +1847,7 @@ export const CROSSOVER_AURA_PROFILES: Record<CrossoverId, FighterAuraProfile> = 
     idleIntensity: 0.62,
     style: 'brawler-heavy',
   },
+  ...EXTRA_CROSSOVER_AURA_PROFILES,
 };
 
 export function isCrossoverCharacter(id: CharacterId): id is CrossoverId {

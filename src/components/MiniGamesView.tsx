@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ArrowLeft,
+  Box,
   Crosshair,
   Eye,
   Flame,
@@ -16,6 +17,7 @@ import { BlackFlashGame } from './minigames/BlackFlashGame';
 import { CursedRhythmGame } from './minigames/CursedRhythmGame';
 import { CursedSlicerGame } from './minigames/CursedSlicerGame';
 import { DomainClashGame } from './minigames/DomainClashGame';
+import { DomainClash3DGame } from './minigames/DomainClash3DGame';
 import { HandSignMemoryGame } from './minigames/HandSignMemoryGame';
 import { HollowPurpleDodgeGame } from './minigames/HollowPurpleDodgeGame';
 import { KiTargetBlitzGame } from './minigames/KiTargetBlitzGame';
@@ -102,12 +104,21 @@ export const MINI_GAMES_META: Array<{
   },
   {
     id: 'clash',
-    title: 'Domain Clash Masher',
-    tag: 'Tug-of-War · 5 Rivals',
-    desc: 'Overpower Mahito, Jogo, Gojo, Sukuna & UI Goku with rapid clashes and [E] Burst Surges.',
-    controls: 'Space / Click · E Burst',
+    title: 'Domain Clash 2D',
+    tag: '25 Fighters · 4 Modes',
+    desc: 'Press [R] to spawn your domain, then mash Space/Tap against 25 rivals across Easy to Special Grade.',
+    controls: 'R Spawn · Space / Tap · E Burst',
     accent: '#fb7185',
     icon: Flame,
+  },
+  {
+    id: 'clash3d',
+    title: 'Domain Clash 3D',
+    tag: '3D Arena · 25 Fighters',
+    desc: 'Real 3D colliding domains with ground cracks, shockwaves, camera drag turn, and 4 difficulty modes!',
+    controls: 'R Spawn · Space / Tap · Drag Turn',
+    accent: '#38bdf8',
+    icon: Box,
   },
   {
     id: 'rhythm',
@@ -147,7 +158,9 @@ function getBestLabel(id: MiniGameId, scores: MiniGameScores): string {
     case 'flight':
       return scores.flightBestScore > 0 ? `Best: ${scores.flightBestScore} gates` : 'No record yet';
     case 'clash':
-      return scores.clashBestRival > 0 ? `Best: ${scores.clashBestRival}/5 rivals` : 'No record yet';
+      return scores.clashBestRival > 0 ? `Best: ${scores.clashBestRival}/25 rivals` : 'No record yet';
+    case 'clash3d':
+      return scores.clash3dBestRival > 0 ? `Best: ${scores.clash3dBestRival}/25 rivals` : 'No record yet';
     case 'rhythm':
       return scores.rhythmBestScore > 0 ? `Best: ${scores.rhythmBestScore}` : 'No record yet';
   }
@@ -218,7 +231,7 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
         {!selected && (
           <div className="flex flex-1 flex-col gap-5">
             <p className="max-w-2xl text-sm text-slate-400">
-              9 fast, replayable anime skill challenges between arena matches. Every personal best saves automatically in your browser.
+              {MINI_GAMES_META.length} fast, replayable anime skill challenges between arena matches. Every personal best saves automatically in your browser.
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {MINI_GAMES_META.map((m) => {
@@ -273,6 +286,7 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
         {selected === 'dodge' && <HollowPurpleDodgeGame scores={scores} onUpdateScores={setScores} />}
         {selected === 'flight' && <ShibuyaFlightGame scores={scores} onUpdateScores={setScores} />}
         {selected === 'clash' && <DomainClashGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'clash3d' && <DomainClash3DGame scores={scores} onUpdateScores={setScores} />}
         {selected === 'rhythm' && <CursedRhythmGame scores={scores} onUpdateScores={setScores} />}
       </div>
     </div>

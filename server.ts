@@ -5,12 +5,20 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenAI } from '@google/genai';
 
-const geminiClient = process.env.GEMINI_API_KEY
-  ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+let cachedGeminiKey = '';
+let cachedGeminiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI | null {
+  const key = process.env.GEMINI_API_KEY?.trim() || '';
+  if (!key) return null;
+  if (key !== cachedGeminiKey || !cachedGeminiClient) {
+    cachedGeminiKey = key;
+    cachedGeminiClient = new GoogleGenAI({
+      apiKey: key,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    })
-  : null;
+    });
+  }
+  return cachedGeminiClient;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1097,9 +1105,10 @@ async function start() {
 
   app.post('/api/ai-assistant', async (req, res) => {
     try {
-      if (!process.env.GEMINI_API_KEY || !geminiClient) {
+      const geminiClient = getGeminiClient();
+      if (!geminiClient) {
         res.status(503).json({
-          error: 'AI is not configured yet. Please check your API key in Settings > Secrets.',
+          error: 'AI is not configured yet. Please add GEMINI_API_KEY in Settings > Secrets and restart.',
         });
         return;
       }

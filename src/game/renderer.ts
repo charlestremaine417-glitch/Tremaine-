@@ -1648,16 +1648,73 @@ function drawStageFloor(ctx: CanvasRenderingContext2D, engine: GameEngine) {
   }
 
   for (const c of engine.craterMarks) {
+    const seed = c.seed ?? c.x * 0.13;
+    const hw = c.width * 0.5;
+    const accent = c.color ?? '#38bdf8';
     ctx.save();
     ctx.globalAlpha = c.alpha;
-    ctx.strokeStyle = '#090b10';
-    ctx.lineWidth = 2.5;
+
+    // Dark impact scorch ellipse
+    const grad = ctx.createRadialGradient(c.x, GROUND_Y + 8, 2, c.x, GROUND_Y + 12, hw * 0.95);
+    grad.addColorStop(0, 'rgba(2,4,8,0.85)');
+    grad.addColorStop(0.55, 'rgba(10,14,24,0.45)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(c.x - c.width * 0.5, GROUND_Y + 3);
-    ctx.lineTo(c.x - c.width * 0.15, GROUND_Y + 12);
-    ctx.lineTo(c.x + c.width * 0.2, GROUND_Y + 8);
-    ctx.lineTo(c.x + c.width * 0.5, GROUND_Y + 3);
+    ctx.ellipse(c.x, GROUND_Y + 10, hw, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged primary horizontal crack + branching downward fissures
+    const pts: Array<[number, number]> = [
+      [c.x - hw, GROUND_Y + 2],
+      [c.x - hw * 0.52, GROUND_Y + 8 + Math.sin(seed) * 4],
+      [c.x - hw * 0.18, GROUND_Y + 16 + Math.cos(seed * 1.7) * 5],
+      [c.x + hw * 0.16, GROUND_Y + 11 + Math.sin(seed * 2.3) * 4],
+      [c.x + hw * 0.54, GROUND_Y + 14 + Math.cos(seed * 0.8) * 3],
+      [c.x + hw, GROUND_Y + 2],
+    ];
+    ctx.strokeStyle = '#04060b';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
     ctx.stroke();
+
+    // Branch cracks radiating down & outward
+    for (let b = 1; b <= 4; b++) {
+      const [bx, by] = pts[b];
+      const dir = b % 2 === 0 ? 1 : -1;
+      const dx1 = bx + dir * (12 + Math.abs(Math.sin(seed + b)) * 18);
+      const dy1 = by + 12 + Math.abs(Math.cos(seed * b)) * 12;
+      const dx2 = dx1 + dir * 10;
+      const dy2 = dy1 + 10;
+      ctx.strokeStyle = '#04060b';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(dx1, dy1);
+      ctx.lineTo(dx2, dy2);
+      ctx.stroke();
+
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = c.alpha * 0.55;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(dx1, dy1);
+      ctx.stroke();
+      ctx.globalAlpha = c.alpha;
+    }
+
+    // Glowing cursed-energy core along primary crack
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = c.alpha * 0.72;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.stroke();
+
     ctx.restore();
   }
 

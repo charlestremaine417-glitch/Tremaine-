@@ -6537,6 +6537,22 @@ export const CHARACTER_LIST: CharacterConfig[] = [
   CHARACTERS.vegeta,
   CHARACTERS.sasuke,
   CHARACTERS.saitama,
+  CHARACTERS.asta,
+  CHARACTERS.denji,
+  CHARACTERS.bakugo,
+  CHARACTERS.todoroki,
+  CHARACTERS.aizen,
+  CHARACTERS.madara,
+  CHARACTERS.itachi,
+  CHARACTERS.broly,
+  CHARACTERS.frieza,
+  CHARACTERS.jinwoo,
+  CHARACTERS.rengoku,
+  CHARACTERS.killua,
+  CHARACTERS.gon,
+  CHARACTERS.meliodas,
+  CHARACTERS.levi,
+  CHARACTERS.shadow,
 ];
 
 export const MAHORAGA_MOVES: [MoveDefinition, MoveDefinition, MoveDefinition, MoveDefinition] = [

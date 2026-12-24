@@ -59,13 +59,122 @@ function makeAdditiveMat(color: THREE.Color | number | string, opacity = 0.9, si
   });
 }
 
+const SHARED_DECAL_GEO = new THREE.PlaneGeometry(1, 1);
+SHARED_DECAL_GEO.rotateX(-Math.PI / 2);
+SHARED_DECAL_GEO.userData.shared = true;
+
+function createGroundCrackTexture(colorHex: string): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Scorch crater gradient
+  const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, size * 0.48);
+  grad.addColorStop(0, 'rgba(3,5,10,0.92)');
+  grad.addColorStop(0.32, 'rgba(10,14,22,0.72)');
+  grad.addColorStop(0.68, 'rgba(15,23,42,0.28)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.48, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Concentric shatter ring
+  ctx.strokeStyle = 'rgba(5,7,12,0.85)';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  for (let i = 0; i <= 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const r = size * (0.16 + (i % 3 === 0 ? 0.04 : -0.015) + Math.sin(i * 4.1) * 0.025);
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.stroke();
+
+  // Jagged branching fissures (dark crevice + glowing energy core)
+  const rays = 11;
+  for (let r = 0; r < rays; r++) {
+    const baseAngle = (r / rays) * Math.PI * 2 + Math.sin(r * 7.3) * 0.25;
+    let px = cx + Math.cos(baseAngle) * 8;
+    let py = cy + Math.sin(baseAngle) * 8;
+    const pts: Array<[number, number]> = [[px, py]];
+    const segs = 5;
+    const maxLen = size * (0.34 + ((r * 13) % 10) * 0.014);
+    for (let s = 1; s <= segs; s++) {
+      const ang = baseAngle + Math.sin(r * 3.7 + s * 2.9) * 0.28;
+      const step = maxLen / segs;
+      px += Math.cos(ang) * step;
+      py += Math.sin(ang) * step;
+      pts.push([px, py]);
+    }
+
+    // Outer dark crack
+    ctx.strokeStyle = 'rgba(2,4,8,0.96)';
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.stroke();
+
+    // Glowing cursed-energy fissure vein
+    ctx.strokeStyle = colorHex;
+    ctx.lineWidth = 2.0;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    pts.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Fork branch
+    const forkPt = pts[2];
+    const forkAng = baseAngle + (r % 2 === 0 ? 0.55 : -0.55);
+    const fx1 = forkPt[0] + Math.cos(forkAng) * 20;
+    const fy1 = forkPt[1] + Math.sin(forkAng) * 20;
+    const fx2 = fx1 + Math.cos(forkAng - 0.3) * 16;
+    const fy2 = fy1 + Math.sin(forkAng - 0.3) * 16;
+    ctx.strokeStyle = 'rgba(2,4,8,0.9)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(forkPt[0], forkPt[1]);
+    ctx.lineTo(fx1, fy1);
+    ctx.lineTo(fx2, fy2);
+    ctx.stroke();
+    ctx.strokeStyle = colorHex;
+    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(forkPt[0], forkPt[1]);
+    ctx.lineTo(fx1, fy1);
+    ctx.lineTo(fx2, fy2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class VfxManager3D {
   private static readonly MAX_EFFECTS = 44;
   private static readonly MAX_DEBRIS = 68;
+  private static readonly MAX_DECALS = 14;
   private scene: THREE.Scene;
   private effects: ActiveVfx3D[] = [];
   private blueSingularities = new Map<string, ActiveVfx3D>();
   private debris: DebrisChunk3D[] = [];
+  private decals: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; tex: THREE.CanvasTexture; life: number; maxLife: number }> = [];
   private domainGroup: THREE.Group | null = null;
   private domainKey = '';
   private domainRings: THREE.Mesh[] = [];
@@ -76,6 +185,78 @@ export class VfxManager3D {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+  }
+
+  public spawnGroundCrackDecal(x: number, z: number, radius: number, colorHex: string, duration = 7.5) {
+    while (this.decals.length >= VfxManager3D.MAX_DECALS) {
+      const oldest = this.decals.shift();
+      if (oldest) {
+        this.scene.remove(oldest.mesh);
+        oldest.tex.dispose();
+        oldest.mat.dispose();
+      }
+    }
+    const tex = createGroundCrackTexture(colorHex);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const mesh = new THREE.Mesh(SHARED_DECAL_GEO, mat);
+    mesh.position.set(x, 0.04, z);
+    mesh.rotation.y = Math.random() * Math.PI * 2;
+    const scale = Math.max(2.6, radius * 1.9);
+    mesh.scale.set(scale, 1, scale);
+    this.scene.add(mesh);
+    this.decals.push({ mesh, mat, tex, life: duration, maxLife: duration });
+  }
+
+  public spawnParticleShockwave3D(
+    x: number,
+    y: number,
+    z: number,
+    maxRadius: number,
+    color: THREE.Color,
+    accent: THREE.Color,
+    count = 20
+  ) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const primaryMat = makeAdditiveMat(color, 0.96);
+    const accentMat = makeAdditiveMat(accent, 0.98);
+    const waveRingMat = makeAdditiveMat(color, 0.88, THREE.DoubleSide);
+    const waveRing = new THREE.Mesh(SHARED_SHOCK_GEO, waveRingMat);
+    waveRing.rotation.x = -Math.PI / 2;
+    g.add(waveRing);
+
+    const nodes: Array<{ m: THREE.Mesh; ang: number; speed: number; lift: number }> = [];
+    const safeCount = Math.min(26, Math.max(8, count));
+    for (let i = 0; i < safeCount; i++) {
+      const ang = (i / safeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
+      const m = new THREE.Mesh(SHARED_SPARK_GEO, i % 2 === 0 ? primaryMat : accentMat);
+      m.position.set(Math.cos(ang) * 0.4, 0.25, Math.sin(ang) * 0.4);
+      m.rotation.y = -ang + Math.PI / 2;
+      m.scale.setScalar(1.25);
+      g.add(m);
+      nodes.push({ m, ang, speed: maxRadius * (1.25 + Math.random() * 0.65), lift: 0.9 + Math.random() * 2.8 });
+    }
+    this.addEffect(g, 0.62, (dt, t) => {
+      const eased = 1 - Math.pow(1 - t, 3);
+      waveRing.scale.setScalar(0.8 + eased * maxRadius * 1.15);
+      waveRingMat.opacity = 0.88 * (1 - t);
+      const fade = 0.98 * (1 - t);
+      primaryMat.opacity = fade;
+      accentMat.opacity = fade;
+      for (const n of nodes) {
+        n.m.position.x += Math.cos(n.ang) * n.speed * dt;
+        n.m.position.z += Math.sin(n.ang) * n.speed * dt;
+        n.m.position.y += (n.lift - t * 3.8) * dt;
+      }
+    });
   }
 
   public clearBlueSingularity(actorId: string) {
@@ -648,6 +829,8 @@ export class VfxManager3D {
     const white = new THREE.Color('#ffffff');
     this.spawnShockRing3D(x, 0.25, z, radius * 1.15, col, 0.85);
     this.spawnShockRing3D(x, 2.0, z, radius * 0.9, white, 0.7);
+    this.spawnParticleShockwave3D(x, 0.35, z, radius * 0.95, col, white, 24);
+    this.spawnGroundCrackDecal(x, z, radius * 0.8, colorHex, 9.5);
     this.spawnImpactBurst(x, 4.0, z, col, white, 14);
     this.spawnPopupText(x, 5.2, z, label, colorHex);
 
@@ -713,6 +896,19 @@ export class VfxManager3D {
       if (d.life <= 0) {
         this.scene.remove(d.mesh);
         this.debris.splice(i, 1);
+      }
+    }
+
+    for (let i = this.decals.length - 1; i >= 0; i--) {
+      const dec = this.decals[i];
+      dec.life -= dt;
+      const frac = Math.max(0, dec.life) / dec.maxLife;
+      dec.mat.opacity = frac < 0.25 ? (frac / 0.25) * 0.94 : 0.94;
+      if (dec.life <= 0) {
+        this.scene.remove(dec.mesh);
+        dec.tex.dispose();
+        dec.mat.dispose();
+        this.decals.splice(i, 1);
       }
     }
   }
@@ -891,6 +1087,8 @@ export class VfxManager3D {
     g.add(whiteFlash, purpleDome, voidSphere, skyPillar, ringA, ringB);
     this.spawnShockRing3D(bx, 0.22, bz, radius * 1.35, new THREE.Color('#A855F7'), 1.15);
     this.spawnShockRing3D(bx, 0.42, bz, radius * 1.05, new THREE.Color('#38BDF8'), 0.95);
+    this.spawnParticleShockwave3D(bx, 0.35, bz, radius * 0.95, new THREE.Color('#A855F7'), new THREE.Color('#EF4444'), 24);
+    this.spawnGroundCrackDecal(bx, bz, radius * 0.65, '#A855F7', 9.0);
     this.spawnImpactBurst(bx, by, bz, new THREE.Color('#A855F7'), new THREE.Color('#EF4444'), 16);
     this.spawnPopupText(bx, by + 3.4, bz, '200% HOLLOW PURPLE!!', '#E879F9');
 
@@ -958,6 +1156,8 @@ export class VfxManager3D {
     g.add(eventHorizon, photonShell, gravityLensing, accretionInner, accretionOuter, verticalHalo);
     this.spawnShockRing3D(x, 0.22, z, radius * 1.15, new THREE.Color('#EC4899'), 1.25);
     this.spawnShockRing3D(x, 0.38, z, radius * 0.88, new THREE.Color('#F59E0B'), 1.0);
+    this.spawnParticleShockwave3D(x, 0.32, z, radius * 0.85, new THREE.Color('#EC4899'), new THREE.Color('#F59E0B'), 22);
+    this.spawnGroundCrackDecal(x, z, radius * 0.72, '#EC4899', 10.0);
     this.spawnImpactBurst(x, cy, z, new THREE.Color('#EC4899'), new THREE.Color('#F59E0B'), 16);
     this.spawnPopupText(x, cy + 4.4, z, 'MAXIMUM: BLACK HOLE!!', '#EC4899');
 
@@ -1015,6 +1215,8 @@ export class VfxManager3D {
     g.add(waveSphere, whiteFlashCore, skyPillar, sweepTorus);
     this.spawnShockRing3D(x, 0.2, z, radius * 1.15, color, 0.78);
     this.spawnShockRing3D(x, 0.9, z, radius * 0.85, accent, 0.58);
+    this.spawnParticleShockwave3D(x, 0.3, z, radius * 0.95, color, accent, 24);
+    this.spawnGroundCrackDecal(x, z, radius * 0.62, '#' + color.getHexString(), 9.0);
     this.spawnImpactBurst(x, 1.5, z, color, accent, 26);
     this.addEffect(g, 0.92, (dt, t) => {
       const eased = 1 - Math.pow(1 - t, 3);
@@ -1548,7 +1750,10 @@ export class VfxManager3D {
       g.add(sp);
     }
     g.add(voidCore, whiteFlash, redRing, ring2);
-    this.spawnShockRing3D(x, 0.25, z, 8.2, tintColor ?? new THREE.Color('#ef4444'), 0.48);
+    const bfColor = tintColor ?? new THREE.Color('#ef4444');
+    this.spawnShockRing3D(x, 0.25, z, 8.2, bfColor, 0.48);
+    this.spawnParticleShockwave3D(x, 0.4, z, 7.5, bfColor, new THREE.Color('#090b10'), 18);
+    this.spawnGroundCrackDecal(x, z, 4.4, '#' + bfColor.getHexString(), 6.5);
     this.addEffect(g, 0.52, (dt, t) => {
       g.scale.setScalar(0.85 + t * 1.75);
       redRing.rotation.x += dt * 18;
@@ -1706,6 +1911,8 @@ export class VfxManager3D {
     });
     this.spawnShockRing3D(x, 0.16, z, radius * 1.55, color, 0.62);
     this.spawnShockRing3D(x, 0.28, z, radius * 1.05, accent, 0.48);
+    this.spawnParticleShockwave3D(x, 0.28, z, radius * 1.15, color, accent, 16);
+    this.spawnGroundCrackDecal(x, z, radius * 0.95, '#' + color.getHexString(), 6.5);
     this.spawnImpactBurst(x, 0.85, z, color, accent, 22);
     this.spawnPropDebris(x, z, color.getHex());
   }
@@ -1969,6 +2176,8 @@ export class VfxManager3D {
     g.add(pillar, corePillar, helix1, helix2);
     this.spawnShockRing3D(x, 0.2, z, radius, color, 0.72);
     this.spawnShockRing3D(x, 1.4, z, radius * 0.78, accent, 0.58);
+    this.spawnParticleShockwave3D(x, 0.3, z, radius * 1.1, color, accent, 20);
+    this.spawnGroundCrackDecal(x, z, radius * 0.85, '#' + color.getHexString(), 7.0);
     this.spawnImpactBurst(x, 1.5, z, color, accent, 22);
     this.addEffect(g, 0.76, (dt, t) => {
       const eased = 1 - Math.pow(1 - t, 3);

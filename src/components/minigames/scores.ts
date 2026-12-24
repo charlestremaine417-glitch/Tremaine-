@@ -7,6 +7,7 @@ export type MiniGameId =
   | 'dodge'
   | 'flight'
   | 'clash'
+  | 'clash3d'
   | 'rhythm';
 
 export interface MiniGameScores {
@@ -22,6 +23,9 @@ export interface MiniGameScores {
   dodgeBestSec: number;
   flightBestScore: number;
   clashBestRival: number;
+  clashBestDiff: string;
+  clash3dBestRival: number;
+  clash3dBestDiff: string;
   rhythmBestScore: number;
 }
 
@@ -40,6 +44,9 @@ const DEFAULT_SCORES: MiniGameScores = {
   dodgeBestSec: 0,
   flightBestScore: 0,
   clashBestRival: 0,
+  clashBestDiff: '',
+  clash3dBestRival: 0,
+  clash3dBestDiff: '',
   rhythmBestScore: 0,
 };
 
@@ -61,6 +68,9 @@ export function loadMiniGameScores(): MiniGameScores {
       dodgeBestSec: Number(parsed.dodgeBestSec) || 0,
       flightBestScore: Number(parsed.flightBestScore) || 0,
       clashBestRival: Number(parsed.clashBestRival) || 0,
+      clashBestDiff: typeof parsed.clashBestDiff === 'string' ? parsed.clashBestDiff : '',
+      clash3dBestRival: Number(parsed.clash3dBestRival) || 0,
+      clash3dBestDiff: typeof parsed.clash3dBestDiff === 'string' ? parsed.clash3dBestDiff : '',
       rhythmBestScore: Number(parsed.rhythmBestScore) || 0,
     };
   } catch {

@@ -4,6 +4,7 @@ import { CharacterSelect } from './components/CharacterSelect';
 import { CreatorStudioModal } from './components/CreatorStudioModal';
 import { FighterPortrait } from './components/FighterPortrait';
 import { HotbarHUD } from './components/HotbarHUD';
+import { DynamicJoystick, JoystickVector } from './components/DynamicJoystick';
 import { soundEngine } from './game/audio';
 import { ARENA_BG_PATH, CHARACTERS, MAHORAGA_MOVES } from './game/characters';
 import {
@@ -153,6 +154,8 @@ export default function App() {
   const p1MoveHeldRef = useRef<[boolean, boolean, boolean, boolean]>([false, false, false, false]);
   const p1TouchLeftRef = useRef(false);
   const p1TouchRightRef = useRef(false);
+  const p1JoystickRef = useRef<JoystickVector>({ x: 0, y: 0 });
+  const p1JoyJumpLatchedRef = useRef(false);
   const winRecordedRef = useRef(false);
 
   useEffect(() => {
@@ -323,10 +326,10 @@ export default function App() {
           const keys = keysDownRef.current;
           const q1 = p1QueuedRef.current;
           const p1Input: InputFlags = {
-            left: keys.has('KeyA') || p1TouchLeftRef.current || (mode !== 'local-2p' && keys.has('ArrowLeft')),
-            right: keys.has('KeyD') || p1TouchRightRef.current || (mode !== 'local-2p' && keys.has('ArrowRight')),
-            up: keys.has('KeyW') || (mode !== 'local-2p' && keys.has('ArrowUp')),
-            down: keys.has('KeyS') || (mode !== 'local-2p' && keys.has('ArrowDown')),
+            left: keys.has('KeyA') || p1TouchLeftRef.current || p1JoystickRef.current.x < -0.22 || (mode !== 'local-2p' && keys.has('ArrowLeft')),
+            right: keys.has('KeyD') || p1TouchRightRef.current || p1JoystickRef.current.x > 0.22 || (mode !== 'local-2p' && keys.has('ArrowRight')),
+            up: keys.has('KeyW') || p1JoystickRef.current.y < -0.48 || (mode !== 'local-2p' && keys.has('ArrowUp')),
+            down: keys.has('KeyS') || p1JoystickRef.current.y > 0.48 || (mode !== 'local-2p' && keys.has('ArrowDown')),
             block: keys.has('KeyF') || keys.has('ShiftLeft') || p1BlockHeldRef.current,
             blackHoleHeld: keys.has('KeyH') || p1BlackHoleHeldRef.current,
             hInvuln:
@@ -935,12 +938,29 @@ export default function App() {
         />
       </div>
 
+      {showTouchControls && (
+        <DynamicJoystick
+          onChange={(vec) => {
+            p1JoystickRef.current = vec;
+            if (vec.y < -0.58 && !p1JoyJumpLatchedRef.current) {
+              p1JoyJumpLatchedRef.current = true;
+              p1QueuedRef.current.jumpPressed = true;
+            } else if (vec.y > -0.3) {
+              p1JoyJumpLatchedRef.current = false;
+            }
+          }}
+          accentColor={char1Cfg.primaryColor}
+          className="left-0 bottom-24 h-[52vh] max-h-[380px] w-[42vw] max-w-[320px]"
+        />
+      )}
+
       {hud && (
         <HotbarHUD
           character={char1Cfg}
           superUltOverride={char1SuperUlt}
           hud={hud}
           showTouchControls={showTouchControls}
+          useJoystick={showTouchControls}
           onMoveDown={(idx) => {
             p1QueuedRef.current.movePressed[idx] = true;
             p1MoveHeldRef.current[idx] = true;

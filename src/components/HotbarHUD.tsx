@@ -24,6 +24,7 @@ interface HotbarHUDProps {
   onPushClash: () => void;
   onBlackHoleHoldChange?: (held: boolean) => void;
   isCustom?: boolean;
+  useJoystick?: boolean;
   onSelectForm?: (formId: string) => void;
   onSpawnClones?: () => void;
 }
@@ -47,6 +48,7 @@ export function HotbarHUD({
   onPushClash,
   onBlackHoleHoldChange,
   isCustom = false,
+  useJoystick = false,
   onSelectForm,
   onSpawnClones,
 }: HotbarHUDProps) {
@@ -126,8 +128,8 @@ export function HotbarHUD({
         </div>
       )}
 
-      {/* Touch / On-Screen Movement + Jump Pad (Bottom-Left) */}
-      {showTouchControls && (
+      {/* Touch / On-Screen Movement + Jump Pad (Bottom-Left, hidden when auto-hiding joystick is active) */}
+      {showTouchControls && !useJoystick && (
         <div className="pointer-events-auto absolute bottom-4 left-3 z-20 flex items-center gap-1.5 select-none">
           <button
             type="button"
@@ -170,6 +172,22 @@ export function HotbarHUD({
             <ChevronRight className="h-6 w-6" />
           </button>
         </div>
+      )}
+
+      {/* Compact Floating Jump Button on touch devices when using auto-hiding joystick */}
+      {showTouchControls && useJoystick && (
+        <button
+          type="button"
+          aria-label="Jump"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onTouchJump();
+          }}
+          className="pointer-events-auto absolute bottom-28 right-3 z-20 flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 border-white/35 bg-black/55 text-white shadow-lg active:scale-95 active:bg-sky-500/40 select-none touch-none"
+        >
+          <ArrowUp className="h-5 w-5" />
+          <span className="text-[9px] font-black tracking-wide">JUMP</span>
+        </button>
       )}
 
       {/* Main Bottom-Center JJS Hotbar */}
@@ -454,7 +472,7 @@ export function HotbarHUD({
         </div>
 
         {/* Hotbar Row: M1 + Block(F) + 1 2 3 4 + R Special + Q Dash */}
-        <div className="pointer-events-auto flex items-end gap-1 sm:gap-1.5">
+        <div className="pointer-events-auto flex max-w-full items-end gap-1 overflow-x-auto px-1 pb-0.5 sm:gap-1.5">
           {/* M1 Quick Button (Always visible on mobile & desktop!) */}
           <button
             type="button"
