@@ -1,11 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, Pause, Play, RotateCcw, Users, BookOpen, Zap, X, Gamepad2, Swords } from 'lucide-react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { Volume2, VolumeX, Pause, Play, RotateCcw, Users, BookOpen, Zap, X, Gamepad2, Swords, Music, Crown } from 'lucide-react';
 import { CharacterSelect } from './components/CharacterSelect';
 import { CreatorStudioModal } from './components/CreatorStudioModal';
 import { FighterPortrait } from './components/FighterPortrait';
 import { HotbarHUD } from './components/HotbarHUD';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { PauseMenuModal } from './components/PauseMenuModal';
+import { SuperUltCinematic, SuperUltCinematicData } from './components/SuperUltCinematic';
 import { DynamicJoystick, JoystickVector } from './components/DynamicJoystick';
+import { auth } from './firebase';
 import { soundEngine } from './game/audio';
+import {
+  deleteCustomFighterFromCloud,
+  saveCustomFighterToCloud,
+  saveProgressToCloud,
+  signInWithGoogle,
+  signOutAccount,
+  syncProgressOnSignIn,
+} from './game/cloudSync';
+import { HypeTrackId, hypeMusic } from './game/hypeMusic';
+import {
+  BOSS_RUSH_LADDER,
+  DEFAULT_PROGRESS_STATS,
+  PlayerProgressStats,
+  getActiveTitle,
+  getUnlockedTitles,
+} from './game/progression';
+import { SuperUltStyle } from './game/superUltimates';
 import { ARENA_BG_PATH, CHARACTERS, MAHORAGA_MOVES } from './game/characters';
 import {
   CustomCharacterDef,
@@ -40,12 +62,7 @@ import { AIDifficulty, CharacterId, GameMode, GameScreenState, HudSnapshot } fro
 
 const STORAGE_KEY_STATS = 'shibuya_shenanigans_stats_v1';
 
-interface SavedStats {
-  bestCombo: number;
-  winsCount: number;
-}
-
-function loadStats(): SavedStats {
+function loadStats(): PlayerProgressStats {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_STATS);
     if (raw) {
@@ -53,12 +70,17 @@ function loadStats(): SavedStats {
       return {
         bestCombo: Number(parsed.bestCombo) || 0,
         winsCount: Number(parsed.winsCount) || 0,
+        winStreak: Number(parsed.winStreak) || 0,
+        bestStreak: Number(parsed.bestStreak) || 0,
+        bossRushBestWave: Number(parsed.bossRushBestWave) || 0,
+        bossRushClears: Number(parsed.bossRushClears) || 0,
+        activeTitleId: typeof parsed.activeTitleId === 'string' ? parsed.activeTitleId : 'rookie',
       };
     }
   } catch {
     // ignore storage errors
   }
-  return { bestCombo: 0, winsCount: 0 };
+  return { ...DEFAULT_PROGRESS_STATS };
 }
 
 function emptyInput(): InputFlags {
@@ -85,6 +107,16 @@ export default function App() {
   const [mode, setMode] = useState<GameMode>('vs-ai');
   const [difficulty, setDifficulty] = useState<AIDifficulty>('casual');
   const [muted, setMuted] = useState(false);
+  const [musicMuted, setMusicMuted] = useState(false);
+  const [musicVolume, setMusicVolume] = useState(0.28);
+  const [musicTrack, setMusicTrack] = useState<HypeTrackId>('shibuya');
+  const [bossRushWave, setBossRushWave] = useState(1);
+  const [koBanner, setKoBanner] = useState<{ text: string; sub?: string; color: string } | null>(null);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
+  const lastSuperUltIdRef = useRef(0);
   const [showMoveList, setShowMoveList] = useState(false);
   const [showWorlds, setShowWorlds] = useState(false);
   const [aiState, setAiState] = useState<{ open: boolean; mode: 'build' | 'coach' }>({ open: false, mode: 'build' });
@@ -92,7 +124,7 @@ export default function App() {
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900 : false
   );
-  const [stats, setStats] = useState<SavedStats>(() => loadStats());
+  const [stats, setStats] = useState<PlayerProgressStats>(() => loadStats());
   const [customFighters, setCustomFighters] = useState<CustomCharacterDef[]>(() => loadCustomFighters());
   const [customMaps, setCustomMaps] = useState<CustomMapDef[]>(() => loadCustomMaps());
   const [selectedCustomP1Id, setSelectedCustomP1Id] = useState<string | null>(null);
@@ -164,14 +196,109 @@ export default function App() {
     bgImageRef.current = img;
   }, []);
 
-  const saveStats = useCallback((next: SavedStats) => {
-    setStats(next);
+  const saveStats = useCallback(
+    (next: PlayerProgressStats) => {
+      setStats(next);
+      try {
+        localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      if (cloudUser) {
+        setSyncStatus('syncing');
+        void saveProgressToCloud(cloudUser, next, playerName, p1Char)
+          .then(() => setSyncStatus('synced'))
+          .catch(() => setSyncStatus('error'));
+      }
+    },
+    [cloudUser, playerName, p1Char]
+  );
+
+  // Firebase Auth listener & automatic initial cross-device merge
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setCloudUser(user);
+      if (!user) {
+        setSyncStatus('idle');
+        return;
+      }
+      setSyncStatus('syncing');
+      void syncProgressOnSignIn(user, loadStats(), loadCustomFighters(), playerName, p1Char)
+        .then(({ stats: merged, customFighters: mergedFighters }) => {
+          setStats(merged);
+          setCustomFighters(mergedFighters);
+          try {
+            localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(merged));
+          } catch {
+            // ignore
+          }
+          saveCustomFighters(mergedFighters);
+          setSyncStatus('synced');
+        })
+        .catch(() => setSyncStatus('error'));
+    });
+    return unsub;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleCloudSignIn = useCallback(async () => {
     try {
-      localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(next));
+      await signInWithGoogle();
     } catch {
-      // ignore
+      setSyncStatus('error');
     }
   }, []);
+
+  const handleCloudSignOut = useCallback(async () => {
+    try {
+      await signOutAccount();
+      setCloudUser(null);
+      setSyncStatus('idle');
+    } catch {
+      setSyncStatus('error');
+    }
+  }, []);
+
+  const handleManualSync = useCallback(() => {
+    if (!cloudUser) return;
+    setSyncStatus('syncing');
+    void syncProgressOnSignIn(cloudUser, stats, customFighters, playerName, p1Char)
+      .then(({ stats: merged, customFighters: mergedFighters }) => {
+        setStats(merged);
+        setCustomFighters(mergedFighters);
+        saveCustomFighters(mergedFighters);
+        try {
+          localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(merged));
+        } catch {
+          // ignore
+        }
+        setSyncStatus('synced');
+      })
+      .catch(() => setSyncStatus('error'));
+  }, [cloudUser, stats, customFighters, playerName, p1Char]);
+
+  const cycleTitle = useCallback(() => {
+    const unlocked = getUnlockedTitles(stats);
+    if (unlocked.length <= 1) return;
+    const curIdx = unlocked.findIndex((t) => t.id === (stats.activeTitleId ?? unlocked[0].id));
+    const nextTitle = unlocked[(curIdx + 1) % unlocked.length];
+    saveStats({ ...stats, activeTitleId: nextTitle.id });
+  }, [stats, saveStats]);
+
+  // Sync hypeMusic with 2D arena lifecycle
+  useEffect(() => {
+    if (screen === 'PLAYING' || screen === 'PAUSED') {
+      hypeMusic.setMuted(musicMuted);
+      hypeMusic.setVolume(musicVolume);
+      if (hypeMusic.getCustomAudioName()) {
+        hypeMusic.startCustom();
+      } else {
+        hypeMusic.startSynth(musicTrack);
+      }
+    } else if (screen !== 'PLAYING_3D' && screen !== 'PLAYING_MINIGAMES') {
+      hypeMusic.stop();
+    }
+  }, [screen, musicMuted, musicVolume, musicTrack]);
 
   const startMatch = useCallback(
     (
@@ -180,17 +307,26 @@ export default function App() {
       gMode = mode,
       diff = difficulty,
       overrideCustomP1?: CustomCharacterDef | null,
-      overrideCustomMap?: CustomMapDef | null
+      overrideCustomMap?: CustomMapDef | null,
+      waveOverride?: number
     ) => {
+      const targetWave = gMode === 'boss-rush' ? waveOverride ?? 1 : 1;
+      const rushStage = gMode === 'boss-rush' ? BOSS_RUSH_LADDER[Math.min(BOSS_RUSH_LADDER.length - 1, targetWave - 1)] : null;
+      if (gMode === 'boss-rush') {
+        setBossRushWave(targetWave);
+      }
       const customP1 =
         overrideCustomP1 !== undefined
           ? overrideCustomP1
           : selectedCustomP1Id
           ? customFighters.find((f) => f.id === selectedCustomP1Id) ?? null
           : null;
-      const customP2 = selectedCustomP2Id
-        ? customFighters.find((f) => f.id === selectedCustomP2Id) ?? null
-        : null;
+      const customP2 =
+        gMode === 'boss-rush'
+          ? null
+          : selectedCustomP2Id
+          ? customFighters.find((f) => f.id === selectedCustomP2Id) ?? null
+          : null;
       const customMap =
         overrideCustomMap !== undefined
           ? overrideCustomMap
@@ -198,7 +334,12 @@ export default function App() {
           ? customMaps.find((m) => m.id === selectedMapId) ?? null
           : null;
       const effChar1 = customP1 ? customP1.baseTemplateId : char1;
-      const effChar2 = customP2 ? customP2.baseTemplateId : char2;
+      const effChar2 = rushStage ? rushStage.opponent : customP2 ? customP2.baseTemplateId : char2;
+      const effDiff = rushStage ? rushStage.difficulty : diff;
+      if (rushStage) {
+        setP2Char(rushStage.opponent);
+        setSelectedCustomP2Id(null);
+      }
       if (customP1) {
         setSelectedCustomP1Id(customP1.id);
         setP1Char(customP1.baseTemplateId);
@@ -206,13 +347,16 @@ export default function App() {
       if (customMap) {
         setSelectedMapId(customMap.id);
       }
-      const engine = new GameEngine(effChar1, effChar2, gMode, diff, {
+      const engine = new GameEngine(effChar1, effChar2, gMode, effDiff, {
         customP1,
         customP2,
         customMap,
       });
       engineRef.current = engine;
       winRecordedRef.current = false;
+      lastSuperUltIdRef.current = 0;
+      setSuperUltCine(null);
+      setKoBanner(null);
       p1QueuedRef.current = emptyInput();
       p2QueuedRef.current = emptyInput();
       p1BlockHeldRef.current = false;
@@ -245,7 +389,7 @@ export default function App() {
 
       const isRepeat = keysDownRef.current.has(code);
       keysDownRef.current.add(code);
-      if (code === 'KeyH') {
+      if (code === 'KeyH' && mode !== 'local-2p') {
         p1HGuardUntilRef.current = performance.now() + 450;
       }
 
@@ -253,35 +397,36 @@ export default function App() {
         const q1 = p1QueuedRef.current;
         const q2 = p2QueuedRef.current;
 
+        // RIGHT SIDE (P1): W A S D move (W jump), 1 2 3 4 moves, Z punch, X block, C special, Q dash, G ult
         if (code === 'KeyW' || code === 'Space') q1.jumpPressed = true;
-        if (code === 'KeyJ' || code === 'KeyZ') q1.m1Pressed = true;
+        if (code === 'KeyZ' || (mode !== 'local-2p' && code === 'KeyJ')) q1.m1Pressed = true;
         if (code === 'KeyQ') q1.dashPressed = true;
-        if (code === 'KeyR') q1.specialPressed = true;
+        if (code === 'KeyC' || code === 'KeyR') q1.specialPressed = true;
         if (code === 'KeyG') q1.awakenPressed = true;
         if (code === 'KeyT') q1.emotePressed = true;
-        if (code === 'KeyC') engineRef.current?.spawnNarutoClones('p1');
         if (code === 'KeyV') engineRef.current?.cycleForm('p1');
         if (code === 'Digit1') q1.movePressed[0] = true;
         if (code === 'Digit2') q1.movePressed[1] = true;
         if (code === 'Digit3') q1.movePressed[2] = true;
         if (code === 'Digit4') q1.movePressed[3] = true;
 
-        if (code === 'ArrowUp') {
-          if (mode !== 'local-2p') {
-            q1.jumpPressed = true;
-          } else {
-            q2.jumpPressed = true;
-          }
+        if (code === 'ArrowUp' && mode !== 'local-2p') {
+          q1.jumpPressed = true;
         }
-        if (code === 'Enter' || code === 'Numpad0') q2.m1Pressed = true;
-        if (code === 'Slash' || code === 'NumpadDecimal') q2.dashPressed = true;
-        if (code === 'Numpad5' || code === 'BracketRight') q2.specialPressed = true;
-        if (code === 'Numpad6' || code === 'Backslash') q2.awakenPressed = true;
-        if (code === 'NumpadAdd') q2.emotePressed = true;
-        if (code === 'Numpad1' || code === 'Digit7') q2.movePressed[0] = true;
-        if (code === 'Numpad2' || code === 'Digit8') q2.movePressed[1] = true;
-        if (code === 'Numpad3' || code === 'Digit9') q2.movePressed[2] = true;
-        if (code === 'Numpad4' || code === 'Digit0') q2.movePressed[3] = true;
+
+        // LEFT SIDE (P2 in local-2p): M J K L move (K/I jump), 0 9 8 7 moves, N punch, B block, Comma special, U ult, H dash
+        if (mode === 'local-2p') {
+          if (code === 'KeyK' || code === 'KeyI' || code === 'ArrowUp') q2.jumpPressed = true;
+          if (code === 'KeyN' || code === 'Enter' || code === 'Numpad0') q2.m1Pressed = true;
+          if (code === 'KeyH' || code === 'Slash' || code === 'NumpadDecimal') q2.dashPressed = true;
+          if (code === 'Comma' || code === 'BracketRight' || code === 'Numpad5') q2.specialPressed = true;
+          if (code === 'KeyU' || code === 'Backslash' || code === 'Numpad6') q2.awakenPressed = true;
+          if (code === 'NumpadAdd') q2.emotePressed = true;
+          if (code === 'Digit0' || code === 'Numpad1') q2.movePressed[0] = true;
+          if (code === 'Digit9' || code === 'Numpad2') q2.movePressed[1] = true;
+          if (code === 'Digit8' || code === 'Numpad3') q2.movePressed[2] = true;
+          if (code === 'Digit7' || code === 'Numpad4') q2.movePressed[3] = true;
+        }
       }
     };
 
@@ -330,10 +475,10 @@ export default function App() {
             right: keys.has('KeyD') || p1TouchRightRef.current || p1JoystickRef.current.x > 0.22 || (mode !== 'local-2p' && keys.has('ArrowRight')),
             up: keys.has('KeyW') || p1JoystickRef.current.y < -0.48 || (mode !== 'local-2p' && keys.has('ArrowUp')),
             down: keys.has('KeyS') || p1JoystickRef.current.y > 0.48 || (mode !== 'local-2p' && keys.has('ArrowDown')),
-            block: keys.has('KeyF') || keys.has('ShiftLeft') || p1BlockHeldRef.current,
-            blackHoleHeld: keys.has('KeyH') || p1BlackHoleHeldRef.current,
+            block: keys.has('KeyX') || keys.has('KeyF') || keys.has('ShiftLeft') || p1BlockHeldRef.current,
+            blackHoleHeld: (mode !== 'local-2p' && keys.has('KeyH')) || p1BlackHoleHeldRef.current,
             hInvuln:
-              keys.has('KeyH') ||
+              (mode !== 'local-2p' && keys.has('KeyH')) ||
               p1BlackHoleHeldRef.current ||
               performance.now() < p1HGuardUntilRef.current,
             jumpPressed: q1.jumpPressed,
@@ -353,11 +498,11 @@ export default function App() {
 
           const q2 = p2QueuedRef.current;
           const p2Input: InputFlags = {
-            left: keys.has('ArrowLeft'),
-            right: keys.has('ArrowRight'),
-            up: keys.has('ArrowUp'),
-            down: keys.has('ArrowDown'),
-            block: keys.has('ShiftRight') || keys.has('Period'),
+            left: keys.has('KeyJ') || keys.has('ArrowLeft'),
+            right: keys.has('KeyL') || keys.has('ArrowRight'),
+            up: keys.has('KeyK') || keys.has('KeyI') || keys.has('ArrowUp'),
+            down: keys.has('KeyM') || keys.has('ArrowDown'),
+            block: keys.has('KeyB') || keys.has('ShiftRight') || keys.has('Period'),
             jumpPressed: q2.jumpPressed,
             m1Pressed: q2.m1Pressed,
             dashPressed: q2.dashPressed,
@@ -366,10 +511,10 @@ export default function App() {
             emotePressed: q2.emotePressed,
             movePressed: [...q2.movePressed] as [boolean, boolean, boolean, boolean],
             moveHeld: [
-              keys.has('Numpad1') || keys.has('Digit7'),
-              keys.has('Numpad2') || keys.has('Digit8'),
-              keys.has('Numpad3') || keys.has('Digit9'),
-              keys.has('Numpad4') || keys.has('Digit0'),
+              keys.has('Digit0') || keys.has('Numpad1'),
+              keys.has('Digit9') || keys.has('Numpad2'),
+              keys.has('Digit8') || keys.has('Numpad3'),
+              keys.has('Digit7') || keys.has('Numpad4'),
             ],
           };
 
@@ -380,14 +525,38 @@ export default function App() {
 
           if (engine.winner && !winRecordedRef.current) {
             winRecordedRef.current = true;
-            const nextStats = {
+            const p1Won = engine.winner === 'p1';
+            const isRush = mode === 'boss-rush';
+            const clearedAll = isRush && p1Won && bossRushWave >= BOSS_RUSH_LADDER.length;
+            const nextStreak = p1Won ? stats.winStreak + 1 : 0;
+            const nextStats: PlayerProgressStats = {
+              ...stats,
               bestCombo: Math.max(stats.bestCombo, engine.bestCombo),
-              winsCount: engine.winner === 'p1' ? stats.winsCount + 1 : stats.winsCount,
+              winsCount: p1Won ? stats.winsCount + 1 : stats.winsCount,
+              winStreak: nextStreak,
+              bestStreak: Math.max(stats.bestStreak, nextStreak),
+              bossRushBestWave: isRush && p1Won ? Math.max(stats.bossRushBestWave, bossRushWave) : stats.bossRushBestWave,
+              bossRushClears: clearedAll ? stats.bossRushClears + 1 : stats.bossRushClears,
             };
             saveStats(nextStats);
+            const bannerText = clearedAll
+              ? 'CHAMPION!'
+              : isRush && p1Won
+              ? `WAVE ${bossRushWave} CLEARED!`
+              : 'K.O.!';
+            const bannerSub =
+              engine.winner === 'p1'
+                ? `${CHARACTERS[engine.p1.characterId]?.name.toUpperCase() || 'P1'} WINS`
+                : `${CHARACTERS[engine.p2.characterId]?.name.toUpperCase() || 'P2'} WINS`;
+            setKoBanner({
+              text: bannerText,
+              sub: bannerSub,
+              color: clearedAll ? '#facc15' : p1Won ? '#38bdf8' : '#f43f5e',
+            });
             setTimeout(() => {
+              setKoBanner(null);
               setScreen('GAME_OVER');
-            }, 950);
+            }, 1350);
           } else if (engine.bestCombo > stats.bestCombo) {
             saveStats({ ...stats, bestCombo: engine.bestCombo });
           }
@@ -401,7 +570,26 @@ export default function App() {
         hudSyncAccum += dt;
         if (hudSyncAccum >= 0.075) {
           hudSyncAccum = 0;
-          setHud(engine.getHudSnapshot());
+          const snap = engine.getHudSnapshot();
+          setHud(snap);
+          if (snap.superUltEvent && snap.superUltEvent.id > lastSuperUltIdRef.current) {
+            lastSuperUltIdRef.current = snap.superUltEvent.id;
+            const ev = snap.superUltEvent;
+            const c =
+              ev.slot === 'p1'
+                ? engine.getFighterConfig(engine.p1)
+                : engine.getFighterConfig(engine.p2);
+            setSuperUltCine({
+              id: ev.id,
+              character: c,
+              title: ev.title,
+              castName: ev.castName,
+              voiceLine: ev.voiceLine,
+              style: ev.style as SuperUltStyle,
+              color: ev.color,
+              accentColor: ev.accentColor,
+            });
+          }
         }
       }
 
@@ -410,7 +598,7 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, mode, stats, saveStats]);
+  }, [screen, mode, bossRushWave, stats, saveStats]);
 
   const toggleMute = () => {
     const next = !muted;
@@ -509,6 +697,9 @@ export default function App() {
     const next = exists ? customFighters.map((f) => (f.id === def.id ? def : f)) : [def, ...customFighters];
     setCustomFighters(next);
     saveCustomFighters(next);
+    if (cloudUser) {
+      void saveCustomFighterToCloud(cloudUser, def).catch(() => {});
+    }
     if (equipP1) {
       setSelectedCustomP1Id(def.id);
       setP1Char(def.baseTemplateId);
@@ -520,6 +711,9 @@ export default function App() {
     const next = customFighters.filter((f) => f.id !== id);
     setCustomFighters(next);
     saveCustomFighters(next);
+    if (cloudUser) {
+      void deleteCustomFighterFromCloud(cloudUser, id).catch(() => {});
+    }
     if (selectedCustomP1Id === id) setSelectedCustomP1Id(null);
     if (selectedCustomP2Id === id) setSelectedCustomP2Id(null);
   };
@@ -555,6 +749,11 @@ export default function App() {
           difficulty={difficulty}
           bestCombo={stats.bestCombo}
           winsCount={stats.winsCount}
+          winStreak={stats.winStreak}
+          bossRushBestWave={stats.bossRushBestWave}
+          bossRushClears={stats.bossRushClears}
+          activeTitle={getActiveTitle(stats)}
+          onCycleTitle={cycleTitle}
           playerName={playerName}
           onChangePlayerName={handleChangePlayerName}
           onSelectP1={(id) => {
@@ -602,7 +801,19 @@ export default function App() {
             setScreen('PLAYING_MINIGAMES');
           }}
           onOpenAI={(m = 'build') => setAiState({ open: true, mode: m })}
+          onOpenLeaderboard={() => setShowLeaderboard(true)}
+          isCloudSignedIn={Boolean(cloudUser)}
         />
+        {showLeaderboard && (
+          <LeaderboardModal
+            user={cloudUser}
+            syncStatus={syncStatus}
+            onSignIn={() => void handleCloudSignIn()}
+            onSignOut={() => void handleCloudSignOut()}
+            onSyncNow={handleManualSync}
+            onClose={() => setShowLeaderboard(false)}
+          />
+        )}
         {aiState.open && (
           <AIAssistantModal
             activeFighterName={
@@ -717,39 +928,47 @@ export default function App() {
     ? char1Cfg.awakenedMoves
     : char1Cfg.baseMoves;
 
+  const isLocal2P = mode === 'local-2p';
+  const leftFighter = isLocal2P ? { cfg: char2Cfg, hudSide: hud?.p2, label: 'P2 · LEFT' } : { cfg: char1Cfg, hudSide: hud?.p1, label: 'P1' };
+  const rightFighter = isLocal2P ? { cfg: char1Cfg, hudSide: hud?.p1, label: 'P1 · RIGHT' } : { cfg: char2Cfg, hudSide: hud?.p2, label: mode === 'training' ? 'DUMMY' : mode === 'boss-rush' ? `BOSS W${bossRushWave}` : 'AI' };
+  const activeTitle = getActiveTitle(stats);
+
   return (
     <div className="relative flex h-screen w-screen flex-col items-center justify-center overflow-hidden bg-[#05070b] select-none">
       {hud && (
         <header className="pointer-events-none absolute inset-x-0 top-0 z-20 mx-auto flex max-w-[1400px] items-start justify-between gap-2 sm:gap-4 px-2.5 pt-2.5 sm:px-6 sm:pt-3">
-          {/* P1 Health Header */}
+          {/* Left Health Header (P1 solo, P2 in local-2p) */}
           <div className="flex w-[36%] max-w-[420px] items-center gap-2 sm:gap-3">
             <div className="h-10 w-10 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-950">
-              <FighterPortrait character={char1Cfg} />
+              <FighterPortrait character={leftFighter.cfg} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex items-baseline justify-between gap-1">
                 <div className="flex items-baseline gap-1.5 min-w-0">
                   <span className="font-display text-base sm:text-xl font-extrabold leading-none text-white truncate">
-                    {char1Cfg.name.toUpperCase()}
+                    {leftFighter.cfg.name.toUpperCase()}
                   </span>
                   <span
                     className={`text-[10px] sm:text-[11px] font-bold ${
-                      hud.p1.guardBroken ? 'text-rose-400' : hud.p1.blocking ? 'text-sky-300' : 'text-slate-400'
+                      leftFighter.hudSide?.guardBroken ? 'text-rose-400' : leftFighter.hudSide?.blocking ? 'text-sky-300' : 'text-slate-400'
                     }`}
                   >
-                    {hud.p1.guardBroken ? 'BROKEN' : hud.p1.blocking ? 'BLOCK' : 'P1'}
+                    {leftFighter.hudSide?.guardBroken ? 'BROKEN' : leftFighter.hudSide?.blocking ? 'BLOCK' : leftFighter.label}
                   </span>
                 </div>
                 <span className="font-mono-tabular text-[11px] sm:text-xs font-bold text-slate-200 whitespace-nowrap">
-                  {Math.ceil(hud.p1.hp)}/{hud.p1.maxHp}
+                  {Math.ceil(leftFighter.hudSide?.hp ?? 0)}/{leftFighter.hudSide?.maxHp ?? 1000}
                 </span>
               </div>
               <div className="h-3 sm:h-3.5 w-full overflow-hidden rounded-sm bg-slate-900/95 ring-1 ring-slate-700/80">
                 <div
                   className="h-full transition-all duration-100"
                   style={{
-                    width: `${Math.max(0, (hud.p1.hp / hud.p1.maxHp) * 100)}%`,
-                    backgroundColor: hud.p1.hp < hud.p1.maxHp * 0.25 ? '#EF4444' : char1Cfg.primaryColor,
+                    width: `${Math.max(0, ((leftFighter.hudSide?.hp ?? 0) / Math.max(1, leftFighter.hudSide?.maxHp ?? 1000)) * 100)}%`,
+                    backgroundColor:
+                      (leftFighter.hudSide?.hp ?? 0) < (leftFighter.hudSide?.maxHp ?? 1000) * 0.25
+                        ? '#EF4444'
+                        : leftFighter.cfg.primaryColor,
                   }}
                 />
               </div>
@@ -806,6 +1025,16 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => setMusicMuted((v) => !v)}
+                className={`rounded p-1 cursor-pointer ${
+                  musicMuted ? 'text-slate-500 hover:bg-slate-800' : 'text-sky-300 hover:bg-slate-800'
+                }`}
+                title={musicMuted ? 'Turn Music On' : 'Mute Arena Music'}
+              >
+                <Music className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
                 onClick={toggleMute}
                 className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
                 title={muted ? 'Unmute Sound' : 'Mute Sound'}
@@ -821,6 +1050,12 @@ export default function App() {
                 {screen === 'PAUSED' ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
               </button>
             </div>
+            {mode === 'boss-rush' && (
+              <div className="flex items-center gap-1 rounded bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-amber-300 ring-1 ring-amber-400/50">
+                <Crown className="h-3 w-3" />
+                BOSS RUSH · WAVE {bossRushWave}/{BOSS_RUSH_LADDER.length}
+              </div>
+            )}
 
             {hud.domainActive && !hud.domainClash && (
               <div
@@ -835,51 +1070,50 @@ export default function App() {
             )}
           </div>
 
-          {/* P2 Health Header */}
+          {/* Right Health Header (P2 solo/AI, P1 in local-2p) */}
           <div className="flex w-[36%] max-w-[420px] flex-row-reverse items-center gap-2 sm:gap-3">
             <div className="h-10 w-10 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-950">
-              <FighterPortrait character={char2Cfg} />
+              <FighterPortrait character={rightFighter.cfg} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex flex-row-reverse items-baseline justify-between gap-1">
                 <div className="flex flex-row-reverse items-baseline gap-1.5 min-w-0">
                   <span className="font-display text-base sm:text-xl font-extrabold leading-none text-white truncate">
-                    {char2Cfg.name.toUpperCase()}
+                    {rightFighter.cfg.name.toUpperCase()}
                   </span>
                   <span
                     className={`text-[10px] sm:text-[11px] font-bold ${
-                      hud.p2.framed
+                      rightFighter.hudSide && 'framed' in rightFighter.hudSide && rightFighter.hudSide.framed
                         ? 'text-amber-300'
-                        : hud.p2.guardBroken
+                        : rightFighter.hudSide?.guardBroken
                         ? 'text-rose-400'
-                        : hud.p2.blocking
+                        : rightFighter.hudSide?.blocking
                         ? 'text-sky-300'
                         : 'text-slate-400'
                     }`}
                   >
-                    {hud.p2.framed
+                    {rightFighter.hudSide && 'framed' in rightFighter.hudSide && rightFighter.hudSide.framed
                       ? 'FRAMED'
-                      : hud.p2.guardBroken
+                      : rightFighter.hudSide?.guardBroken
                       ? 'BROKEN'
-                      : hud.p2.blocking
+                      : rightFighter.hudSide?.blocking
                       ? 'BLOCK'
-                      : mode === 'training'
-                      ? 'DUMMY'
-                      : mode === 'local-2p'
-                      ? 'P2'
-                      : 'AI'}
+                      : rightFighter.label}
                   </span>
                 </div>
                 <span className="font-mono-tabular text-[11px] sm:text-xs font-bold text-slate-200 whitespace-nowrap">
-                  {Math.ceil(hud.p2.hp)}/{hud.p2.maxHp}
+                  {Math.ceil(rightFighter.hudSide?.hp ?? 0)}/{rightFighter.hudSide?.maxHp ?? 1000}
                 </span>
               </div>
               <div className="h-3 sm:h-3.5 w-full overflow-hidden rounded-sm bg-slate-900/95 ring-1 ring-slate-700/80">
                 <div
                   className="ml-auto h-full transition-all duration-100"
                   style={{
-                    width: `${Math.max(0, (hud.p2.hp / hud.p2.maxHp) * 100)}%`,
-                    backgroundColor: hud.p2.hp < hud.p2.maxHp * 0.25 ? '#EF4444' : char2Cfg.primaryColor,
+                    width: `${Math.max(0, ((rightFighter.hudSide?.hp ?? 0) / Math.max(1, rightFighter.hudSide?.maxHp ?? 1000)) * 100)}%`,
+                    backgroundColor:
+                      (rightFighter.hudSide?.hp ?? 0) < (rightFighter.hudSide?.maxHp ?? 1000) * 0.25
+                        ? '#EF4444'
+                        : rightFighter.cfg.primaryColor,
                   }}
                 />
               </div>
@@ -954,7 +1188,95 @@ export default function App() {
         />
       )}
 
-      {hud && (
+      {superUltCine && (
+        <SuperUltCinematic
+          key={superUltCine.id}
+          data={superUltCine}
+          onComplete={() => setSuperUltCine(null)}
+        />
+      )}
+
+      {koBanner && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/35">
+          <div
+            className="font-display text-7xl sm:text-9xl font-black italic tracking-tighter drop-shadow-[0_10px_40px_rgba(0,0,0,0.95)] animate-pulse"
+            style={{ color: koBanner.color }}
+          >
+            {koBanner.text}
+          </div>
+          {koBanner.sub && (
+            <div className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-widest text-white drop-shadow-[0_4px_18px_rgba(0,0,0,0.95)]">
+              {koBanner.sub}
+            </div>
+          )}
+        </div>
+      )}
+
+      {hud && isLocal2P ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-2 z-20 mx-auto flex max-w-[1360px] flex-col gap-2 px-3 sm:flex-row sm:items-end sm:justify-between">
+          {/* LEFT PLAYER (P2) MINI HOTBAR */}
+          <div className="rounded-xl border border-rose-500/45 bg-slate-950/88 p-2 backdrop-blur-sm">
+            <div className="mb-1 flex items-center justify-between gap-3 text-[10px] font-black uppercase tracking-wider">
+              <span className="text-rose-300">LEFT (P2) · {char2Cfg.name}</span>
+              <span className="font-mono-tabular text-amber-300">ULT {Math.floor(hud.p2.ult)}% [U]</span>
+            </div>
+            <div className="flex items-center gap-1">
+              {(['0', '9', '8', '7'] as const).map((k, idx) => {
+                const mv = (hud.p2.awakened ? char2Cfg.awakenedMoves : char2Cfg.baseMoves)[idx];
+                const cd = hud.p2.cooldowns?.[idx] ?? 0;
+                return (
+                  <div
+                    key={k}
+                    className={`relative flex w-[76px] flex-col rounded border px-1.5 py-1 text-[10px] ${
+                      cd > 0.05 ? 'border-slate-800 bg-slate-900/70 opacity-60' : 'border-rose-400/50 bg-slate-900'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-black">
+                      <span className="text-rose-300">{k}</span>
+                      {cd > 0.05 && <span className="font-mono-tabular text-slate-300">{cd.toFixed(1)}s</span>}
+                    </div>
+                    <span className="truncate font-bold text-white">{mv?.name}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-1 text-[9px] font-semibold text-slate-400">
+              M J K L Move (K Jump) · N Punch · B Block · , Special · H Dash
+            </div>
+          </div>
+
+          {/* RIGHT PLAYER (P1) MINI HOTBAR */}
+          <div className="rounded-xl border border-sky-500/45 bg-slate-950/88 p-2 backdrop-blur-sm">
+            <div className="mb-1 flex items-center justify-between gap-3 text-[10px] font-black uppercase tracking-wider">
+              <span className="text-sky-300">RIGHT (P1) · {char1Cfg.name}</span>
+              <span className="font-mono-tabular text-amber-300">ULT {Math.floor(hud.p1.ult)}% [G]</span>
+            </div>
+            <div className="flex items-center gap-1">
+              {(['1', '2', '3', '4'] as const).map((k, idx) => {
+                const mv = (hud.p1.awakened ? char1Cfg.awakenedMoves : char1Cfg.baseMoves)[idx];
+                const cd = hud.p1.cooldowns[idx] ?? 0;
+                return (
+                  <div
+                    key={k}
+                    className={`relative flex w-[76px] flex-col rounded border px-1.5 py-1 text-[10px] ${
+                      cd > 0.05 ? 'border-slate-800 bg-slate-900/70 opacity-60' : 'border-sky-400/50 bg-slate-900'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-black">
+                      <span className="text-sky-300">{k}</span>
+                      {cd > 0.05 && <span className="font-mono-tabular text-slate-300">{cd.toFixed(1)}s</span>}
+                    </div>
+                    <span className="truncate font-bold text-white">{mv?.name}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-1 text-[9px] font-semibold text-slate-400">
+              W A S D Move · Z Punch · X Block · C Special · Q Dash
+            </div>
+          </div>
+        </div>
+      ) : hud && (
         <HotbarHUD
           character={char1Cfg}
           superUltOverride={char1SuperUlt}
@@ -1071,47 +1393,37 @@ export default function App() {
       )}
 
       {screen === 'PAUSED' && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="flex w-full max-w-sm flex-col gap-3 rounded-xl border border-slate-700 bg-slate-900 p-6 text-center shadow-2xl">
-            <h2 className="font-display text-3xl font-extrabold text-white">MATCH PAUSED</h2>
-            <p className="text-xs text-slate-400">
-              {char1Cfg.name} vs {char2Cfg.name}
-            </p>
-            <div className="mt-2 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => setScreen('PLAYING')}
-                className="flex items-center justify-center gap-2 rounded-lg bg-sky-500 py-2.5 text-sm font-bold text-slate-950 hover:bg-sky-400 cursor-pointer"
-              >
-                <Play className="h-4 w-4" />
-                Resume Fight
-              </button>
-              <button
-                type="button"
-                onClick={() => startMatch()}
-                className="flex items-center justify-center gap-2 rounded-lg bg-slate-800 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 cursor-pointer"
-              >
-                <RotateCcw className="h-4 w-4" />
-                Restart Match
-              </button>
-              <button
-                type="button"
-                onClick={() => setScreen('TITLE_MENU')}
-                className="flex items-center justify-center gap-2 rounded-lg border border-slate-700 py-2.5 text-sm font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
-                <Users className="h-4 w-4" />
-                Change Fighter
-              </button>
-            </div>
-          </div>
-        </div>
+        <PauseMenuModal
+          subtitle={mode === 'boss-rush' ? `Boss Rush Wave ${bossRushWave}/${BOSS_RUSH_LADDER.length} · ${char1Cfg.name} vs ${char2Cfg.name}` : `${char1Cfg.name} vs ${char2Cfg.name}`}
+          activeFighter={char1Cfg}
+          activeTitle={activeTitle}
+          winStreak={stats.winStreak}
+          isLocal2P={isLocal2P}
+          sfxMuted={muted}
+          onToggleSfxMute={toggleMute}
+          musicMuted={musicMuted}
+          onToggleMusicMute={() => setMusicMuted((v) => !v)}
+          musicVolume={musicVolume}
+          onChangeMusicVolume={setMusicVolume}
+          musicTrack={musicTrack}
+          onSelectTrack={setMusicTrack}
+          onResume={() => setScreen('PLAYING')}
+          onRestart={() => startMatch(p1Char, p2Char, mode, difficulty, undefined, undefined, bossRushWave)}
+          onChangeFighter={() => setScreen('TITLE_MENU')}
+        />
       )}
 
       {screen === 'GAME_OVER' && hud && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className="flex w-full max-w-md flex-col gap-4 rounded-xl border border-slate-700 bg-slate-900 p-6 text-center shadow-2xl">
             <div>
-              <div className="text-xs font-semibold uppercase tracking-widest text-slate-400">Match Complete</div>
+              <div className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+                {mode === 'boss-rush'
+                  ? hud.winner === 'p1' && bossRushWave >= BOSS_RUSH_LADDER.length
+                    ? 'Boss Rush Complete!'
+                    : `Boss Rush · Wave ${bossRushWave}/${BOSS_RUSH_LADDER.length}`
+                  : 'Match Complete'}
+              </div>
               <h2
                 className="font-display mt-1 text-4xl font-extrabold"
                 style={{
@@ -1122,9 +1434,9 @@ export default function App() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-950/80 p-3 text-xs">
+            <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-950/80 p-3 text-xs">
               <div>
-                <div className="text-slate-400">Match Time</div>
+                <div className="text-slate-400">Time</div>
                 <div className="font-mono-tabular mt-0.5 text-lg font-bold text-white">
                   {hud.matchTimer.toFixed(1)}s
                 </div>
@@ -1132,20 +1444,37 @@ export default function App() {
               <div>
                 <div className="text-slate-400">Best Combo</div>
                 <div className="font-mono-tabular mt-0.5 text-lg font-bold text-amber-300">
-                  {hud.bestCombo} Hits
+                  {hud.bestCombo}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400">Win Streak</div>
+                <div className="font-mono-tabular mt-0.5 text-lg font-bold text-orange-300">
+                  {stats.winStreak}
                 </div>
               </div>
             </div>
 
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => startMatch()}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-sky-500 py-2.5 text-sm font-bold text-slate-950 hover:bg-sky-400 cursor-pointer"
-              >
-                <RotateCcw className="h-4 w-4" />
-                Play Again
-              </button>
+              {mode === 'boss-rush' && hud.winner === 'p1' && bossRushWave < BOSS_RUSH_LADDER.length ? (
+                <button
+                  type="button"
+                  onClick={() => startMatch(p1Char, p2Char, 'boss-rush', difficulty, undefined, undefined, bossRushWave + 1)}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 to-rose-500 py-2.5 text-sm font-black text-slate-950 hover:brightness-110 cursor-pointer"
+                >
+                  <Crown className="h-4 w-4" />
+                  Next Wave ({bossRushWave + 1}/8)
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => startMatch(p1Char, p2Char, mode, difficulty, undefined, undefined, 1)}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-sky-500 py-2.5 text-sm font-bold text-slate-950 hover:bg-sky-400 cursor-pointer"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  {mode === 'boss-rush' ? 'Restart Rush' : 'Play Again'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setScreen('TITLE_MENU')}

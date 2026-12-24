@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "UserSave": {
+      "title": "UserSave",
+      "description": "Private cross-device game progress stats for an authenticated player.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "bestCombo": {
+          "type": "number"
+        },
+        "winsCount": {
+          "type": "number"
+        },
+        "winStreak": {
+          "type": "number"
+        },
+        "bestStreak": {
+          "type": "number"
+        },
+        "bossRushBestWave": {
+          "type": "number"
+        },
+        "bossRushClears": {
+          "type": "number"
+        },
+        "activeTitleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "bestCombo",
+        "winsCount",
+        "winStreak",
+        "bestStreak",
+        "bossRushBestWave",
+        "bossRushClears",
+        "activeTitleId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomFighterDoc": {
+      "title": "CustomFighterDoc",
+      "description": "A user-created custom fighter stored as a native map inside the owner's private subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "fighterData": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "fighterData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public, PII-free leaderboard row showing a player's gaming nickname and verified-range stats.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "winsCount": {
+          "type": "number"
+        },
+        "bestCombo": {
+          "type": "number"
+        },
+        "bestStreak": {
+          "type": "number"
+        },
+        "bossRushBestWave": {
+          "type": "number"
+        },
+        "bossRushClears": {
+          "type": "number"
+        },
+        "activeTitleLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36
+        },
+        "activeTitleColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "favoriteFighterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "winsCount",
+        "bestCombo",
+        "bestStreak",
+        "bossRushBestWave",
+        "bossRushClears",
+        "activeTitleLabel",
+        "activeTitleColor",
+        "favoriteFighterId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSave" },
+      "description": "Private player progress save document owned strictly by userId."
+    },
+    "/users/{userId}/customFighters/{fighterId}": {
+      "schema": { "$ref": "#/entities/CustomFighterDoc" },
+      "description": "Private custom fighter blueprints synced per user across devices."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Publicly readable, owner-writable leaderboard snapshot with zero PII."
+    }
+  }
+}

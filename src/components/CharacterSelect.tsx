@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -7,6 +7,7 @@ import {
   buildCustomCharacterConfig,
   buildCustomSuperUltConfig,
 } from '../game/customStore';
+import { BOSS_RUSH_LADDER, FighterTitleDef } from '../game/progression';
 import { SUPER_ULTIMATES, getSuperAwakenedMoves } from '../game/superUltimates';
 import { AIDifficulty, CharacterId, GameMode, GameScreenState } from '../game/types';
 import { ServerListing } from '../game3d/netTypes';
@@ -24,6 +25,11 @@ interface CharacterSelectProps {
   difficulty: AIDifficulty;
   bestCombo: number;
   winsCount: number;
+  winStreak?: number;
+  bossRushBestWave?: number;
+  bossRushClears?: number;
+  activeTitle?: FighterTitleDef;
+  onCycleTitle?: () => void;
   playerName: string;
   onChangePlayerName: (name: string) => void;
   onSelectP1: (id: CharacterId) => void;
@@ -43,6 +49,8 @@ interface CharacterSelectProps {
   onEnterWorld: (screen: GameScreenState) => void;
   onOpenMiniGames: () => void;
   onOpenAI: (mode?: 'build' | 'coach') => void;
+  onOpenLeaderboard?: () => void;
+  isCloudSignedIn?: boolean;
 }
 
 const HEADER_GAME_MODES: Array<{
@@ -119,6 +127,11 @@ export function CharacterSelect({
   difficulty,
   bestCombo,
   winsCount,
+  winStreak = 0,
+  bossRushBestWave = 0,
+  bossRushClears = 0,
+  activeTitle,
+  onCycleTitle,
   playerName,
   onChangePlayerName,
   onSelectP1,
@@ -138,9 +151,14 @@ export function CharacterSelect({
   onEnterWorld,
   onOpenMiniGames,
   onOpenAI,
+  onOpenLeaderboard,
+  isCloudSignedIn = false,
 }: CharacterSelectProps) {
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
-  const [rosterFilter, setRosterFilter] = useState<'all' | 'jjk' | 'crossover'>('all');
+  const [rosterFilter, setRosterFilter] = useState<
+    'all' | 'jjk' | 'Dragon Ball' | 'Naruto' | 'One Piece' | 'Bleach' | 'Demon Slayer' | 'My Hero Academia' | 'more' | 'custom'
+  >('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [privateCodeInput, setPrivateCodeInput] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joiningRoom, setJoiningRoom] = useState(false);
@@ -244,15 +262,45 @@ export function CharacterSelect({
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-400">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-slate-400">
+              {activeTitle && (
+                <button
+                  type="button"
+                  onClick={onCycleTitle}
+                  title="Click to cycle unlocked fighter titles"
+                  className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider text-slate-950 transition-transform hover:scale-105 cursor-pointer"
+                  style={{ backgroundColor: activeTitle.color }}
+                >
+                  <Crown className="h-3 w-3" />
+                  {activeTitle.label}
+                </button>
+              )}
               <span className="flex items-center gap-1.5 font-mono-tabular">
                 <Trophy className="h-3.5 w-3.5 text-amber-400" />
                 Wins: <strong className="text-slate-100">{winsCount}</strong>
               </span>
+              {winStreak >= 2 && (
+                <span className="flex items-center gap-1 font-mono-tabular text-orange-300">
+                  <Flame className="h-3.5 w-3.5" />
+                  <strong>{winStreak} Streak</strong>
+                </span>
+              )}
               <span aria-hidden="true">·</span>
               <span className="font-mono-tabular">
                 Best Combo: <strong className="text-slate-100">{bestCombo} Hits</strong>
               </span>
+              <button
+                type="button"
+                onClick={onOpenLeaderboard}
+                className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  isCloudSignedIn
+                    ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-200 hover:bg-emerald-900/50'
+                    : 'border-amber-500/45 bg-amber-950/40 text-amber-200 hover:bg-amber-900/45'
+                }`}
+              >
+                {isCloudSignedIn ? <Cloud className="h-3.5 w-3.5" /> : <Trophy className="h-3.5 w-3.5" />}
+                {isCloudSignedIn ? 'Ranks · Synced' : 'Ranks'}
+              </button>
               <button
                 type="button"
                 onClick={onOpenMiniGames}
@@ -313,100 +361,156 @@ export function CharacterSelect({
           {/* Left Column: Roster + Custom Fighters + Mode Controls */}
           <div className="flex flex-col gap-4 lg:col-span-7">
             <div>
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-3">
+              <div className="mb-2.5 flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-xl font-bold tracking-wide text-slate-100">
                     SELECT YOUR FIGHTER ({CHARACTER_LIST.length + customFighters.length})
                   </h2>
-                  <div className="flex items-center gap-1 rounded-lg bg-slate-950 p-0.5 text-[11px]">
-                    {([
-                      { id: 'all', label: 'All' },
-                      { id: 'crossover', label: 'Crossovers' },
-                      { id: 'jjk', label: 'JJK' },
-                    ] as const).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setRosterFilter(f.id)}
-                        className={`rounded-md px-2.5 py-1 font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                          rosterFilter === f.id
-                            ? 'bg-sky-500 text-slate-950'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-2">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search fighter or anime..."
+                        className="w-44 sm:w-52 rounded-lg border border-slate-800 bg-slate-950 pl-8 pr-7 py-1.5 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white cursor-pointer"
+                          aria-label="Clear search"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenCreator('maps', null)}
+                      className="flex items-center gap-1 text-xs font-semibold text-sky-300 hover:text-sky-200 cursor-pointer whitespace-nowrap"
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      Create Map
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => onOpenCreator('maps', null)}
-                    className="flex items-center gap-1 font-semibold text-sky-300 hover:text-sky-200 cursor-pointer"
-                  >
-                    <MapPin className="h-3.5 w-3.5" />
-                    Create Map
-                  </button>
-                  <span className="text-slate-400">Tap any card to equip</span>
+
+                {/* Universe Filter Tabs (scrollable on mobile) */}
+                <div className="flex items-center gap-1 overflow-x-auto rounded-lg bg-slate-950 p-1 text-[11px]">
+                  {([
+                    { id: 'all', label: 'All' },
+                    { id: 'jjk', label: 'JJK' },
+                    { id: 'Dragon Ball', label: 'Dragon Ball' },
+                    { id: 'Naruto', label: 'Naruto' },
+                    { id: 'One Piece', label: 'One Piece' },
+                    { id: 'Bleach', label: 'Bleach' },
+                    { id: 'Demon Slayer', label: 'Demon Slayer' },
+                    { id: 'My Hero Academia', label: 'MHA' },
+                    { id: 'more', label: 'More Anime' },
+                    { id: 'custom', label: `Custom (${customFighters.length})` },
+                  ] as const).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setRosterFilter(f.id)}
+                      className={`shrink-0 rounded-md px-2.5 py-1 font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        rosterFilter === f.id
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                {customFighters.map((cf) => {
-                  const cfg = buildCustomCharacterConfig(cf);
-                  const isSelected = selectedCustomP1Id === cf.id;
-                  return (
-                    <div
-                      key={cf.id}
-                      className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all ${
-                        isSelected
-                          ? 'border-sky-400 bg-slate-900 shadow-lg'
-                          : 'border-slate-700 bg-slate-900/70 hover:border-sky-500/60'
-                      }`}
-                      style={{
-                        boxShadow: isSelected ? `0 0 24px -6px ${cfg.glowColor}` : undefined,
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectCustomP1(cf.id)}
-                        className="flex w-full flex-col text-left cursor-pointer"
+                {customFighters
+                  .filter((cf) => {
+                    if (rosterFilter !== 'all' && rosterFilter !== 'custom') return false;
+                    const q = searchQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return `${cf.name} ${cf.title} custom`.toLowerCase().includes(q);
+                  })
+                  .map((cf) => {
+                    const cfg = buildCustomCharacterConfig(cf);
+                    const isSelected = selectedCustomP1Id === cf.id;
+                    return (
+                      <div
+                        key={cf.id}
+                        className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all ${
+                          isSelected
+                            ? 'border-sky-400 bg-slate-900 shadow-lg'
+                            : 'border-slate-700 bg-slate-900/70 hover:border-sky-500/60'
+                        }`}
+                        style={{
+                          boxShadow: isSelected ? `0 0 24px -6px ${cfg.glowColor}` : undefined,
+                        }}
                       >
-                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
-                          <FighterPortrait
-                            character={cfg}
-                            className="transition-transform duration-300 group-hover:scale-105"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
-                          <div
-                            className="absolute inset-x-0 bottom-0 h-1"
-                            style={{ backgroundColor: cfg.primaryColor }}
-                          />
-                        </div>
-                        <div className="px-2.5 py-2">
-                          <div className="font-display text-base font-extrabold leading-none text-white truncate">
-                            {cfg.name}
+                        <button
+                          type="button"
+                          onClick={() => onSelectCustomP1(cf.id)}
+                          className="flex w-full flex-col text-left cursor-pointer"
+                        >
+                          <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                            <FighterPortrait
+                              character={cfg}
+                              className="transition-transform duration-300 group-hover:scale-105"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
+                            <div
+                              className="absolute inset-x-0 bottom-0 h-1"
+                              style={{ backgroundColor: cfg.primaryColor }}
+                            />
                           </div>
-                          <div className="mt-0.5 truncate text-[10px] text-sky-300">Custom</div>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenCreator('character', cf.id)}
-                        className="absolute right-1.5 top-1.5 rounded-md bg-slate-950/85 p-1 text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
-                        title={`Edit ${cf.name}`}
-                        aria-label={`Edit ${cf.name}`}
-                      >
-                        <Pencil className="h-3 w-3" />
-                      </button>
-                    </div>
-                  );
-                })}
+                          <div className="px-2.5 py-2">
+                            <div className="font-display text-base font-extrabold leading-none text-white truncate">
+                              {cfg.name}
+                            </div>
+                            <div className="mt-0.5 truncate text-[10px] text-sky-300">Custom</div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenCreator('character', cf.id)}
+                          className="absolute right-1.5 top-1.5 rounded-md bg-slate-950/85 p-1 text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                          title={`Edit ${cf.name}`}
+                          aria-label={`Edit ${cf.name}`}
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 {CHARACTER_LIST.filter((char) => {
-                  if (rosterFilter === 'crossover') return Boolean(char.universe);
-                  if (rosterFilter === 'jjk') return !char.universe;
-                  return true;
+                  if (rosterFilter === 'custom') return false;
+                  const mainUniverses = new Set([
+                    'Dragon Ball',
+                    'Naruto',
+                    'One Piece',
+                    'Bleach',
+                    'Demon Slayer',
+                    'My Hero Academia',
+                  ]);
+                  if (rosterFilter === 'jjk' && char.universe) return false;
+                  if (rosterFilter === 'more' && (!char.universe || mainUniverses.has(char.universe))) return false;
+                  if (
+                    rosterFilter !== 'all' &&
+                    rosterFilter !== 'jjk' &&
+                    rosterFilter !== 'more' &&
+                    char.universe !== rosterFilter
+                  ) {
+                    return false;
+                  }
+                  const q = searchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return `${char.name} ${char.title} ${char.universe ?? 'jjk jujutsu kaisen'} ${char.barLabel} ${char.specialName}`
+                    .toLowerCase()
+                    .includes(q);
                 }).map((char) => {
                   const isSelected = !selectedCustomP1Id && char.id === selectedP1;
                   return (
@@ -465,9 +569,10 @@ export function CharacterSelect({
             <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800/90 bg-slate-900/75 p-4 sm:grid-cols-12">
               <div className="flex flex-col gap-2 sm:col-span-5">
                 <label className="text-xs font-semibold text-slate-400">Game Mode</label>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-950 p-1">
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-950 p-1">
                   {([
                     { id: 'vs-ai', label: 'VS AI' },
+                    { id: 'boss-rush', label: 'Boss Rush' },
                     { id: 'training', label: 'Training' },
                     { id: 'local-2p', label: '2P Local' },
                   ] as const).map((m) => (
@@ -476,7 +581,11 @@ export function CharacterSelect({
                       type="button"
                       onClick={() => onChangeMode(m.id)}
                       className={`rounded-md px-2 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        mode === m.id ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+                        mode === m.id
+                          ? m.id === 'boss-rush'
+                            ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 font-black'
+                            : 'bg-slate-800 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       {m.label}
@@ -522,43 +631,81 @@ export function CharacterSelect({
               </div>
 
               <div className="flex flex-col gap-2 sm:col-span-7">
-                <label className="text-xs font-semibold text-slate-400">
-                  {mode === 'training'
-                    ? 'Training Dummy Fighter'
-                    : mode === 'local-2p'
-                    ? 'Player 2 Fighter'
-                    : 'Opponent Fighter'}
-                </label>
-                <div className="grid grid-cols-4 sm:grid-cols-5 gap-1">
-                  {customFighters.map((cf) => (
-                    <button
-                      key={cf.id}
-                      type="button"
-                      onClick={() => onSelectCustomP2(cf.id)}
-                      className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors truncate cursor-pointer ${
-                        selectedCustomP2Id === cf.id
-                          ? 'border-sky-400/90 bg-sky-950/60 text-white'
-                          : 'border-slate-700 bg-slate-900 text-sky-300 hover:border-sky-500/60'
-                      }`}
-                    >
-                      {cf.name}
-                    </button>
-                  ))}
-                  {CHARACTER_LIST.map((opp) => (
-                    <button
-                      key={opp.id}
-                      type="button"
-                      onClick={() => onSelectP2(opp.id)}
-                      className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors truncate cursor-pointer ${
-                        !selectedCustomP2Id && selectedP2 === opp.id
-                          ? 'border-rose-400/80 bg-rose-950/50 text-white'
-                          : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                      }`}
-                    >
-                      {opp.name}
-                    </button>
-                  ))}
-                </div>
+                {mode === 'boss-rush' ? (
+                  <>
+                    <div className="flex items-center justify-between text-xs font-semibold text-amber-300">
+                      <span className="flex items-center gap-1.5">
+                        <Crown className="h-3.5 w-3.5" />
+                        8-Wave Boss Rush Ladder
+                      </span>
+                      <span className="font-mono-tabular text-[11px] text-slate-400">
+                        Best: W{bossRushBestWave}/8 · Clears: {bossRushClears}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {BOSS_RUSH_LADDER.map((st) => {
+                        const opp = CHARACTERS[st.opponent];
+                        return (
+                          <div
+                            key={st.wave}
+                            className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/85 px-2 py-1.5 text-[11px]"
+                          >
+                            <span
+                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded font-mono-tabular text-[10px] font-black text-slate-950"
+                              style={{ backgroundColor: st.accent }}
+                            >
+                              {st.wave}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-bold text-white leading-tight">{opp.name}</div>
+                              <div className="truncate text-[9px] uppercase text-slate-400">{st.difficulty}</div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <label className="text-xs font-semibold text-slate-400">
+                      {mode === 'training'
+                        ? 'Training Dummy Fighter'
+                        : mode === 'local-2p'
+                        ? 'Left Player (P2 · M J K L / 0 9 8 7)'
+                        : 'Opponent Fighter'}
+                    </label>
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-1 max-h-40 overflow-y-auto pr-0.5">
+                      {customFighters.map((cf) => (
+                        <button
+                          key={cf.id}
+                          type="button"
+                          onClick={() => onSelectCustomP2(cf.id)}
+                          className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors truncate cursor-pointer ${
+                            selectedCustomP2Id === cf.id
+                              ? 'border-sky-400/90 bg-sky-950/60 text-white'
+                              : 'border-slate-700 bg-slate-900 text-sky-300 hover:border-sky-500/60'
+                          }`}
+                        >
+                          {cf.name}
+                        </button>
+                      ))}
+                      {CHARACTER_LIST.map((opp) => (
+                        <button
+                          key={opp.id}
+                          type="button"
+                          onClick={() => onSelectP2(opp.id)}
+                          className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors truncate cursor-pointer ${
+                            !selectedCustomP2Id && selectedP2 === opp.id
+                              ? 'border-rose-400/80 bg-rose-950/50 text-white'
+                              : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                          }`}
+                        >
+                          {opp.name}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Arena / Map Selector */}
@@ -605,21 +752,44 @@ export function CharacterSelect({
             </div>
 
             {/* Keybinds Reference Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-800/80 bg-slate-950/70 px-4 py-2.5 text-xs text-slate-300">
-              <span>
-                <strong className="text-white">Move/Jump:</strong> A D / W Space
-              </span>
-              <span>
-                <strong className="text-white">M1 / Air Combo:</strong> Click/J (W+M1 Uppercut)
-              </span>
-              <span>
-                <strong className="text-white">Block:</strong> Hold F / Right-Click / Button
-              </span>
-              <span>
-                <strong className="text-white">Skills:</strong> 1-4 · <strong className="text-white">Special:</strong> R ·{' '}
-                <strong className="text-white">Domain:</strong> G
-              </span>
-            </div>
+            {mode === 'local-2p' ? (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 rounded-xl border border-amber-500/35 bg-slate-950/80 px-4 py-2.5 text-xs text-slate-300">
+                <div>
+                  <strong className="text-rose-300">LEFT SIDE (P2):</strong>{' '}
+                  <strong className="text-white">M J K L</strong> Move (K Jump) ·{' '}
+                  <strong className="text-white">0 9 8 7</strong> Moves ·{' '}
+                  <strong className="text-white">N</strong> Punch ·{' '}
+                  <strong className="text-white">B</strong> Block ·{' '}
+                  <strong className="text-white">,</strong> Special ·{' '}
+                  <strong className="text-white">U</strong> Ult
+                </div>
+                <div>
+                  <strong className="text-sky-300">RIGHT SIDE (P1):</strong>{' '}
+                  <strong className="text-white">W A S D</strong> Move ·{' '}
+                  <strong className="text-white">1 2 3 4</strong> Moves ·{' '}
+                  <strong className="text-white">Z</strong> Punch ·{' '}
+                  <strong className="text-white">X</strong> Block ·{' '}
+                  <strong className="text-white">C</strong> Special ·{' '}
+                  <strong className="text-white">G</strong> Ult
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-800/80 bg-slate-950/70 px-4 py-2.5 text-xs text-slate-300">
+                <span>
+                  <strong className="text-white">Move/Jump:</strong> WASD / Space
+                </span>
+                <span>
+                  <strong className="text-white">Punch:</strong> Z / J / Click
+                </span>
+                <span>
+                  <strong className="text-white">Block:</strong> X / F / Right-Click
+                </span>
+                <span>
+                  <strong className="text-white">Skills:</strong> 1–4 · <strong className="text-white">Special:</strong> C / R ·{' '}
+                  <strong className="text-white">Domain:</strong> G
+                </span>
+              </div>
+            )}
 
             {/* 3D JJS Shibuya Map — Public & Private Servers */}
             <div className="rounded-xl border border-sky-500/35 bg-slate-900/90 p-4 shadow-[0_0_28px_-10px_rgba(56,189,248,0.45)]">
@@ -867,7 +1037,7 @@ export function CharacterSelect({
                 boxShadow: `0 12px 30px -8px ${activeChar.glowColor}`,
               }}
             >
-              ENTER 2D SHIBUYA ARENA
+              {mode === 'boss-rush' ? 'START 8-WAVE BOSS RUSH' : mode === 'local-2p' ? 'START 2-PLAYER FIGHT' : 'ENTER 2D SHIBUYA ARENA'}
             </button>
           </div>
         </div>

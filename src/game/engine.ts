@@ -148,6 +148,9 @@ export class GameEngine {
   public calloutColor = '#38BDF8';
   public calloutTimer = 0;
 
+  private superUltSeq = 0;
+  public superUltEvent: HudSnapshot['superUltEvent'] = null;
+
   public matchTimer = 0;
   public winner: 'p1' | 'p2' | null = null;
   public bestCombo = 0;
@@ -191,8 +194,13 @@ export class GameEngine {
       p2: options?.customP2 ? buildCustomSuperUltConfig(options.customP2) : null,
     };
     this.customMap = options?.customMap ?? null;
-    this.p1 = this.createFighter('p1', p1Char, 320, 1);
-    this.p2 = this.createFighter('p2', p2Char, ARENA_WIDTH - 320, -1);
+    if (mode === 'local-2p') {
+      this.p1 = this.createFighter('p1', p1Char, ARENA_WIDTH - 320, -1);
+      this.p2 = this.createFighter('p2', p2Char, 320, 1);
+    } else {
+      this.p1 = this.createFighter('p1', p1Char, 320, 1);
+      this.p2 = this.createFighter('p2', p2Char, ARENA_WIDTH - 320, -1);
+    }
   }
 
   public getActiveForm(f: FighterState): CharacterFormDef | null {
@@ -1409,12 +1417,27 @@ export class GameEngine {
       soundEngine.playBlackFlash();
       soundEngine.playAwaken(f.characterId === 'hakari');
       soundEngine.playAwakenVoice(f.characterId, su.voiceLine);
-      this.blackFlashInvertTimer = 0.14;
-      this.hitstopTimer = 0.14;
-      this.shakeAmount = 30;
-      this.chromaticAmount = Math.max(this.chromaticAmount, 1.35);
-      this.spawnRing(f.x, f.y - 52, su.color, 380);
-      this.spawnExplosion(f.x, f.y - 56, su.color, su.accentColor, 20);
+      this.blackFlashInvertTimer = 0.22;
+      this.hitstopTimer = 0.22;
+      this.shakeAmount = 38;
+      this.chromaticAmount = Math.max(this.chromaticAmount, 1.55);
+      this.spawnRing(f.x, f.y - 52, su.color, 440);
+      this.spawnRing(f.x, f.y - 52, su.accentColor, 310);
+      this.spawnRing(f.x, f.y - 52, '#FFFFFF', 210);
+      this.spawnExplosion(f.x, f.y - 56, su.color, su.accentColor, 32);
+      this.craterMarks.push({ x: f.x, width: 240, alpha: 1.0, color: su.color, seed: Math.random() * 100 });
+      if (this.craterMarks.length > 16) this.craterMarks.shift();
+      this.superUltSeq += 1;
+      this.superUltEvent = {
+        id: this.superUltSeq,
+        slot: f.slot,
+        title: su.title,
+        castName: su.castName,
+        voiceLine: su.voiceLine,
+        style: su.style,
+        color: su.color,
+        accentColor: su.accentColor,
+      };
       this.triggerCallout(`SUPER ULTIMATE: ${su.title}!`, su.color, 2.7);
 
       if (f.characterId === 'naruto') {
@@ -8184,6 +8207,7 @@ export class GameEngine {
         blocking: this.p2.blocking,
         guardBroken: this.p2.guardBrokenTimer > 0,
         framed: this.p2.framedTimer > 0,
+        cooldowns: [...this.p2.cooldowns] as [number, number, number, number],
         mahoragaActive: Boolean(this.p2.mahoragaActive),
       },
       domainActive: this.domainActive
@@ -8212,6 +8236,7 @@ export class GameEngine {
         : null,
       calloutText: this.calloutText,
       calloutColor: this.calloutColor,
+      superUltEvent: this.superUltEvent,
       matchTimer: this.matchTimer,
       winner: this.winner,
       bestCombo: this.bestCombo,

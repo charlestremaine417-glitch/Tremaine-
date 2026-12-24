@@ -62,7 +62,7 @@ export type CharacterId =
   | 'levi'
   | 'shadow';
 
-export type GameMode = 'vs-ai' | 'training' | 'local-2p';
+export type GameMode = 'vs-ai' | 'training' | 'local-2p' | 'boss-rush';
 export type AIDifficulty = 'casual' | 'sorcerer' | 'special-grade' | 'extreme';
 export type GameScreenState =
   | 'TITLE_MENU'
@@ -433,6 +433,7 @@ export interface HudSnapshot {
     blocking: boolean;
     guardBroken: boolean;
     framed: boolean;
+    cooldowns?: [number, number, number, number];
     mahoragaActive?: boolean;
     superAwakened?: boolean;
   };
@@ -458,6 +459,16 @@ export interface HudSnapshot {
   } | null;
   calloutText: string | null;
   calloutColor: string;
+  superUltEvent?: {
+    id: number;
+    slot: 'p1' | 'p2';
+    title: string;
+    castName: string;
+    voiceLine: string;
+    style: string;
+    color: string;
+    accentColor: string;
+  } | null;
   matchTimer: number;
   winner: 'p1' | 'p2' | null;
   bestCombo: number;

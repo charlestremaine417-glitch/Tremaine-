@@ -14,6 +14,8 @@ import {
   Lock,
   LogOut,
   MessageSquare,
+  Music,
+  Pause,
   RefreshCw,
   Send,
   Shield,
@@ -27,7 +29,10 @@ import {
 import { HotbarHUD } from '../components/HotbarHUD';
 import { DynamicJoystick, JoystickVector } from '../components/DynamicJoystick';
 import { FighterPortrait } from '../components/FighterPortrait';
+import { PauseMenuModal } from '../components/PauseMenuModal';
+import { SuperUltCinematic, SuperUltCinematicData } from '../components/SuperUltCinematic';
 import { soundEngine } from '../game/audio';
+import { HypeTrackId, hypeMusic } from '../game/hypeMusic';
 import { CHARACTER_LIST, CHARACTERS, MAHORAGA_MOVES } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -350,9 +355,28 @@ export function Arena3DView({
   const [lockedTargetName, setLockedTargetName] = useState<string | null>(null);
   const lockedTargetIdRef = useRef<string | null>(null);
   const [muted, setMuted] = useState(false);
+  const [musicMuted, setMusicMuted] = useState(false);
+  const [musicVolume, setMusicVolume] = useState(0.26);
+  const [musicTrack, setMusicTrack] = useState<HypeTrackId>('special-grade');
+  const [showPauseMenu, setShowPauseMenu] = useState(false);
+  const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
   const [showPsPanel, setShowPsPanel] = useState(false);
   const [showCharSwitch, setShowCharSwitch] = useState(false);
   const [showChat, setShowChat] = useState(false);
+
+  // Sync hype music with 3D Shibuya arena
+  useEffect(() => {
+    hypeMusic.setMuted(musicMuted);
+    hypeMusic.setVolume(musicVolume);
+    if (hypeMusic.getCustomAudioName()) {
+      hypeMusic.startCustom();
+    } else {
+      hypeMusic.startSynth(musicTrack);
+    }
+    return () => {
+      hypeMusic.stop();
+    };
+  }, [musicMuted, musicVolume, musicTrack]);
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [callout, setCallout] = useState<{ text: string; color: string } | null>(null);
@@ -1471,6 +1495,16 @@ export function Arena3DView({
       flashRef.current = Math.max(flashRef.current, 0.78);
       shockwaveRef.current = { radius: 0.03, strength: 0.045 };
       fovBoostRef.current = 10.5;
+      setSuperUltCine({
+        id: Date.now(),
+        character: cfg,
+        title: su.title,
+        castName: su.castName,
+        voiceLine: su.voiceLine,
+        style: su.style,
+        color: su.color,
+        accentColor: su.accentColor,
+      });
       triggerCinematic({
         kind: 'super',
         eyebrow: 'STAGE 2 · SUPER ULTIMATE',
@@ -3327,6 +3361,17 @@ export function Arena3DView({
 
             <button
               type="button"
+              onClick={() => setMusicMuted((v) => !v)}
+              className={`rounded p-1 cursor-pointer ${
+                musicMuted ? 'text-slate-500 hover:bg-slate-800' : 'text-sky-300 hover:bg-slate-800'
+              }`}
+              title={musicMuted ? 'Turn Music On' : 'Mute Arena Music'}
+            >
+              <Music className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 const next = !muted;
                 soundEngine.muted = next;
@@ -3336,6 +3381,15 @@ export function Arena3DView({
               title="Toggle Sound"
             >
               {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowPauseMenu((v) => !v)}
+              className="rounded p-1 text-slate-300 hover:bg-slate-800 cursor-pointer"
+              title="Menu & Music Settings"
+            >
+              <Pause className="h-3.5 w-3.5" />
             </button>
 
             <button
@@ -3831,6 +3885,37 @@ export function Arena3DView({
           }
         }}
       />
+
+      {superUltCine && (
+        <SuperUltCinematic
+          key={superUltCine.id}
+          data={superUltCine}
+          onComplete={() => setSuperUltCine(null)}
+        />
+      )}
+
+      {showPauseMenu && (
+        <PauseMenuModal
+          title="3D ARENA MENU"
+          subtitle={`3D Shibuya · ${activeCfg.name}`}
+          activeFighter={activeCfg}
+          is3D
+          sfxMuted={muted}
+          onToggleSfxMute={() => {
+            const next = !muted;
+            soundEngine.muted = next;
+            setMuted(next);
+          }}
+          musicMuted={musicMuted}
+          onToggleMusicMute={() => setMusicMuted((v) => !v)}
+          musicVolume={musicVolume}
+          onChangeMusicVolume={setMusicVolume}
+          musicTrack={musicTrack}
+          onSelectTrack={setMusicTrack}
+          onResume={() => setShowPauseMenu(false)}
+          onChangeFighter={onExit}
+        />
+      )}
     </div>
   );
 }
