@@ -306,13 +306,37 @@ export default function App() {
 
   // Firebase Auth listener & automatic initial cross-device merge
   useEffect(() => {
+    const isOwnerDevPreview =
+      typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-');
+    if (isOwnerDevPreview) {
+      const elevated = applyOwnerPrivilege(
+        economyRef.current,
+        CHARACTER_LIST.map((c) => c.id)
+      );
+      updateEconomy(elevated);
+      setStats((prev) => {
+        const next: PlayerProgressStats = {
+          ...prev,
+          ownerAdmin: true,
+          rankedChampionUnlocked: true,
+          activeTitleId: 'owner-admin',
+        };
+        try {
+          localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    }
+
     const unsub = onAuthStateChanged(auth, (user) => {
       setCloudUser(user);
       if (!user) {
         setSyncStatus('idle');
         return;
       }
-      const ownerSignedIn = isOwnerEmail(user.email);
+      const ownerSignedIn = isOwnerEmail(user.email) || isOwnerDevPreview;
       if (ownerSignedIn) {
         const elevated = applyOwnerPrivilege(
           economyRef.current,

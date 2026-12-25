@@ -6492,8 +6492,8 @@ export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
     name: 'Meguna',
     title: '#1 Ten Shadows Sovereign',
     barLabel: 'Mahoraga · Shrine',
-    portrait: '/src/assets/images/char_sukuna_1797257161179.jpg',
-    portraitPosition: 'object-[50%_15%]',
+    portrait: '/src/assets/images/char_meguna_1798209660153.jpg',
+    portraitPosition: 'object-[50%_20%]',
     primaryColor: '#A855F7',
     secondaryColor: '#EF4444',
     glowColor: 'rgba(168, 85, 247, 0.72)',
@@ -6857,6 +6857,8 @@ export const CHARACTERS: Record<CharacterId, CharacterConfig> = {
 };
 
 export const CHARACTER_LIST: CharacterConfig[] = [
+  CHARACTERS.admin,
+  CHARACTERS.meguna,
   CHARACTERS.gojo,
   CHARACTERS.yuji,
   CHARACTERS.hakari,
@@ -6919,8 +6921,6 @@ export const CHARACTER_LIST: CharacterConfig[] = [
   CHARACTERS.meliodas,
   CHARACTERS.levi,
   CHARACTERS.shadow,
-  CHARACTERS.meguna,
-  CHARACTERS.admin,
 ];
 
 export const MAHORAGA_MOVES: [MoveDefinition, MoveDefinition, MoveDefinition, MoveDefinition] = [
