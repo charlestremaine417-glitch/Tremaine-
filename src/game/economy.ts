@@ -120,7 +120,7 @@ const STORAGE_KEY = 'shibuya_economy_v1';
 
 export const DEFAULT_ECONOMY: EconomyState = {
   coins: 250,
-  unlockedFighters: ['gojo', 'yuji'],
+  unlockedFighters: ['gojo', 'yuji', 'meguna'],
   unlockedCosmetics: [],
   equippedAura: null,
   equippedDomain: null,
@@ -140,10 +140,11 @@ export const DEFAULT_ECONOMY: EconomyState = {
 export function loadEconomyState(): EconomyState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_ECONOMY, unlockedFighters: [...STARTER_FIGHTERS] };
+    if (!raw) return { ...DEFAULT_ECONOMY, unlockedFighters: [...STARTER_FIGHTERS, 'meguna'] };
     const p = JSON.parse(raw) as Partial<EconomyState>;
     const unlockedSet = new Set<CharacterId>([
       ...STARTER_FIGHTERS,
+      'meguna',
       ...(Array.isArray(p.unlockedFighters) ? p.unlockedFighters : []),
     ]);
     if (p.rankedChampionClaimed) unlockedSet.add('meguna');
@@ -168,7 +169,7 @@ export function loadEconomyState(): EconomyState {
       totalSpins: Math.max(0, Number(p.totalSpins) || 0),
     };
   } catch {
-    return { ...DEFAULT_ECONOMY, unlockedFighters: [...STARTER_FIGHTERS] };
+    return { ...DEFAULT_ECONOMY, unlockedFighters: [...STARTER_FIGHTERS, 'meguna'] };
   }
 }
 
@@ -210,9 +211,8 @@ export function getNextRankTier(elo: number): RankTier | null {
 }
 
 export function isFighterUnlocked(econ: EconomyState, id: CharacterId): boolean {
-  if (id === 'gojo' || id === 'yuji') return true;
+  if (id === 'gojo' || id === 'yuji' || id === 'meguna') return true;
   if (id === 'admin') return Boolean(econ.ownerUnlocked);
-  if (id === 'meguna') return econ.rankedChampionClaimed || Boolean(econ.ownerUnlocked) || econ.unlockedFighters.includes('meguna');
   return Boolean(econ.ownerUnlocked) || econ.unlockedFighters.includes(id);
 }
 

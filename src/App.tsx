@@ -16,6 +16,8 @@ import { auth } from './firebase';
 import { soundEngine } from './game/audio';
 import {
   deleteCustomFighterFromCloud,
+  formatAuthError,
+  resolveRedirectSignIn,
   saveCustomFighterToCloud,
   saveProgressToCloud,
   signInWithGoogle,
@@ -149,6 +151,7 @@ export default function App() {
   } | null>(null);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [authError, setAuthError] = useState<string | null>(null);
   const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
   const handleSuperUltComplete = useCallback(() => setSuperUltCine(null), []);
   const lastSuperUltIdRef = useRef(0);
@@ -306,8 +309,10 @@ export default function App() {
 
   // Firebase Auth listener & automatic initial cross-device merge
   useEffect(() => {
+    void resolveRedirectSignIn();
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
     const isOwnerDevPreview =
-      typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-');
+      host.startsWith('ais-dev-') || host === 'localhost' || host === '127.0.0.1';
     if (isOwnerDevPreview) {
       const elevated = applyOwnerPrivilege(
         economyRef.current,
@@ -372,9 +377,11 @@ export default function App() {
   }, []);
 
   const handleCloudSignIn = useCallback(async () => {
+    setAuthError(null);
     try {
       await signInWithGoogle();
-    } catch {
+    } catch (err) {
+      setAuthError(formatAuthError(err));
       setSyncStatus('error');
     }
   }, []);
@@ -1083,6 +1090,7 @@ export default function App() {
               setCreatorState({ open: true, tab: 'character', fighterId: null });
             }}
             onOwnerSignIn={() => void handleCloudSignIn()}
+            authError={authError}
             onClose={() => setShowRanked(false)}
           />
         )}
@@ -1090,6 +1098,7 @@ export default function App() {
           <LeaderboardModal
             user={cloudUser}
             syncStatus={syncStatus}
+            authError={authError}
             onSignIn={() => void handleCloudSignIn()}
             onSignOut={() => void handleCloudSignOut()}
             onSyncNow={handleManualSync}

@@ -14,6 +14,7 @@ interface RankedModalProps {
   onPlayRanked3D: () => void;
   onClaimCustomVoucher: () => void;
   onOwnerSignIn?: () => void;
+  authError?: string | null;
   onClose: () => void;
 }
 
@@ -24,6 +25,7 @@ export function RankedModal({
   onPlayRanked3D,
   onClaimCustomVoucher,
   onOwnerSignIn,
+  authError,
   onClose,
 }: RankedModalProps) {
   const tier2d = getRankTier(economy.rankedElo2d);
@@ -99,6 +101,12 @@ export function RankedModal({
             </button>
           </div>
         </div>
+
+        {authError && !economy.ownerUnlocked && (
+          <div className="border-b border-rose-500/35 bg-rose-950/60 px-5 py-2.5 text-xs font-medium text-rose-200">
+            {authError}
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* 2D & 3D Rank Cards */}

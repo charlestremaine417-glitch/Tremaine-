@@ -8,6 +8,7 @@ import { CharacterId } from '../game/types';
 interface LeaderboardModalProps {
   user: User | null;
   syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
+  authError?: string | null;
   onSignIn: () => void;
   onSignOut: () => void;
   onSyncNow: () => void;
@@ -17,6 +18,7 @@ interface LeaderboardModalProps {
 export function LeaderboardModal({
   user,
   syncStatus,
+  authError,
   onSignIn,
   onSignOut,
   onSyncNow,
@@ -124,6 +126,12 @@ export function LeaderboardModal({
             </>
           )}
         </div>
+
+        {authError && !user && (
+          <div className="border-b border-rose-500/35 bg-rose-950/60 px-5 py-2.5 text-xs font-medium text-rose-200">
+            {authError}
+          </div>
+        )}
 
         {/* Ranking Tabs */}
         <div className="flex items-center gap-1.5 border-b border-slate-800 px-5 py-2.5 bg-slate-950/50">
