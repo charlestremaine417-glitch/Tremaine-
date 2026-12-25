@@ -998,6 +998,7 @@ export default function App() {
             setShowGacha(true);
           }}
           onOpenRanked={() => setShowRanked(true)}
+          onClaimHolidayGift={(coins) => awardCoins(coins)}
         />
         {showGacha && (
           <GachaSpinModal

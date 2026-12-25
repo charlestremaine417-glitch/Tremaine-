@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift, Snowflake, Check } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -15,10 +15,20 @@ import {
   getRankTier,
   isFighterUnlocked,
 } from '../game/economy';
+import {
+  HOLIDAY_DAILY_GIFT_COINS,
+  getChristmasCountdownLabel,
+  isChristmasWeekActive,
+  isHolidayGiftClaimedToday,
+  loadHolidayThemeEnabled,
+  markHolidayGiftClaimedToday,
+  saveHolidayThemeEnabled,
+} from '../game/seasonalTheme';
 import { BOSS_RUSH_LADDER, FighterTitleDef } from '../game/progression';
 import { SUPER_ULTIMATES, getSuperAwakenedMoves } from '../game/superUltimates';
 import { AIDifficulty, CharacterId, GameMode, GameScreenState } from '../game/types';
 import { ServerListing } from '../game3d/netTypes';
+import { ChristmasThemeOverlay } from './ChristmasThemeOverlay';
 import { FighterPortrait } from './FighterPortrait';
 
 interface CharacterSelectProps {
@@ -64,6 +74,7 @@ interface CharacterSelectProps {
   onSelectPartner?: (id: CharacterId) => void;
   onOpenGacha?: (tab?: 'spin' | 'shop' | 'locker') => void;
   onOpenRanked?: () => void;
+  onClaimHolidayGift?: (coins: number) => void;
 }
 
 const HEADER_GAME_MODES: Array<{
@@ -171,9 +182,31 @@ export function CharacterSelect({
   onSelectPartner,
   onOpenGacha,
   onOpenRanked,
+  onClaimHolidayGift,
 }: CharacterSelectProps) {
   const rank2d = getRankTier(economy.rankedElo2d);
   const nextRank2d = getNextRankTier(economy.rankedElo2d);
+  const isChristmasWeek = isChristmasWeekActive();
+  const [holidayEnabled, setHolidayEnabled] = useState<boolean>(() => loadHolidayThemeEnabled());
+  const [giftClaimed, setGiftClaimed] = useState<boolean>(() => isHolidayGiftClaimedToday());
+  const [giftJustClaimed, setGiftJustClaimed] = useState(false);
+  const christmasOn = isChristmasWeek && holidayEnabled;
+  const christmasCountdown = getChristmasCountdownLabel();
+
+  const toggleHolidayTheme = () => {
+    const next = !holidayEnabled;
+    setHolidayEnabled(next);
+    saveHolidayThemeEnabled(next);
+  };
+
+  const handleClaimHolidayGift = () => {
+    if (giftClaimed) return;
+    markHolidayGiftClaimedToday();
+    setGiftClaimed(true);
+    setGiftJustClaimed(true);
+    onClaimHolidayGift?.(HOLIDAY_DAILY_GIFT_COINS);
+    window.setTimeout(() => setGiftJustClaimed(false), 3200);
+  };
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
   const [rosterFilter, setRosterFilter] = useState<
     'all' | 'jjk' | 'Dragon Ball' | 'Naruto' | 'One Piece' | 'Bleach' | 'Demon Slayer' | 'My Hero Academia' | 'more' | 'custom'
@@ -258,27 +291,109 @@ export function CharacterSelect({
       : getSuperAwakenedMoves(activeChar);
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#090b10] text-slate-100">
+    <div
+      className={`relative min-h-screen w-full overflow-x-hidden text-slate-100 transition-colors duration-300 ${
+        christmasOn ? 'bg-[#07110e]' : 'bg-[#090b10]'
+      }`}
+    >
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <img
           src={ARENA_BG_PATH}
           alt="Shibuya night stage backdrop"
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover opacity-25"
+          className={`h-full w-full object-cover ${christmasOn ? 'opacity-20 saturate-75' : 'opacity-25'}`}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#090b10]/85 via-[#090b10]/75 to-[#090b10]" />
+        <div
+          className={`absolute inset-0 bg-gradient-to-b ${
+            christmasOn
+              ? 'from-[#071611]/88 via-[#081210]/78 to-[#160a0d]/92'
+              : 'from-[#090b10]/85 via-[#090b10]/75 to-[#090b10]'
+          }`}
+        />
       </div>
 
-      <div className="relative z-10 mx-auto flex max-w-[1320px] flex-col gap-5 px-4 py-5 sm:px-8 sm:py-7">
+      <ChristmasThemeOverlay active={christmasOn} />
+
+      <div className="relative z-10 mx-auto flex max-w-[1320px] flex-col gap-5 px-4 pb-6 pt-9 sm:px-8 sm:pb-8 sm:pt-10">
+        {isChristmasWeek && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs transition-colors ${
+              christmasOn
+                ? 'border-emerald-500/35 bg-[#0b1f19]/85 text-slate-100 shadow-[0_8px_28px_-12px_rgba(16,185,129,0.45)]'
+                : 'border-slate-800 bg-slate-900/75 text-slate-300'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <Snowflake className={`h-4 w-4 shrink-0 ${christmasOn ? 'text-sky-200' : 'text-slate-400'}`} />
+              <span className="font-display text-sm font-extrabold tracking-wide text-white">
+                {christmasOn ? 'Shibuya Winter Event' : 'Holiday Theme Paused'}
+              </span>
+              <span aria-hidden="true" className="text-slate-500">·</span>
+              <span className="text-slate-300 tabular-nums">{christmasCountdown}</span>
+              <span aria-hidden="true" className="text-slate-500">·</span>
+              <span className="text-amber-300 font-semibold">
+                {giftJustClaimed
+                  ? `+${HOLIDAY_DAILY_GIFT_COINS} Coins added`
+                  : `Daily Gift: +${HOLIDAY_DAILY_GIFT_COINS} Coins`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleClaimHolidayGift}
+                disabled={giftClaimed}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                  giftClaimed
+                    ? 'border border-emerald-500/35 bg-emerald-950/60 text-emerald-300 cursor-default'
+                    : 'bg-gradient-to-r from-red-600 to-amber-500 text-white hover:brightness-110 cursor-pointer'
+                }`}
+              >
+                {giftClaimed ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Claimed Today
+                  </>
+                ) : (
+                  <>
+                    <Gift className="h-3.5 w-3.5" />
+                    Claim +{HOLIDAY_DAILY_GIFT_COINS} Coins
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={toggleHolidayTheme}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-500 whitespace-nowrap cursor-pointer"
+              >
+                <Snowflake className="h-3.5 w-3.5" />
+                {holidayEnabled ? 'Snow Off' : 'Snow On'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Clean Header */}
-        <header className="flex flex-col gap-3 border-b border-slate-800/80 pb-3.5">
+        <header
+          className={`flex flex-col gap-3 border-b pb-3.5 ${
+            christmasOn ? 'border-emerald-800/60' : 'border-slate-800/80'
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-baseline gap-4">
-              <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white whitespace-nowrap">
+              <h1
+                className={`font-display text-3xl sm:text-4xl font-extrabold tracking-tight whitespace-nowrap ${
+                  christmasOn
+                    ? 'bg-gradient-to-r from-white via-amber-100 to-emerald-200 bg-clip-text text-transparent'
+                    : 'text-white'
+                }`}
+              >
                 SHIBUYA SHENANIGANS
               </h1>
               <span className="hidden sm:inline text-xs font-medium text-slate-400">
-                {CHARACTER_LIST.length} Fighters (JJK + Crossovers) · Domains & Clashes · Air Combos
+                {christmasOn
+                  ? `Holiday Edition · ${CHARACTER_LIST.length} Fighters · Domains & Air Combos`
+                  : `${CHARACTER_LIST.length} Fighters (JJK + Crossovers) · Domains & Clashes · Air Combos`}
               </span>
             </div>
 
@@ -1073,7 +1188,13 @@ export function CharacterSelect({
           </div>
 
           {/* Right Column: Selected Fighter Kit & Domain Preview */}
-          <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-800/90 bg-slate-900/85 p-5 lg:col-span-5">
+          <div
+            className={`flex flex-col justify-between gap-4 rounded-xl border p-5 lg:col-span-5 ${
+              christmasOn
+                ? 'border-emerald-700/50 bg-[#0b1714]/88 shadow-[0_12px_36px_-18px_rgba(220,38,38,0.35)]'
+                : 'border-slate-800/90 bg-slate-900/85'
+            }`}
+          >
             <div className="flex flex-col gap-3.5">
               <div className="flex items-center gap-4">
                 <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-700 bg-slate-950">
@@ -1193,10 +1314,18 @@ export function CharacterSelect({
               type="button"
               onClick={onStartMatch}
               className="font-display flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-2xl font-extrabold tracking-wide text-slate-950 transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-              style={{
-                backgroundColor: activeChar.primaryColor,
-                boxShadow: `0 12px 30px -8px ${activeChar.glowColor}`,
-              }}
+              style={
+                christmasOn
+                  ? {
+                      background: 'linear-gradient(90deg, #dc2626 0%, #ef4444 45%, #f59e0b 100%)',
+                      color: '#ffffff',
+                      boxShadow: '0 12px 32px -8px rgba(220, 38, 38, 0.55)',
+                    }
+                  : {
+                      backgroundColor: activeChar.primaryColor,
+                      boxShadow: `0 12px 30px -8px ${activeChar.glowColor}`,
+                    }
+              }
             >
               {mode === 'boss-rush'
                 ? 'START 8-WAVE BOSS RUSH'
