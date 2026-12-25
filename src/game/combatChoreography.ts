@@ -449,6 +449,17 @@ export const FIGHTER_AURA_PROFILES: Record<CharacterId, FighterAuraProfile> = {
     idleIntensity: 0.52,
     style: 'blade-swift',
   },
+  meguna: {
+    archetype: 'malevolent-shrine',
+    primary: '#A855F7',
+    secondary: '#EF4444',
+    core: '#FDE047',
+    particleShape: 'slash',
+    riseSpeed: 0.72,
+    orbitSpeed: 2.5,
+    idleIntensity: 0.85,
+    style: 'sukuna',
+  },
   ...CROSSOVER_AURA_PROFILES,
 };
 

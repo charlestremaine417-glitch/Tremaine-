@@ -60,9 +60,10 @@ export type CharacterId =
   | 'gon'
   | 'meliodas'
   | 'levi'
-  | 'shadow';
+  | 'shadow'
+  | 'meguna';
 
-export type GameMode = 'vs-ai' | 'training' | 'local-2p' | 'boss-rush';
+export type GameMode = 'vs-ai' | 'training' | 'local-2p' | 'boss-rush' | 'tag-2v2' | 'ranked';
 export type AIDifficulty = 'casual' | 'sorcerer' | 'special-grade' | 'extreme';
 export type GameScreenState =
   | 'TITLE_MENU'

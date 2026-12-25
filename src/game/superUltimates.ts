@@ -374,6 +374,16 @@ export const SUPER_ULTIMATES: Record<CharacterId, SuperUltConfig> = {
     accentColor: '#FBBF24',
     summary: 'Blankets the entire Simple Domain radius in a blinding hundred-slash iaido storm.',
   },
+  meguna: {
+    title: 'TEN SHADOWS · WORLD BISECT',
+    castName: 'Scale of the Dragon: Chimera Shrine',
+    voiceLine: 'Stand proud... you are strong. World Cutting Slash!',
+    damage: 185,
+    style: 'slash-storm',
+    color: '#A855F7',
+    accentColor: '#F43F5E',
+    summary: 'Unleashes Mahoraga’s blueprint wrapped in Malevolent Shrine shadows to bisect the arena.',
+  },
   ...CROSSOVER_SUPER_ULTIMATES,
 };
 

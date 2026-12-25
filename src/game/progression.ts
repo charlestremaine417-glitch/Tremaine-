@@ -35,6 +35,7 @@ export interface PlayerProgressStats {
   bossRushBestWave: number;
   bossRushClears: number;
   activeTitleId?: string;
+  rankedChampionUnlocked?: boolean;
 }
 
 export const DEFAULT_PROGRESS_STATS: PlayerProgressStats = {
@@ -117,6 +118,13 @@ export const FIGHTER_TITLES: FighterTitleDef[] = [
     color: '#ef4444',
     requirement: 'Clear Boss Rush & win 50 matches',
     unlocked: (s) => s.bossRushClears >= 1 && s.winsCount >= 50,
+  },
+  {
+    id: 'ranked-champion',
+    label: '#1 King of Curses (Ranked)',
+    color: '#f43f5e',
+    requirement: 'Reach #1 Top Rank (2000 ELO) in Ranked 2D or 3D',
+    unlocked: (s) => Boolean(s.rankedChampionUnlocked),
   },
 ];
 

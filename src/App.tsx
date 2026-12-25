@@ -4,9 +4,11 @@ import { Volume2, VolumeX, Pause, Play, RotateCcw, Users, BookOpen, Zap, X, Game
 import { CharacterSelect } from './components/CharacterSelect';
 import { CreatorStudioModal } from './components/CreatorStudioModal';
 import { FighterPortrait } from './components/FighterPortrait';
+import { GachaSpinModal } from './components/GachaSpinModal';
 import { HotbarHUD } from './components/HotbarHUD';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PauseMenuModal } from './components/PauseMenuModal';
+import { RankedModal } from './components/RankedModal';
 import { SuperUltCinematic, SuperUltCinematicData } from './components/SuperUltCinematic';
 import { BeatReactiveOverlay } from './components/BeatReactiveOverlay';
 import { DynamicJoystick, JoystickVector } from './components/DynamicJoystick';
@@ -20,6 +22,15 @@ import {
   signOutAccount,
   syncProgressOnSignIn,
 } from './game/cloudSync';
+import {
+  EconomyState,
+  applyRankedOutcome,
+  getCosmeticById,
+  getRankTier,
+  isFighterUnlocked,
+  loadEconomyState,
+  saveEconomyState,
+} from './game/economy';
 import { HypeTrackId, hypeMusic } from './game/hypeMusic';
 import {
   BOSS_RUSH_LADDER,
@@ -114,6 +125,24 @@ export default function App() {
   const [bossRushWave, setBossRushWave] = useState(1);
   const [koBanner, setKoBanner] = useState<{ text: string; sub?: string; color: string } | null>(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [economy, setEconomy] = useState<EconomyState>(() => loadEconomyState());
+  const economyRef = useRef<EconomyState>(economy);
+  economyRef.current = economy;
+  const [showGacha, setShowGacha] = useState(false);
+  const [gachaTab, setGachaTab] = useState<'spin' | 'shop' | 'locker'>('spin');
+  const [showRanked, setShowRanked] = useState(false);
+  const [isRanked3D, setIsRanked3D] = useState(false);
+  const [partnerChar, setPartnerChar] = useState<CharacterId>('yuji');
+  const [tagActiveSlot, setTagActiveSlot] = useState<'lead' | 'partner'>('lead');
+  const [partnerHpUi, setPartnerHpUi] = useState(1000);
+  const [swapCdUi, setSwapCdUi] = useState(0);
+  const [assistCdUi, setAssistCdUi] = useState(0);
+  const [lastReward, setLastReward] = useState<{
+    coins: number;
+    eloDelta?: number;
+    unlockedChampion?: boolean;
+    reason?: string;
+  } | null>(null);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
@@ -191,6 +220,61 @@ export default function App() {
   const p1JoystickRef = useRef<JoystickVector>({ x: 0, y: 0 });
   const p1JoyJumpLatchedRef = useRef(false);
   const winRecordedRef = useRef(false);
+  const tagLeadCharRef = useRef<CharacterId>('gojo');
+  const tagPartnerCharRef = useRef<CharacterId>('yuji');
+  const tagSlotRef = useRef<'lead' | 'partner'>('lead');
+  const partnerHpRef = useRef(1000);
+  const swapCooldownRef = useRef(0);
+  const assistCooldownRef = useRef(0);
+
+  const updateEconomy = useCallback((next: EconomyState) => {
+    economyRef.current = next;
+    setEconomy(next);
+    saveEconomyState(next);
+  }, []);
+
+  const awardCoins = useCallback(
+    (amount: number) => {
+      const cur = economyRef.current;
+      const next: EconomyState = { ...cur, coins: Math.max(0, cur.coins + Math.round(amount)) };
+      updateEconomy(next);
+    },
+    [updateEconomy]
+  );
+
+  const triggerTagSwap = useCallback(
+    (autoRescue = false) => {
+      if (mode !== 'tag-2v2') return;
+      const engine = engineRef.current;
+      if (!engine || engine.winner) return;
+      if (!autoRescue && swapCooldownRef.current > 0) return;
+      if (partnerHpRef.current <= 0) return;
+      const outgoingHp = autoRescue ? 0 : Math.max(1, Math.round(engine.p1.hp));
+      const nextSlot = tagSlotRef.current === 'lead' ? 'partner' : 'lead';
+      const nextChar = nextSlot === 'lead' ? tagLeadCharRef.current : tagPartnerCharRef.current;
+      const incomingHp = partnerHpRef.current;
+      partnerHpRef.current = outgoingHp;
+      tagSlotRef.current = nextSlot;
+      setTagActiveSlot(nextSlot);
+      setPartnerHpUi(outgoingHp);
+      swapCooldownRef.current = autoRescue ? 4.0 : 2.5;
+      setSwapCdUi(swapCooldownRef.current);
+      setP1Char(nextChar);
+      engine.tagSwapP1(nextChar, incomingHp, autoRescue);
+    },
+    [mode]
+  );
+
+  const triggerTagAssist = useCallback(() => {
+    if (mode !== 'tag-2v2') return;
+    const engine = engineRef.current;
+    if (!engine || engine.winner) return;
+    if (assistCooldownRef.current > 0 || partnerHpRef.current <= 0) return;
+    const benchChar = tagSlotRef.current === 'lead' ? tagPartnerCharRef.current : tagLeadCharRef.current;
+    assistCooldownRef.current = 5.5;
+    setAssistCdUi(5.5);
+    engine.triggerTagAssistP1(benchChar);
+  }, [mode]);
 
   useEffect(() => {
     const img = new Image();
@@ -329,8 +413,19 @@ export default function App() {
           : selectedCustomP1Id
           ? customFighters.find((f) => f.id === selectedCustomP1Id) ?? null
           : null;
+      const safeChar1: CharacterId = customP1
+        ? customP1.baseTemplateId
+        : isFighterUnlocked(economyRef.current, char1)
+        ? char1
+        : 'gojo';
+      if (!customP1 && safeChar1 !== char1) {
+        setP1Char(safeChar1);
+      }
+      const rankTier = gMode === 'ranked' ? getRankTier(economyRef.current.rankedElo2d) : null;
+      const rankedOpponents: CharacterId[] = ['sukuna', 'gojo', 'toji', 'yuta', 'goku', 'naruto', 'ichigo', 'kashimo', 'mahito', 'megumi'];
+      const rankedOpp = rankedOpponents[Math.floor(Math.random() * rankedOpponents.length)];
       const customP2 =
-        gMode === 'boss-rush'
+        gMode === 'boss-rush' || gMode === 'ranked'
           ? null
           : selectedCustomP2Id
           ? customFighters.find((f) => f.id === selectedCustomP2Id) ?? null
@@ -341,11 +436,14 @@ export default function App() {
           : selectedMapId
           ? customMaps.find((m) => m.id === selectedMapId) ?? null
           : null;
-      const effChar1 = customP1 ? customP1.baseTemplateId : char1;
-      const effChar2 = rushStage ? rushStage.opponent : customP2 ? customP2.baseTemplateId : char2;
-      const effDiff = rushStage ? rushStage.difficulty : diff;
+      const effChar1 = safeChar1;
+      const effChar2 = rushStage ? rushStage.opponent : gMode === 'ranked' ? rankedOpp : customP2 ? customP2.baseTemplateId : char2;
+      const effDiff = rushStage ? rushStage.difficulty : rankTier ? rankTier.aiDiff : diff;
       if (rushStage) {
         setP2Char(rushStage.opponent);
+        setSelectedCustomP2Id(null);
+      } else if (gMode === 'ranked') {
+        setP2Char(rankedOpp);
         setSelectedCustomP2Id(null);
       }
       if (customP1) {
@@ -355,6 +453,25 @@ export default function App() {
       if (customMap) {
         setSelectedMapId(customMap.id);
       }
+      // Initialize Tag-Team 2v2 squad slots
+      const safePartner: CharacterId =
+        partnerChar !== effChar1 && isFighterUnlocked(economyRef.current, partnerChar)
+          ? partnerChar
+          : effChar1 === 'gojo'
+          ? 'yuji'
+          : 'gojo';
+      tagLeadCharRef.current = effChar1;
+      tagPartnerCharRef.current = safePartner;
+      tagSlotRef.current = 'lead';
+      partnerHpRef.current = 1000;
+      swapCooldownRef.current = 0;
+      assistCooldownRef.current = 0;
+      setTagActiveSlot('lead');
+      setPartnerHpUi(1000);
+      setSwapCdUi(0);
+      setAssistCdUi(0);
+      setLastReward(null);
+
       const engine = new GameEngine(effChar1, effChar2, gMode, effDiff, {
         customP1,
         customP2,
@@ -378,7 +495,7 @@ export default function App() {
       setCreatorState((s) => ({ ...s, open: false }));
       setScreen('PLAYING');
     },
-    [p1Char, p2Char, mode, difficulty, customFighters, customMaps, selectedCustomP1Id, selectedCustomP2Id, selectedMapId]
+    [p1Char, p2Char, partnerChar, mode, difficulty, customFighters, customMaps, selectedCustomP1Id, selectedCustomP2Id, selectedMapId]
   );
 
   useEffect(() => {
@@ -412,7 +529,11 @@ export default function App() {
         if (code === 'KeyC' || code === 'KeyR') q1.specialPressed = true;
         if (code === 'KeyG') q1.awakenPressed = true;
         if (code === 'KeyT') q1.emotePressed = true;
-        if (code === 'KeyV') engineRef.current?.cycleForm('p1');
+        if (code === 'KeyE' && mode === 'tag-2v2') triggerTagSwap(false);
+        if (code === 'KeyV') {
+          if (mode === 'tag-2v2') triggerTagAssist();
+          else engineRef.current?.cycleForm('p1');
+        }
         if (code === 'Digit1') q1.movePressed[0] = true;
         if (code === 'Digit2') q1.movePressed[1] = true;
         if (code === 'Digit3') q1.movePressed[2] = true;
@@ -459,7 +580,7 @@ export default function App() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [screen, mode]);
+  }, [screen, mode, triggerTagSwap, triggerTagAssist]);
 
   useEffect(() => {
     if (screen !== 'PLAYING' && screen !== 'PAUSED' && screen !== 'GAME_OVER') return;
@@ -529,14 +650,53 @@ export default function App() {
           p1QueuedRef.current = emptyInput();
           p2QueuedRef.current = emptyInput();
 
+          if (mode === 'tag-2v2') {
+            if (swapCooldownRef.current > 0) swapCooldownRef.current = Math.max(0, swapCooldownRef.current - dt);
+            if (assistCooldownRef.current > 0) assistCooldownRef.current = Math.max(0, assistCooldownRef.current - dt);
+          }
+
           engine.update(dt, p1Input, p2Input);
+
+          // Auto-tag in surviving partner if lead hits 0 HP in Tag-Team 2v2!
+          if (mode === 'tag-2v2' && engine.winner === 'p2' && engine.p1.hp <= 0 && partnerHpRef.current > 0) {
+            engine.winner = null;
+            triggerTagSwap(true);
+          }
 
           if (engine.winner && !winRecordedRef.current) {
             winRecordedRef.current = true;
             const p1Won = engine.winner === 'p1';
             const isRush = mode === 'boss-rush';
+            const isRanked = mode === 'ranked';
             const clearedAll = isRush && p1Won && bossRushWave >= BOSS_RUSH_LADDER.length;
             const nextStreak = p1Won ? stats.winStreak + 1 : 0;
+
+            let coinsEarned = 0;
+            let eloDelta: number | undefined;
+            let unlockedChampionNow = false;
+
+            if (isRanked) {
+              const out = applyRankedOutcome(economyRef.current, '2d', p1Won, nextStreak);
+              updateEconomy(out.next);
+              coinsEarned = out.coinsEarned;
+              eloDelta = out.eloDelta;
+              unlockedChampionNow = out.unlockedChampionNow;
+            } else if (mode !== 'training') {
+              coinsEarned = clearedAll
+                ? 550
+                : p1Won
+                ? (isRush ? 150 + bossRushWave * 25 : 130) + Math.min(120, nextStreak * 20)
+                : 45;
+              awardCoins(coinsEarned);
+            }
+
+            setLastReward({
+              coins: coinsEarned,
+              eloDelta,
+              unlockedChampion: unlockedChampionNow,
+              reason: isRanked ? 'Ranked 2D' : isRush ? `Boss Rush W${bossRushWave}` : mode === 'tag-2v2' ? 'Tag 2v2' : 'Battle',
+            });
+
             const nextStats: PlayerProgressStats = {
               ...stats,
               bestCombo: Math.max(stats.bestCombo, engine.bestCombo),
@@ -545,21 +705,25 @@ export default function App() {
               bestStreak: Math.max(stats.bestStreak, nextStreak),
               bossRushBestWave: isRush && p1Won ? Math.max(stats.bossRushBestWave, bossRushWave) : stats.bossRushBestWave,
               bossRushClears: clearedAll ? stats.bossRushClears + 1 : stats.bossRushClears,
+              rankedChampionUnlocked: stats.rankedChampionUnlocked || unlockedChampionNow,
             };
             saveStats(nextStats);
-            const bannerText = clearedAll
+            const bannerText = unlockedChampionNow
+              ? '#1 KING OF CURSES!'
+              : clearedAll
               ? 'CHAMPION!'
               : isRush && p1Won
               ? `WAVE ${bossRushWave} CLEARED!`
               : 'K.O.!';
-            const bannerSub =
-              engine.winner === 'p1'
-                ? `${CHARACTERS[engine.p1.characterId]?.name.toUpperCase() || 'P1'} WINS`
-                : `${CHARACTERS[engine.p2.characterId]?.name.toUpperCase() || 'P2'} WINS`;
+            const bannerSub = unlockedChampionNow
+              ? 'MEGUNA + TITLE + CUSTOM FIGHTER + 2,500 COINS!'
+              : engine.winner === 'p1'
+              ? `${CHARACTERS[engine.p1.characterId]?.name.toUpperCase() || 'P1'} WINS`
+              : `${CHARACTERS[engine.p2.characterId]?.name.toUpperCase() || 'P2'} WINS`;
             setKoBanner({
               text: bannerText,
               sub: bannerSub,
-              color: clearedAll ? '#facc15' : p1Won ? '#38bdf8' : '#f43f5e',
+              color: unlockedChampionNow ? '#f43f5e' : clearedAll ? '#facc15' : p1Won ? '#38bdf8' : '#f43f5e',
             });
             setTimeout(() => {
               setKoBanner(null);
@@ -580,6 +744,10 @@ export default function App() {
           hudSyncAccum = 0;
           const snap = engine.getHudSnapshot();
           setHud(snap);
+          if (mode === 'tag-2v2') {
+            setSwapCdUi(swapCooldownRef.current);
+            setAssistCdUi(assistCooldownRef.current);
+          }
           if (snap.superUltEvent && snap.superUltEvent.id > lastSuperUltIdRef.current) {
             lastSuperUltIdRef.current = snap.superUltEvent.id;
             const ev = snap.superUltEvent;
@@ -606,7 +774,7 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, mode, bossRushWave, stats, saveStats]);
+  }, [screen, mode, bossRushWave, stats, saveStats, updateEconomy, awardCoins, triggerTagSwap]);
 
   const toggleMute = () => {
     const next = !muted;
@@ -684,12 +852,23 @@ export default function App() {
         serverKind={server3D.kind}
         roomCode={server3D.roomCode}
         createPrivate={server3D.createPrivate}
+        isRanked3D={isRanked3D}
+        onAwardCoins={(amount) => awardCoins(amount)}
+        onRanked3DResult={(won) => {
+          const out = applyRankedOutcome(economyRef.current, '3d', won, stats.winStreak);
+          updateEconomy(out.next);
+          if (out.unlockedChampionNow) {
+            saveStats({ ...stats, rankedChampionUnlocked: true });
+          }
+        }}
         onOpenCreator={() => {
+          setIsRanked3D(false);
           setServer3D(null);
           setScreen('TITLE_MENU');
           setCreatorState({ open: true, tab: 'moves', fighterId: selectedCustomP1Id });
         }}
         onExit={() => {
+          setIsRanked3D(false);
           setServer3D(null);
           setScreen('TITLE_MENU');
           if (typeof window !== 'undefined' && window.location.search) {
@@ -811,7 +990,55 @@ export default function App() {
           onOpenAI={(m = 'build') => setAiState({ open: true, mode: m })}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           isCloudSignedIn={Boolean(cloudUser)}
+          economy={economy}
+          partnerChar={partnerChar}
+          onSelectPartner={setPartnerChar}
+          onOpenGacha={(tab = 'spin') => {
+            setGachaTab(tab);
+            setShowGacha(true);
+          }}
+          onOpenRanked={() => setShowRanked(true)}
         />
+        {showGacha && (
+          <GachaSpinModal
+            economy={economy}
+            initialTab={gachaTab}
+            onChangeEconomy={updateEconomy}
+            onSelectFighter={(id) => {
+              setSelectedCustomP1Id(null);
+              setP1Char(id);
+            }}
+            onClose={() => setShowGacha(false)}
+          />
+        )}
+        {showRanked && (
+          <RankedModal
+            economy={economy}
+            playerName={playerName}
+            onPlayRanked2D={() => {
+              setShowRanked(false);
+              setMode('ranked');
+              startMatch(p1Char, p2Char, 'ranked', difficulty);
+            }}
+            onPlayRanked3D={() => {
+              setShowRanked(false);
+              setIsRanked3D(true);
+              setServer3D({ kind: 'public' });
+              setScreen('PLAYING_3D');
+            }}
+            onClaimCustomVoucher={() => {
+              if (economyRef.current.customVouchers > 0) {
+                updateEconomy({
+                  ...economyRef.current,
+                  customVouchers: economyRef.current.customVouchers - 1,
+                });
+              }
+              setShowRanked(false);
+              setCreatorState({ open: true, tab: 'character', fighterId: null });
+            }}
+            onClose={() => setShowRanked(false)}
+          />
+        )}
         {showLeaderboard && (
           <LeaderboardModal
             user={cloudUser}
@@ -1064,6 +1291,35 @@ export default function App() {
                 BOSS RUSH · WAVE {bossRushWave}/{BOSS_RUSH_LADDER.length}
               </div>
             )}
+            {mode === 'ranked' && (
+              <div className="flex items-center gap-1 rounded bg-rose-500/25 px-2.5 py-0.5 text-[10px] font-black tracking-wider text-rose-200 ring-1 ring-rose-400/60">
+                <Crown className="h-3 w-3" />
+                RANKED 2D · {getRankTier(economy.rankedElo2d).label} ({economy.rankedElo2d} ELO)
+              </div>
+            )}
+            {mode === 'tag-2v2' && (
+              <div className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-sky-400/50 bg-slate-950/90 px-2 py-1 text-[10px] font-bold text-slate-100">
+                <span className="text-sky-300">
+                  BENCH: {CHARACTERS[tagActiveSlot === 'lead' ? tagPartnerCharRef.current : tagLeadCharRef.current]?.name} ({Math.ceil(partnerHpUi)} HP)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => triggerTagSwap(false)}
+                  disabled={swapCdUi > 0.05 || partnerHpUi <= 0}
+                  className="rounded bg-sky-500 px-1.5 py-0.5 font-black text-slate-950 disabled:opacity-40 cursor-pointer"
+                >
+                  {swapCdUi > 0.05 ? `E ${swapCdUi.toFixed(1)}s` : '[E] SWAP'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerTagAssist()}
+                  disabled={assistCdUi > 0.05 || partnerHpUi <= 0}
+                  className="rounded bg-emerald-400 px-1.5 py-0.5 font-black text-slate-950 disabled:opacity-40 cursor-pointer"
+                >
+                  {assistCdUi > 0.05 ? `V ${assistCdUi.toFixed(1)}s` : '[V] ASSIST'}
+                </button>
+              </div>
+            )}
 
             {hud.domainActive && !hud.domainClash && (
               <div
@@ -1198,8 +1454,8 @@ export default function App() {
 
       {screen === 'PLAYING' && (
         <BeatReactiveOverlay
-          accentColor={char1Cfg.primaryColor}
-          secondaryColor={char2Cfg.primaryColor}
+          accentColor={getCosmeticById(economy.equippedAura)?.color ?? char1Cfg.primaryColor}
+          secondaryColor={getCosmeticById(economy.equippedDomain)?.color ?? char2Cfg.primaryColor}
         />
       )}
 
@@ -1469,6 +1725,37 @@ export default function App() {
                 </div>
               </div>
             </div>
+
+            {lastReward && (
+              <div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/25 p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-center gap-3 font-black">
+                  <span className="text-amber-300 font-mono-tabular">+{lastReward.coins} Coins</span>
+                  {typeof lastReward.eloDelta === 'number' && (
+                    <span className={lastReward.eloDelta >= 0 ? 'text-emerald-300 font-mono-tabular' : 'text-rose-400 font-mono-tabular'}>
+                      {lastReward.eloDelta >= 0 ? `+${lastReward.eloDelta}` : lastReward.eloDelta} ELO
+                    </span>
+                  )}
+                </div>
+                {lastReward.unlockedChampion && (
+                  <div className="rounded bg-rose-500/20 px-2 py-1 text-[11px] font-black text-rose-200">
+                    #1 KING OF CURSES UNLOCKED! Meguna + Exclusive Title + 1 Free Custom Fighter + 2,500 Coins!
+                  </div>
+                )}
+              </div>
+            )}
+
+            {hud.winner === 'p1' && economy.equippedPose && getCosmeticById(economy.equippedPose) && (
+              <div
+                className="rounded-lg border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider"
+                style={{
+                  borderColor: `${getCosmeticById(economy.equippedPose)!.color}88`,
+                  color: getCosmeticById(economy.equippedPose)!.color,
+                  backgroundColor: `${getCosmeticById(economy.equippedPose)!.color}18`,
+                }}
+              >
+                Victory Pose: {getCosmeticById(economy.equippedPose)!.name}
+              </div>
+            )}
 
             <div className="flex gap-2">
               {mode === 'boss-rush' && hud.winner === 'p1' && bossRushWave < BOSS_RUSH_LADDER.length ? (

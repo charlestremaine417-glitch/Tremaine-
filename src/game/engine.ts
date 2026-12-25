@@ -461,6 +461,56 @@ export class GameEngine {
     this.activateAwakening(this.p2, this.p1);
   }
 
+  public tagSwapP1(nextCharId: CharacterId, nextHp: number, autoRescue = false) {
+    if (this.winner) return;
+    this.p1.characterId = nextCharId;
+    this.customCfgCache.p1 = null;
+    this.customSuperUltCache.p1 = null;
+    this.formCfgCache.p1Key = '';
+    this.formCfgCache.p1 = null;
+    const cfg = CHARACTERS[nextCharId];
+    this.p1.hp = Math.max(1, Math.min(this.p1.maxHp, Math.round(nextHp)));
+    this.p1.cooldowns = [0, 0, 0, 0];
+    this.p1.hitstunTimer = 0;
+    this.p1.ragdollTimer = 0;
+    this.p1.guardBrokenTimer = 0;
+    this.p1.invulnTimer = autoRescue ? 1.25 : 0.7;
+    this.p1.awakened = false;
+    this.p1.superAwakened = false;
+    this.spawnRing(this.p1.x, this.p1.y - 52, cfg.primaryColor, 145);
+    this.spawnRing(this.p1.x, this.p1.y - 52, cfg.secondaryColor, 95);
+    this.spawnExplosion(this.p1.x, this.p1.y - 52, cfg.primaryColor, '#FFFFFF', 14);
+    soundEngine.playHit(true);
+    this.shakeAmount = Math.max(this.shakeAmount, autoRescue ? 16 : 9);
+    this.triggerCallout(
+      autoRescue ? `LAST STAND TAG-IN: ${cfg.name.toUpperCase()}!` : `TAG IN: ${cfg.name.toUpperCase()}!`,
+      cfg.primaryColor,
+      1.3
+    );
+  }
+
+  public triggerTagAssistP1(partnerCharId: CharacterId) {
+    if (this.winner) return;
+    const cfg = CHARACTERS[partnerCharId];
+    const target = this.p2;
+    const dmg = 42;
+    target.hp = Math.max(0, target.hp - dmg);
+    target.hitstunTimer = Math.max(target.hitstunTimer, 0.52);
+    const pushDir = target.x >= this.p1.x ? 1 : -1;
+    target.vx = pushDir * 360;
+    target.vy = -210;
+    this.p1.ult = Math.min(100, this.p1.ult + 10);
+    this.spawnRing(target.x, target.y - 52, cfg.primaryColor, 130);
+    this.spawnExplosion(target.x, target.y - 52, cfg.primaryColor, cfg.secondaryColor, 16);
+    soundEngine.playHit(true);
+    this.shakeAmount = Math.max(this.shakeAmount, 12);
+    this.chromaticAmount = Math.max(this.chromaticAmount, 0.45);
+    this.triggerCallout(`ASSIST · ${cfg.name.toUpperCase()}! (-${dmg})`, cfg.primaryColor, 1.15);
+    if (target.hp <= 0 && !this.winner) {
+      this.winner = 'p1';
+    }
+  }
+
   public pushDomainClash(slot: 'p1' | 'p2') {
     if (!this.domainClash) return;
     const step = slot === 'p1' ? 0.044 : -0.044;

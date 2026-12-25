@@ -42,6 +42,7 @@ const VOICE_PROFILES: Record<CharacterId, VoiceProfile> = {
   geto: { pitch: 0.8, rate: 0.98 },
   yorozu: { pitch: 1.22, rate: 1.1 },
   kusakabe: { pitch: 0.78, rate: 1.02 },
+  meguna: { pitch: 0.66, rate: 0.96 },
   ...CROSSOVER_VOICE_PROFILES,
 };
 
@@ -81,6 +82,7 @@ const AWAKEN_LINES: Record<CharacterId, string> = {
   geto: 'Behold the Night Parade of a Hundred Demons!',
   yorozu: 'Construction: Insect Armor! Let me show you true love!',
   kusakabe: 'New Shadow Style: Evening Moon Sword Drawing!',
+  meguna: 'With this treasure and my shrine... stand proud, you are strong.',
   ...CROSSOVER_AWAKEN_LINES,
 };
 

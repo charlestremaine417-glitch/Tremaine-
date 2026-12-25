@@ -67,6 +67,9 @@ interface Arena3DViewProps {
   createPrivate?: boolean;
   onExit: () => void;
   onOpenCreator?: () => void;
+  isRanked3D?: boolean;
+  onAwardCoins?: (amount: number, reason: string) => void;
+  onRanked3DResult?: (won: boolean) => void;
 }
 
 function getOrCreateClientId(): string {
@@ -282,7 +285,17 @@ export function Arena3DView({
   createPrivate,
   onExit,
   onOpenCreator,
+  isRanked3D = false,
+  onAwardCoins,
+  onRanked3DResult,
 }: Arena3DViewProps) {
+  const prevKillsRef = useRef(0);
+  const onAwardCoinsRef = useRef(onAwardCoins);
+  onAwardCoinsRef.current = onAwardCoins;
+  const onRanked3DResultRef = useRef(onRanked3DResult);
+  onRanked3DResultRef.current = onRanked3DResult;
+  const isRanked3DRef = useRef(isRanked3D);
+  isRanked3DRef.current = isRanked3D;
   const mountRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
@@ -2023,8 +2036,26 @@ export function Arena3DView({
             localRef.current.ult = Math.max(localRef.current.ult, p.ult);
           }
           setKills(p.kills);
+          if (p.kills > prevKillsRef.current) {
+            const delta = p.kills - prevKillsRef.current;
+            prevKillsRef.current = p.kills;
+            onAwardCoinsRef.current?.(delta * 120, '3D Shibuya K.O.');
+            if (isRanked3DRef.current) {
+              for (let i = 0; i < delta; i += 1) {
+                onRanked3DResultRef.current?.(true);
+              }
+              showBanner(`RANKED 3D K.O.! +ELO & COINS`, '#FACC15', 2.2);
+            } else {
+              showBanner(`K.O.! +${delta * 120} COINS`, '#FACC15', 1.8);
+            }
+          }
           if (p.hp <= 0 && prevHp > 0) {
-            showBanner('KO! RESPAWNING IN SHIBUYA...', '#EF4444', 2.0);
+            if (isRanked3DRef.current) {
+              onRanked3DResultRef.current?.(false);
+              showBanner('RANKED 3D KO! -ELO · RESPAWNING...', '#EF4444', 2.2);
+            } else {
+              showBanner('KO! RESPAWNING IN SHIBUYA...', '#EF4444', 2.0);
+            }
           } else if (prevHp <= 0 && p.hp > 0) {
             // Respawned cleanly on server — adopt spawn position & reset ult forms
             localRef.current.x = p.x;
@@ -3211,8 +3242,13 @@ export function Arena3DView({
           </div>
           <div className="min-w-[145px] sm:min-w-[190px]">
             <div className="mb-1 flex items-baseline justify-between gap-2">
-              <span className="font-display text-base font-extrabold leading-none text-white">
+              <span className="font-display text-base font-extrabold leading-none text-white flex items-center gap-1.5">
                 {activeCfg.name.toUpperCase()}
+                {isRanked3D && (
+                  <span className="rounded bg-rose-500/90 px-1.5 py-0.5 font-sans text-[9px] font-black tracking-wider text-white">
+                    RANKED 3D
+                  </span>
+                )}
               </span>
               <span className="font-mono-tabular text-[11px] font-bold text-slate-300">
                 {Math.ceil(hud.p1.hp)}/{hud.p1.maxHp} · {kills} KO

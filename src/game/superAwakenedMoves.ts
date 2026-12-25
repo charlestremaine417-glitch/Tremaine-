@@ -254,5 +254,11 @@ export const SUPER_AWAKENED_MOVES: Record<CharacterId, SuperMoveQuad> = {
     mv('3', 'su-kusakabe-sd-expand', 'Simple Domain Intercept', 'radial-slashes', 56, 4.5, 360, '#38BDF8', '#FFFFFF', 'Expands Simple Domain to auto-slash every nearby enemy.'),
     mv('4', 'su-kusakabe-hundred-slashes', 'Absolute Hundred Slashes', 'rapid-rush', 90, 8.2, 400, '#38BDF8', '#FBBF24', 'Blankets the Simple Domain zone in a blinding hundred-cut storm.', { unblockable: true }),
   ],
+  meguna: [
+    mv('1', 'su-meguna-world-slash', 'World Cutting Slash: Absolute', 'world-slash', 78, 4.6, 980, '#F43F5E', '#FFFFFF', 'Bisects the entire stage in an unblockable void cleave.', { unblockable: true }),
+    mv('2', 'su-meguna-nue-storm', 'Chimera Beast Agito Storm', 'target-swarm', 68, 4.4, 820, '#FACC15', '#A855F7', 'Summons Agito & Nue lightning bolts straight onto the rival.', { unblockable: true }),
+    mv('3', 'su-meguna-mahoraga-cleave', 'Mahoraga Adaptation Rend', 'radial-slashes', 66, 4.8, 420, '#A855F7', '#EF4444', 'Adapted slash storm shattering every defense around Meguna.', { unblockable: true }),
+    mv('4', 'su-meguna-shadow-fuga', 'Open: Ten Shadows Furnace', 'fuga-arrow', 112, 8.0, 960, '#F97316', '#A855F7', 'Detonates the entire Chimera Shrine with a mythic shadow arrow!', { unblockable: true }),
+  ],
   ...CROSSOVER_SUPER_MOVES,
 };

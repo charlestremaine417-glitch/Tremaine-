@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -7,6 +7,14 @@ import {
   buildCustomCharacterConfig,
   buildCustomSuperUltConfig,
 } from '../game/customStore';
+import {
+  DEFAULT_ECONOMY,
+  EconomyState,
+  getFighterPrice,
+  getNextRankTier,
+  getRankTier,
+  isFighterUnlocked,
+} from '../game/economy';
 import { BOSS_RUSH_LADDER, FighterTitleDef } from '../game/progression';
 import { SUPER_ULTIMATES, getSuperAwakenedMoves } from '../game/superUltimates';
 import { AIDifficulty, CharacterId, GameMode, GameScreenState } from '../game/types';
@@ -51,6 +59,11 @@ interface CharacterSelectProps {
   onOpenAI: (mode?: 'build' | 'coach') => void;
   onOpenLeaderboard?: () => void;
   isCloudSignedIn?: boolean;
+  economy?: EconomyState;
+  partnerChar?: CharacterId;
+  onSelectPartner?: (id: CharacterId) => void;
+  onOpenGacha?: (tab?: 'spin' | 'shop' | 'locker') => void;
+  onOpenRanked?: () => void;
 }
 
 const HEADER_GAME_MODES: Array<{
@@ -153,7 +166,14 @@ export function CharacterSelect({
   onOpenAI,
   onOpenLeaderboard,
   isCloudSignedIn = false,
+  economy = DEFAULT_ECONOMY,
+  partnerChar = 'yuji',
+  onSelectPartner,
+  onOpenGacha,
+  onOpenRanked,
 }: CharacterSelectProps) {
+  const rank2d = getRankTier(economy.rankedElo2d);
+  const nextRank2d = getNextRankTier(economy.rankedElo2d);
   const [inspectTab, setInspectTab] = useState<'base' | 'awakening' | 'super'>('base');
   const [rosterFilter, setRosterFilter] = useState<
     'all' | 'jjk' | 'Dragon Ball' | 'Naruto' | 'One Piece' | 'Bleach' | 'Demon Slayer' | 'My Hero Academia' | 'more' | 'custom'
@@ -289,6 +309,36 @@ export function CharacterSelect({
               <span className="font-mono-tabular">
                 Best Combo: <strong className="text-slate-100">{bestCombo} Hits</strong>
               </span>
+              <button
+                type="button"
+                onClick={() => onOpenGacha?.('spin')}
+                title="Coins — spend on Mystery Spins & Fighter Shop"
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-amber-400/50 bg-amber-950/60 px-3 py-2 text-xs font-black text-amber-300 transition-colors hover:bg-amber-900/60 cursor-pointer font-mono-tabular"
+              >
+                <Coins className="h-3.5 w-3.5 text-amber-400" />
+                {economy.coins.toLocaleString()}
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenGacha?.('spin')}
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-gradient-to-r from-fuchsia-500 to-amber-500 px-3.5 py-2 text-xs font-black text-slate-950 shadow-md shadow-fuchsia-500/25 transition-all hover:brightness-110 cursor-pointer"
+              >
+                <Gift className="h-3.5 w-3.5" />
+                Spin & Shop
+              </button>
+              <button
+                type="button"
+                onClick={onOpenRanked}
+                className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-3 py-2 text-xs font-black transition-all hover:brightness-110 cursor-pointer"
+                style={{
+                  borderColor: `${rank2d.color}88`,
+                  backgroundColor: `${rank2d.bg}`,
+                  color: rank2d.color,
+                }}
+              >
+                <Crown className="h-3.5 w-3.5" />
+                Ranked · {rank2d.short}
+              </button>
               <button
                 type="button"
                 onClick={onOpenLeaderboard}
@@ -513,38 +563,71 @@ export function CharacterSelect({
                     .includes(q);
                 }).map((char) => {
                   const isSelected = !selectedCustomP1Id && char.id === selectedP1;
+                  const unlocked = isFighterUnlocked(economy, char.id);
+                  const price = getFighterPrice(char.id);
                   return (
                     <button
                       key={char.id}
                       type="button"
-                      onClick={() => onSelectP1(char.id)}
+                      onClick={() => {
+                        if (!unlocked) {
+                          if (price === 'ranked-exclusive') {
+                            onOpenRanked?.();
+                          } else {
+                            onOpenGacha?.('shop');
+                          }
+                          return;
+                        }
+                        onSelectP1(char.id);
+                      }}
                       className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
-                        isSelected
+                        !unlocked
+                          ? 'border-slate-800 bg-slate-950/85 hover:border-amber-500/60'
+                          : isSelected
                           ? 'border-white bg-slate-900 shadow-xl ring-1 ring-white/40'
                           : 'border-slate-700/80 bg-slate-900/75 hover:border-slate-400'
                       }`}
                       style={{
-                        boxShadow: isSelected
-                          ? `0 0 28px -4px ${char.glowColor}, 0 8px 20px -8px #000000`
-                          : undefined,
+                        boxShadow:
+                          unlocked && isSelected
+                            ? `0 0 28px -4px ${char.glowColor}, 0 8px 20px -8px #000000`
+                            : undefined,
                       }}
                     >
                       <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
                         <FighterPortrait
                           character={char}
-                          className="brightness-105 contrast-105 saturate-110 transition-transform duration-300 group-hover:scale-110"
+                          className={`transition-transform duration-300 group-hover:scale-110 ${
+                            unlocked ? 'brightness-105 contrast-105 saturate-110' : 'brightness-50 grayscale-[65%]'
+                          }`}
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/15 to-transparent" />
+                        {!unlocked && (
+                          <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/45 p-1 text-center">
+                            <Lock className={`h-4 w-4 ${price === 'ranked-exclusive' ? 'text-rose-400' : 'text-amber-300'}`} />
+                            <span
+                              className={`mt-1 rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide ${
+                                price === 'ranked-exclusive'
+                                  ? 'bg-rose-500/90 text-white'
+                                  : 'bg-amber-400/95 text-slate-950 font-mono-tabular'
+                              }`}
+                            >
+                              {price === 'ranked-exclusive' ? '#1 Ranked' : `${price}c`}
+                            </span>
+                          </div>
+                        )}
                         <div
                           className="absolute inset-x-0 bottom-0 h-1"
                           style={{
                             background: `linear-gradient(90deg, ${char.primaryColor}, ${char.secondaryColor})`,
                           }}
                         />
-                        <span
-                          className="pointer-events-none absolute right-1.5 top-1.5 h-2 w-2 rounded-full opacity-80"
-                          style={{ backgroundColor: char.primaryColor, boxShadow: `0 0 8px ${char.primaryColor}` }}
-                        />
+                        {unlocked && (
+                          <span
+                            className="pointer-events-none absolute right-1.5 top-1.5 h-2 w-2 rounded-full opacity-80"
+                            style={{ backgroundColor: char.primaryColor, boxShadow: `0 0 8px ${char.primaryColor}` }}
+                          />
+                        )}
                       </div>
 
                       <div className="px-2.5 py-2">
@@ -553,10 +636,20 @@ export function CharacterSelect({
                         </div>
                         <div
                           className={`mt-1 truncate text-[10px] font-semibold ${
-                            char.universe ? 'text-amber-300' : 'text-sky-300/90'
+                            !unlocked
+                              ? price === 'ranked-exclusive'
+                                ? 'text-rose-400'
+                                : 'text-amber-300'
+                              : char.universe
+                              ? 'text-amber-300'
+                              : 'text-sky-300/90'
                           }`}
                         >
-                          {char.universe ?? char.barLabel}
+                          {!unlocked
+                            ? price === 'ranked-exclusive'
+                              ? 'Top Rank Unlock'
+                              : 'Buy in Shop'
+                            : char.universe ?? char.barLabel}
                         </div>
                       </div>
                     </button>
@@ -569,9 +662,11 @@ export function CharacterSelect({
             <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-800/90 bg-slate-900/75 p-4 sm:grid-cols-12">
               <div className="flex flex-col gap-2 sm:col-span-5">
                 <label className="text-xs font-semibold text-slate-400">Game Mode</label>
-                <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-950 p-1">
+                <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-950 p-1">
                   {([
                     { id: 'vs-ai', label: 'VS AI' },
+                    { id: 'tag-2v2', label: 'Tag 2v2' },
+                    { id: 'ranked', label: 'Ranked' },
                     { id: 'boss-rush', label: 'Boss Rush' },
                     { id: 'training', label: 'Training' },
                     { id: 'local-2p', label: '2P Local' },
@@ -584,6 +679,10 @@ export function CharacterSelect({
                         mode === m.id
                           ? m.id === 'boss-rush'
                             ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 font-black'
+                            : m.id === 'ranked'
+                            ? 'bg-gradient-to-r from-rose-500 to-fuchsia-500 text-white font-black'
+                            : m.id === 'tag-2v2'
+                            ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-slate-950 font-black'
                             : 'bg-slate-800 text-white'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
@@ -665,6 +764,68 @@ export function CharacterSelect({
                       })}
                     </div>
                   </>
+                ) : mode === 'ranked' ? (
+                  <div className="flex flex-col gap-2 rounded-lg border border-rose-500/40 bg-rose-950/25 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-black" style={{ color: rank2d.color }}>
+                        <Crown className="h-4 w-4" />
+                        2D RANKED · {rank2d.label}
+                      </span>
+                      <span className="font-mono-tabular text-xs font-black text-white">
+                        {economy.rankedElo2d} ELO
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-950">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${nextRank2d ? Math.min(100, Math.max(4, ((economy.rankedElo2d - rank2d.minElo) / Math.max(1, nextRank2d.minElo - rank2d.minElo)) * 100)) : 100}%`,
+                          backgroundColor: rank2d.color,
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                      <span>W {economy.rankedWins2d} / L {economy.rankedLosses2d} · AI scales with Rank</span>
+                      <button
+                        type="button"
+                        onClick={onOpenRanked}
+                        className="font-bold text-rose-300 hover:text-rose-200 underline cursor-pointer"
+                      >
+                        View Ladder & Meguna Rewards
+                      </button>
+                    </div>
+                    <div className="text-[11px] text-amber-200/95">
+                      Reach <strong>#1 King of Curses (2,000 ELO)</strong> to unlock <strong>Meguna</strong>, the exclusive #1 title, <strong>+1 Free Custom Fighter</strong> & <strong>+2,500 Coins</strong>.
+                    </div>
+                  </div>
+                ) : mode === 'tag-2v2' ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between text-xs font-semibold text-sky-300">
+                      <span className="flex items-center gap-1.5">
+                        <Users className="h-3.5 w-3.5" />
+                        Tag Partner / Assist Fighter
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-400">
+                        Press E to Swap · V for Assist
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-4 sm:grid-cols-5 gap-1 max-h-36 overflow-y-auto pr-0.5">
+                      {CHARACTER_LIST.filter((c) => isFighterUnlocked(economy, c.id)).map((partner) => (
+                        <button
+                          key={partner.id}
+                          type="button"
+                          onClick={() => onSelectPartner?.(partner.id)}
+                          className={`rounded-md border px-1.5 py-1.5 text-[11px] font-bold transition-colors truncate cursor-pointer ${
+                            partnerChar === partner.id
+                              ? 'border-emerald-400 bg-emerald-950/60 text-white'
+                              : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-sky-400/60'
+                          }`}
+                        >
+                          {partner.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ) : (
                   <>
                     <label className="text-xs font-semibold text-slate-400">
@@ -1037,7 +1198,15 @@ export function CharacterSelect({
                 boxShadow: `0 12px 30px -8px ${activeChar.glowColor}`,
               }}
             >
-              {mode === 'boss-rush' ? 'START 8-WAVE BOSS RUSH' : mode === 'local-2p' ? 'START 2-PLAYER FIGHT' : 'ENTER 2D SHIBUYA ARENA'}
+              {mode === 'boss-rush'
+                ? 'START 8-WAVE BOSS RUSH'
+                : mode === 'local-2p'
+                ? 'START 2-PLAYER FIGHT'
+                : mode === 'tag-2v2'
+                ? 'START 2v2 TAG-TEAM BATTLE'
+                : mode === 'ranked'
+                ? 'START RANKED 2D MATCH'
+                : 'ENTER 2D SHIBUYA ARENA'}
             </button>
           </div>
         </div>
