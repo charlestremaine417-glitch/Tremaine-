@@ -48,6 +48,7 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
   const [customLabel, setCustomLabel] = useState(() => hypeMusic.getCustomAudioName());
   const [muted, setMuted] = useState(() => hypeMusic.isMuted());
   const [beatPulse, setBeatPulse] = useState(0);
+  const [liveBpm, setLiveBpm] = useState(138);
   const [eqBars, setEqBars] = useState<number[]>(() => Array(16).fill(0.2));
   const [hud, setHud] = useState({
     score: 0,
@@ -80,6 +81,9 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
     call: '',
     callColor: '#38bdf8',
     diff: 'normal' as RhythmDiff,
+    useCustomActive: false,
+    lastLane: 0,
+    lastBeatSpawnAt: 0,
   });
 
   useEffect(() => {
@@ -87,7 +91,36 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
   }, [diff]);
 
   useEffect(() => {
+    const unsub = hypeMusic.subscribeBeat((snap) => {
+      if (snap.isPlaying) {
+        setLiveBpm(snap.bpm);
+        setEqBars(snap.bins.length === 16 ? snap.bins : Array(16).fill(snap.energy));
+        if (snap.isKick) setBeatPulse(snap.isDrop ? 1.15 : 0.9);
+      }
+      const s = stateRef.current;
+      // When a custom uploaded song is playing, spawn notes directly on the REAL detected beat/drop!
+      if (s.phase === 'PLAYING' && s.useCustomActive && snap.isCustom && snap.isKick) {
+        const now = performance.now();
+        const cfg = DIFF_META[s.diff];
+        const minGap = Math.max(220, cfg.spawnRate * 680);
+        if (now - s.lastBeatSpawnAt >= minGap) {
+          s.lastBeatSpawnAt = now;
+          const nextLane = (s.lastLane + 1 + Math.floor(Math.random() * 3)) % 4;
+          s.lastLane = nextLane;
+          s.notes.push({ id: s.nextId++, lane: nextLane, y: 0, hit: false });
+          s.totalNotes += 1;
+          if (snap.isDrop || Math.random() < cfg.doubleChance * (0.65 + snap.bass * 0.6)) {
+            const second = (nextLane + 2) % 4;
+            s.notes.push({ id: s.nextId++, lane: second, y: 0, hit: false });
+            s.totalNotes += 1;
+          }
+          // Reset fallback timer so notes stay strictly locked to the real song
+          s.spawnTimer = 1.05;
+        }
+      }
+    });
     return () => {
+      unsub();
       hypeMusic.stop();
     };
   }, []);
@@ -182,24 +215,17 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
     s.spawnTimer = 0.28;
     s.call = '';
     s.diff = diff;
+    const isCustomMode = useCustom && hypeMusic.hasCustomAudio();
+    s.useCustomActive = isCustomMode;
+    s.lastBeatSpawnAt = 0;
     setNotes([]);
     setSparks([]);
     setPhase('PLAYING');
 
-    const onBeat = (_step: number, isKick: boolean, _isDrop: boolean, intensity: number) => {
-      if (isKick) setBeatPulse(1);
-      setEqBars((prev) =>
-        prev.map((_, idx) => {
-          const wave = Math.abs(Math.sin(idx * 0.65 + performance.now() * 0.008));
-          return Math.min(1, 0.14 + intensity * 0.72 * (0.45 + wave * 0.75));
-        })
-      );
-    };
-
-    if (useCustom && hypeMusic.hasCustomAudio()) {
-      hypeMusic.startCustom(onBeat);
+    if (isCustomMode) {
+      hypeMusic.startCustom();
     } else {
-      hypeMusic.startSynth(trackId, onBeat);
+      hypeMusic.startSynth(trackId);
     }
     syncHud();
   }, [diff, syncHud, trackId, useCustom]);
@@ -304,6 +330,9 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
           <span className="text-slate-400">TIME <strong className="ml-1 text-base text-white">{hud.timeLeft}s</strong></span>
           <span className="text-slate-400">SCORE <strong className="ml-1 text-base text-cyan-300">{hud.score}</strong></span>
           <span className="text-slate-400">COMBO <strong className="ml-1 text-amber-300">{hud.combo}x</strong></span>
+          <span className="rounded border border-sky-500/35 bg-sky-950/60 px-1.5 py-0.5 text-[10px] font-black text-sky-300">
+            {useCustom && customLabel ? `BEAT SYNC · ${liveBpm} BPM` : `${liveBpm} BPM`}
+          </span>
           {hud.fever && (
             <span className="flex items-center gap-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950 animate-pulse">
               <Flame className="h-3 w-3" /> FEVER 2x

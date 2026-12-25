@@ -8,6 +8,7 @@ import { HotbarHUD } from './components/HotbarHUD';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { SuperUltCinematic, SuperUltCinematicData } from './components/SuperUltCinematic';
+import { BeatReactiveOverlay } from './components/BeatReactiveOverlay';
 import { DynamicJoystick, JoystickVector } from './components/DynamicJoystick';
 import { auth } from './firebase';
 import { soundEngine } from './game/audio';
@@ -108,7 +109,7 @@ export default function App() {
   const [difficulty, setDifficulty] = useState<AIDifficulty>('casual');
   const [muted, setMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
-  const [musicVolume, setMusicVolume] = useState(0.28);
+  const [musicVolume, setMusicVolume] = useState(0.55);
   const [musicTrack, setMusicTrack] = useState<HypeTrackId>('shibuya');
   const [bossRushWave, setBossRushWave] = useState(1);
   const [koBanner, setKoBanner] = useState<{ text: string; sub?: string; color: string } | null>(null);
@@ -286,11 +287,17 @@ export default function App() {
     saveStats({ ...stats, activeTitleId: nextTitle.id });
   }, [stats, saveStats]);
 
+  // Sync hypeMusic mute & volume without restarting the active song
+  useEffect(() => {
+    hypeMusic.setMuted(musicMuted);
+    hypeMusic.setVolume(musicVolume);
+    if (!musicMuted) hypeMusic.unlock();
+  }, [musicMuted, musicVolume]);
+
   // Sync hypeMusic with 2D arena lifecycle
   useEffect(() => {
     if (screen === 'PLAYING' || screen === 'PAUSED') {
-      hypeMusic.setMuted(musicMuted);
-      hypeMusic.setVolume(musicVolume);
+      hypeMusic.unlock();
       if (hypeMusic.getCustomAudioName()) {
         hypeMusic.startCustom();
       } else {
@@ -299,7 +306,7 @@ export default function App() {
     } else if (screen !== 'PLAYING_3D' && screen !== 'PLAYING_MINIGAMES') {
       hypeMusic.stop();
     }
-  }, [screen, musicMuted, musicVolume, musicTrack]);
+  }, [screen, musicTrack]);
 
   const startMatch = useCallback(
     (
@@ -1186,6 +1193,13 @@ export default function App() {
           }}
           accentColor={char1Cfg.primaryColor}
           className="left-0 bottom-44 sm:bottom-36 h-[46vh] max-h-[340px] w-[42vw] max-w-[320px]"
+        />
+      )}
+
+      {screen === 'PLAYING' && (
+        <BeatReactiveOverlay
+          accentColor={char1Cfg.primaryColor}
+          secondaryColor={char2Cfg.primaryColor}
         />
       )}
 

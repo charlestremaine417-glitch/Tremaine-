@@ -63,10 +63,13 @@ export function PauseMenuModal({
   const handleUpload = (file?: File | null) => {
     if (!file) return;
     setUploadError(null);
-    if (!file.type.startsWith('audio/')) {
-      setUploadError('Please pick a valid MP3, WAV, or OGG audio file.');
+    const isAudioMime = file.type.startsWith('audio/');
+    const isAudioExt = /\.(mp3|wav|ogg|m4a|aac|flac|webm)$/i.test(file.name);
+    if (!isAudioMime && !isAudioExt) {
+      setUploadError('Please pick a valid MP3, M4A, WAV, or OGG audio file.');
       return;
     }
+    hypeMusic.unlock();
     const name = hypeMusic.loadCustomFile(file);
     setCustomLabel(name);
     hypeMusic.startCustom();
@@ -167,6 +170,7 @@ export function PauseMenuModal({
                   key={tr.id}
                   type="button"
                   onClick={() => {
+                    hypeMusic.unlock();
                     hypeMusic.clearCustomAudio();
                     setCustomLabel('');
                     onSelectTrack(tr.id);

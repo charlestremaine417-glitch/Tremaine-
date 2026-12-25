@@ -66,7 +66,23 @@ export const HYPE_TRACKS: HypeTrackMeta[] = [
   },
 ];
 
+export interface BeatSnapshot {
+  step: number;
+  bass: number;
+  mid: number;
+  treble: number;
+  energy: number;
+  isKick: boolean;
+  isDrop: boolean;
+  bpm: number;
+  bins: number[];
+  trackName: string;
+  isCustom: boolean;
+  isPlaying: boolean;
+}
+
 export type BeatListener = (step: number, isKick: boolean, isDrop: boolean, intensity: number) => void;
+export type BeatSnapshotListener = (snap: BeatSnapshot) => void;
 
 class HypeMusicEngine {
   private ctx: AudioContext | null = null;
@@ -75,9 +91,30 @@ class HypeMusicEngine {
   private step = 0;
   private activeTrack: HypeTrackMeta = HYPE_TRACKS[0];
   private isPlaying = false;
+  private isCustomPlaying = false;
   private muted = false;
-  private volume = 0.28;
+  private volume = 0.55;
   private beatListener: BeatListener | null = null;
+  private snapshotListeners = new Set<BeatSnapshotListener>();
+  private unlockBound = false;
+  private bassHistory: number[] = [];
+  private lastKickAt = 0;
+  private kickIntervals: number[] = [];
+  private liveBpm = 138;
+  private lastSnapshot: BeatSnapshot = {
+    step: 0,
+    bass: 0,
+    mid: 0,
+    treble: 0,
+    energy: 0,
+    isKick: false,
+    isDrop: false,
+    bpm: 138,
+    bins: Array(16).fill(0),
+    trackName: HYPE_TRACKS[0].name,
+    isCustom: false,
+    isPlaying: false,
+  };
 
   // Custom uploaded audio state
   private customAudioEl: HTMLAudioElement | null = null;
@@ -87,17 +124,64 @@ class HypeMusicEngine {
   private analyser: AnalyserNode | null = null;
   private freqBins: Uint8Array<ArrayBuffer> | null = null;
 
+  constructor() {
+    this.installAutoUnlock();
+  }
+
+  private installAutoUnlock() {
+    if (typeof window === 'undefined' || this.unlockBound) return;
+    this.unlockBound = true;
+    const onGesture = () => {
+      this.unlock();
+    };
+    window.addEventListener('pointerdown', onGesture, { passive: true, capture: true });
+    window.addEventListener('touchstart', onGesture, { passive: true, capture: true });
+    window.addEventListener('keydown', onGesture, { passive: true, capture: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.isPlaying) this.unlock();
+    });
+  }
+
+  /** Synchronously unlocks Web Audio on iOS/iPadOS Safari and resumes interrupted contexts. */
+  public unlock() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state !== 'running') {
+      void ctx.resume().catch(() => {});
+    }
+    try {
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // ignore unlock errors
+    }
+    if (this.isPlaying && this.customAudioEl && this.customObjectUrl && this.customAudioEl.paused && !this.muted) {
+      void this.customAudioEl.play().catch(() => {});
+    }
+  }
+
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
+    this.installAutoUnlock();
     if (!this.ctx) {
       const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return null;
       this.ctx = new Ctor();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
-      this.masterGain.connect(this.ctx.destination);
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.knee.value = 18;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.004;
+      comp.release.value = 0.14;
+      this.masterGain.connect(comp);
+      comp.connect(this.ctx.destination);
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state !== 'running') {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -123,7 +207,7 @@ class HypeMusicEngine {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03);
     }
     if (this.customAudioEl) {
-      this.customAudioEl.volume = Math.min(1, this.volume * 2.2);
+      this.customAudioEl.volume = Math.min(1, this.volume);
     }
   }
 
@@ -143,23 +227,28 @@ class HypeMusicEngine {
     this.customObjectUrl = URL.createObjectURL(file);
     this.customName = file.name.replace(/\.[^.]+$/, '').slice(0, 32);
 
+    this.unlock();
     const ctx = this.ensureContext();
     if (!this.customAudioEl) {
       this.customAudioEl = new Audio();
-      this.customAudioEl.crossOrigin = 'anonymous';
+      this.customAudioEl.setAttribute('playsinline', '');
       this.customAudioEl.loop = true;
     }
     this.customAudioEl.src = this.customObjectUrl;
     this.customAudioEl.muted = this.muted;
-    this.customAudioEl.volume = Math.min(1, this.volume * 2.2);
+    this.customAudioEl.volume = Math.min(1, this.volume);
 
     if (ctx && !this.customSourceNode) {
-      this.customSourceNode = ctx.createMediaElementSource(this.customAudioEl);
-      this.analyser = ctx.createAnalyser();
-      this.analyser.fftSize = 128;
-      this.freqBins = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
-      this.customSourceNode.connect(this.analyser);
-      this.analyser.connect(ctx.destination);
+      try {
+        this.customSourceNode = ctx.createMediaElementSource(this.customAudioEl);
+        this.analyser = ctx.createAnalyser();
+        this.analyser.fftSize = 128;
+        this.freqBins = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+        this.customSourceNode.connect(this.analyser);
+        this.analyser.connect(ctx.destination);
+      } catch {
+        // Fallback: native HTMLAudioElement playback without analyser
+      }
     }
     return this.customName;
   }
@@ -177,24 +266,43 @@ class HypeMusicEngine {
     }
   }
 
+  public subscribeBeat(cb: BeatSnapshotListener): () => void {
+    this.snapshotListeners.add(cb);
+    cb(this.lastSnapshot);
+    return () => {
+      this.snapshotListeners.delete(cb);
+    };
+  }
+
+  public getLiveSnapshot(): BeatSnapshot {
+    return this.lastSnapshot;
+  }
+
+  public isCustomActive(): boolean {
+    return this.isCustomPlaying && this.hasCustomAudio();
+  }
+
+  private emitSnapshot(snap: BeatSnapshot) {
+    this.lastSnapshot = snap;
+    for (const cb of this.snapshotListeners) {
+      cb(snap);
+    }
+  }
+
   /** Returns normalized bass energy (0..1) from custom track or active synth pulse */
   public getLiveEnergy(): number {
-    if (this.customAudioEl && !this.customAudioEl.paused && this.analyser && this.freqBins) {
-      this.analyser.getByteFrequencyData(this.freqBins);
-      let sum = 0;
-      for (let i = 0; i < 8; i++) sum += this.freqBins[i] ?? 0;
-      return Math.min(1, sum / (8 * 255));
-    }
-    return this.isPlaying ? (this.step % 4 === 0 ? 0.92 : this.step % 2 === 0 ? 0.55 : 0.3) : 0;
+    return this.lastSnapshot.energy;
   }
 
   public startSynth(trackId: HypeTrackId, onBeat?: BeatListener) {
     this.stop();
     const ctx = this.ensureContext();
     this.activeTrack = HYPE_TRACKS.find((t) => t.id === trackId) ?? HYPE_TRACKS[0];
+    this.liveBpm = this.activeTrack.bpm;
     this.beatListener = onBeat ?? null;
     this.step = 0;
     this.isPlaying = true;
+    this.isCustomPlaying = false;
     if (!ctx || !this.masterGain) return;
 
     const stepMs = (60 / this.activeTrack.bpm / 4) * 1000;
@@ -209,27 +317,110 @@ class HypeMusicEngine {
   public startCustom(onBeat?: BeatListener): boolean {
     if (!this.customAudioEl || !this.customObjectUrl) return false;
     this.stop();
-    this.ensureContext();
+    this.unlock();
     this.beatListener = onBeat ?? null;
     this.isPlaying = true;
+    this.isCustomPlaying = true;
+    this.bassHistory = [];
+    this.kickIntervals = [];
+    this.lastKickAt = 0;
     this.customAudioEl.currentTime = 0;
     this.customAudioEl.muted = this.muted;
     void this.customAudioEl.play().catch(() => {});
 
-    let prevEnergy = 0;
     let fakeStep = 0;
+    let lastDropAt = 0;
     this.timerId = window.setInterval(() => {
       if (!this.isPlaying) return;
-      const e = this.getLiveEnergy();
-      const isKick = e > 0.62 && e - prevEnergy > 0.14;
-      prevEnergy = e * 0.7 + prevEnergy * 0.3;
-      this.beatListener?.(fakeStep++ % 16, isKick, e > 0.84, e);
-    }, 85);
+      const now = performance.now();
+      let bass = 0;
+      let mid = 0;
+      let treble = 0;
+      const bins: number[] = Array(16).fill(0);
+
+      if (this.analyser && this.freqBins && !this.customAudioEl?.paused) {
+        this.analyser.getByteFrequencyData(this.freqBins);
+        const count = this.freqBins.length;
+        // Compute 16 clean visualizer bands
+        const bandSize = Math.max(1, Math.floor(count / 16));
+        for (let b = 0; b < 16; b++) {
+          let sum = 0;
+          const start = b * bandSize;
+          for (let j = 0; j < bandSize; j++) sum += this.freqBins[start + j] ?? 0;
+          bins[b] = Math.min(1, sum / (bandSize * 255));
+        }
+        // Bass = lowest 6 bins (kick drum + sub), Mid = 6..20, Treble = 20..44
+        let bSum = 0;
+        for (let i = 0; i < Math.min(6, count); i++) bSum += this.freqBins[i] ?? 0;
+        bass = bSum / (Math.min(6, count) * 255);
+
+        let mSum = 0;
+        const mEnd = Math.min(20, count);
+        for (let i = 6; i < mEnd; i++) mSum += this.freqBins[i] ?? 0;
+        mid = mEnd > 6 ? mSum / ((mEnd - 6) * 255) : bass * 0.7;
+
+        let tSum = 0;
+        const tEnd = Math.min(44, count);
+        for (let i = 20; i < tEnd; i++) tSum += this.freqBins[i] ?? 0;
+        treble = tEnd > 20 ? tSum / ((tEnd - 20) * 255) : mid * 0.6;
+      }
+
+      const energy = Math.min(1, bass * 0.6 + mid * 0.28 + treble * 0.12);
+
+      // Adaptive rolling-window kick drum detection
+      this.bassHistory.push(bass);
+      if (this.bassHistory.length > 36) this.bassHistory.shift();
+      const avgBass =
+        this.bassHistory.reduce((acc, v) => acc + v, 0) / Math.max(1, this.bassHistory.length);
+      const minGapMs = 240; // supports up to ~250 BPM double-kicks safely
+      const isKick =
+        bass > 0.26 &&
+        bass > avgBass * 1.24 + 0.04 &&
+        now - this.lastKickAt > minGapMs;
+
+      if (isKick) {
+        if (this.lastKickAt > 0) {
+          const dt = now - this.lastKickAt;
+          if (dt >= 290 && dt <= 1100) {
+            this.kickIntervals.push(dt);
+            if (this.kickIntervals.length > 8) this.kickIntervals.shift();
+            const avgMs =
+              this.kickIntervals.reduce((a, v) => a + v, 0) / this.kickIntervals.length;
+            const est = Math.round(60000 / avgMs);
+            if (est >= 68 && est <= 195) {
+              this.liveBpm = Math.round(this.liveBpm * 0.55 + est * 0.45);
+            }
+          }
+        }
+        this.lastKickAt = now;
+        fakeStep = (fakeStep + 1) % 16;
+      }
+
+      const isDrop = isKick && bass > 0.66 && bass > avgBass * 1.38 && now - lastDropAt > 1200;
+      if (isDrop) lastDropAt = now;
+
+      this.beatListener?.(fakeStep, isKick, isDrop, energy);
+      this.emitSnapshot({
+        step: fakeStep,
+        bass,
+        mid,
+        treble,
+        energy,
+        isKick,
+        isDrop,
+        bpm: this.liveBpm,
+        bins,
+        trackName: this.customName,
+        isCustom: true,
+        isPlaying: true,
+      });
+    }, 32);
     return true;
   }
 
   public stop() {
     this.isPlaying = false;
+    this.isCustomPlaying = false;
     if (this.timerId !== null) {
       window.clearInterval(this.timerId);
       this.timerId = null;
@@ -238,6 +429,17 @@ class HypeMusicEngine {
       this.customAudioEl.pause();
     }
     this.beatListener = null;
+    this.emitSnapshot({
+      ...this.lastSnapshot,
+      bass: 0,
+      mid: 0,
+      treble: 0,
+      energy: 0,
+      isKick: false,
+      isDrop: false,
+      bins: Array(16).fill(0),
+      isPlaying: false,
+    });
   }
 
   private playStep(ctx: AudioContext, dest: GainNode) {
@@ -345,7 +547,29 @@ class HypeMusicEngine {
       osc.stop(now + 0.17);
     }
 
-    this.beatListener?.(s, isKick, isDrop, isKick ? 0.95 : isSnare ? 0.72 : 0.38);
+    const intensity = isKick ? 0.96 : isSnare ? 0.72 : isHat ? 0.42 : 0.28;
+    const synthBins = Array.from({ length: 16 }, (_, i) => {
+      const lowBoost = i < 4 && isKick ? 0.92 : 0;
+      const midBoost = i >= 4 && i < 11 && isSnare ? 0.75 : 0;
+      const hiBoost = i >= 11 && isHat ? 0.62 : 0;
+      const wave = 0.22 + 0.35 * Math.abs(Math.sin(this.step * 0.8 + i * 0.55));
+      return Math.min(1, Math.max(wave * intensity, lowBoost, midBoost, hiBoost));
+    });
+    this.beatListener?.(s, isKick, isDrop, intensity);
+    this.emitSnapshot({
+      step: s,
+      bass: isKick ? 0.92 : 0.32,
+      mid: isSnare ? 0.8 : 0.35,
+      treble: isHat ? 0.68 : 0.25,
+      energy: intensity,
+      isKick,
+      isDrop,
+      bpm: tr.bpm,
+      bins: synthBins,
+      trackName: tr.name,
+      isCustom: false,
+      isPlaying: true,
+    });
     this.step += 1;
   }
 }

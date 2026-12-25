@@ -175,7 +175,19 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
     spawnBurst(450, 210, p.color, 26);
     spawnBurst(450, 210, r.color, 22);
     spawnCrack(450, p.color, 240);
-    hypeMusic.startSynth('shibuya');
+    if (hypeMusic.hasCustomAudio()) {
+      hypeMusic.startCustom((_s, isKick, isDrop) => {
+        if (isKick && phaseRef.current === 'CLASHING') {
+          shakeRef.current = Math.max(shakeRef.current, isDrop ? 16 : 8);
+          if (isDrop) {
+            const seamX = 90 + (balRef.current / 100) * 720;
+            spawnShock(seamX, 200, p.color, 260);
+          }
+        }
+      });
+    } else {
+      hypeMusic.startSynth('shibuya');
+    }
     arcadeSfx.transform();
   }, [spawnBurst, spawnCrack, spawnShock]);
 

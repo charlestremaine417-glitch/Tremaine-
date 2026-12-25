@@ -181,7 +181,19 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     const r = getRival();
     pulseEventRef.current.push({ color: p.color, x: -3.5, scale: 14, crack: true });
     pulseEventRef.current.push({ color: r.color, x: 3.5, scale: 14, crack: true });
-    hypeMusic.startSynth('domain-symphony');
+    if (hypeMusic.hasCustomAudio()) {
+      hypeMusic.startCustom((_s, isKick, isDrop) => {
+        if (isKick && phaseRef.current === 'CLASHING') {
+          shakeRef.current = Math.max(shakeRef.current, isDrop ? 0.85 : 0.42);
+          if (isDrop) {
+            const sx = THREE.MathUtils.lerp(-6, 6, balRef.current / 100);
+            pulseEventRef.current.push({ color: p.color, x: sx, scale: 11 });
+          }
+        }
+      });
+    } else {
+      hypeMusic.startSynth('domain-symphony');
+    }
     arcadeSfx.transform();
   }, []);
 

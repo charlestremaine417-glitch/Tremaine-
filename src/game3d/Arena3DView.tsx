@@ -31,6 +31,7 @@ import { DynamicJoystick, JoystickVector } from '../components/DynamicJoystick';
 import { FighterPortrait } from '../components/FighterPortrait';
 import { PauseMenuModal } from '../components/PauseMenuModal';
 import { SuperUltCinematic, SuperUltCinematicData } from '../components/SuperUltCinematic';
+import { BeatReactiveOverlay } from '../components/BeatReactiveOverlay';
 import { soundEngine } from '../game/audio';
 import { HypeTrackId, hypeMusic } from '../game/hypeMusic';
 import { CHARACTER_LIST, CHARACTERS, MAHORAGA_MOVES } from '../game/characters';
@@ -356,7 +357,7 @@ export function Arena3DView({
   const lockedTargetIdRef = useRef<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
-  const [musicVolume, setMusicVolume] = useState(0.26);
+  const [musicVolume, setMusicVolume] = useState(0.55);
   const [musicTrack, setMusicTrack] = useState<HypeTrackId>('special-grade');
   const [showPauseMenu, setShowPauseMenu] = useState(false);
   const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
@@ -365,10 +366,16 @@ export function Arena3DView({
   const [showCharSwitch, setShowCharSwitch] = useState(false);
   const [showChat, setShowChat] = useState(false);
 
-  // Sync hype music with 3D Shibuya arena
+  // Sync mute & volume without restarting the track
   useEffect(() => {
     hypeMusic.setMuted(musicMuted);
     hypeMusic.setVolume(musicVolume);
+    if (!musicMuted) hypeMusic.unlock();
+  }, [musicMuted, musicVolume]);
+
+  // Sync hype music with 3D Shibuya arena
+  useEffect(() => {
+    hypeMusic.unlock();
     if (hypeMusic.getCustomAudioName()) {
       hypeMusic.startCustom();
     } else {
@@ -377,7 +384,7 @@ export function Arena3DView({
     return () => {
       hypeMusic.stop();
     };
-  }, [musicMuted, musicVolume, musicTrack]);
+  }, [musicTrack]);
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [callout, setCallout] = useState<{ text: string; color: string } | null>(null);
@@ -3885,6 +3892,11 @@ export function Arena3DView({
             }
           }
         }}
+      />
+
+      <BeatReactiveOverlay
+        accentColor="#38bdf8"
+        secondaryColor="#a855f7"
       />
 
       {superUltCine && (
