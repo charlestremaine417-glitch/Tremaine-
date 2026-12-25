@@ -73,6 +73,9 @@ interface CharacterSelectProps {
   onOpenAI: (mode?: 'build' | 'coach') => void;
   onOpenLeaderboard?: () => void;
   onOpenSignIn?: () => void;
+  onOpenGiftRedeem?: () => void;
+  onOpenAdminGifts?: () => void;
+  hasOwnerSession?: boolean;
   isCloudSignedIn?: boolean;
   economy?: EconomyState;
   partnerChar?: CharacterId;
@@ -183,6 +186,9 @@ export function CharacterSelect({
   onOpenAI,
   onOpenLeaderboard,
   onOpenSignIn,
+  onOpenGiftRedeem,
+  onOpenAdminGifts,
+  hasOwnerSession = false,
   isCloudSignedIn = false,
   economy = DEFAULT_ECONOMY,
   partnerChar = 'yuji',
@@ -486,6 +492,16 @@ export function CharacterSelect({
                 {isCloudSignedIn ? <Cloud className="h-3.5 w-3.5" /> : <Trophy className="h-3.5 w-3.5" />}
                 {isCloudSignedIn ? 'Ranks · Synced' : 'Ranks'}
               </button>
+              {(economy.ownerUnlocked || hasOwnerSession) && onOpenAdminGifts && (
+                <button
+                  type="button"
+                  onClick={onOpenAdminGifts}
+                  className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-amber-400/60 bg-amber-500/20 px-3 py-2 text-xs font-black text-amber-200 transition-colors hover:bg-amber-500/30 cursor-pointer"
+                >
+                  <Gift className="h-3.5 w-3.5" />
+                  Gift Admin
+                </button>
+              )}
               {!isCloudSignedIn && onOpenSignIn && (
                 <button
                   type="button"
@@ -716,7 +732,9 @@ export function CharacterSelect({
                       type="button"
                       onClick={() => {
                         if (!unlocked) {
-                          if (price === 'ranked-exclusive' || price === 'owner-exclusive') {
+                          if (price === 'owner-exclusive') {
+                            onOpenGiftRedeem?.();
+                          } else if (price === 'ranked-exclusive') {
                             onOpenRanked?.();
                           } else {
                             onOpenGacha?.('shop');
@@ -804,7 +822,7 @@ export function CharacterSelect({
                         >
                           {!unlocked
                             ? price === 'owner-exclusive'
-                              ? 'Game Owner Exclusive'
+                              ? 'Owner / Gift Code'
                               : price === 'ranked-exclusive'
                               ? 'Top Rank Unlock'
                               : 'Buy in Shop'

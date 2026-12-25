@@ -1,4 +1,6 @@
 import express from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
 import { createServer } from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -157,6 +159,8 @@ const CHARACTER_HP: Record<string, number> = {
   geto: 580,
   yorozu: 575,
   kusakabe: 590,
+  meguna: 680,
+  admin: 999,
 };
 
 // Coordinates mirror src/game3d/shibuyaMap3d.ts destructible Shibuya props & building chunks
@@ -1060,7 +1064,323 @@ setInterval(() => {
 
 async function start() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '64kb' }));
+
+  // ── Owner Auth & Admin Gift Code Store (zero plaintext passwords) ──
+  interface GiftCodeRecord {
+    id: string;
+    code: string;
+    label: string;
+    maxUses: number; // 0 = unlimited
+    usesRemaining: number; // ignored when maxUses === 0
+    usesCount: number;
+    bonusCoins: number;
+    revoked: boolean;
+    createdAt: string;
+    redeemedBy: Array<{ name: string; at: string }>;
+  }
+  interface AdminStoreData {
+    ownerSalt: string | null;
+    ownerHash: string | null;
+    gifts: GiftCodeRecord[];
+  }
+
+  const ADMIN_DATA_DIR = path.resolve(__dirname, '.data');
+  const ADMIN_DATA_FILE = path.resolve(ADMIN_DATA_DIR, 'admin_state.json');
+  const SESSION_SECRET = process.env.ADMIN_SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+  const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+  const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+  function loadAdminStore(): AdminStoreData {
+    try {
+      if (!ADMIN_DATA_FILE.startsWith(ADMIN_DATA_DIR + path.sep)) {
+        return { ownerSalt: null, ownerHash: null, gifts: [] };
+      }
+      if (!fs.existsSync(ADMIN_DATA_FILE)) {
+        return { ownerSalt: null, ownerHash: null, gifts: [] };
+      }
+      const raw = JSON.parse(fs.readFileSync(ADMIN_DATA_FILE, 'utf8')) as Partial<AdminStoreData>;
+      return {
+        ownerSalt: typeof raw.ownerSalt === 'string' ? raw.ownerSalt : null,
+        ownerHash: typeof raw.ownerHash === 'string' ? raw.ownerHash : null,
+        gifts: Array.isArray(raw.gifts) ? raw.gifts.filter((g) => g && typeof g.code === 'string' && typeof g.id === 'string') : [],
+      };
+    } catch {
+      return { ownerSalt: null, ownerHash: null, gifts: [] };
+    }
+  }
+
+  const adminStore: AdminStoreData = loadAdminStore();
+
+  function saveAdminStore(): void {
+    try {
+      if (!ADMIN_DATA_FILE.startsWith(ADMIN_DATA_DIR + path.sep)) return;
+      fs.mkdirSync(ADMIN_DATA_DIR, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(ADMIN_DATA_FILE, JSON.stringify(adminStore, null, 2), { encoding: 'utf8', mode: 0o600 });
+    } catch (err) {
+      console.error('[admin-store] failed to save state:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  function hashPassword(password: string, saltHex: string): Buffer {
+    return crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), 32);
+  }
+
+  function verifyAgainstScrypt(password: string, saltHex: string, hashHex: string): boolean {
+    try {
+      const expected = Buffer.from(hashHex, 'hex');
+      const actual = hashPassword(password, saltHex);
+      if (expected.length !== actual.length) return false;
+      return crypto.timingSafeEqual(expected, actual);
+    } catch {
+      return false;
+    }
+  }
+
+  function verifyAgainstEnvPasscode(password: string, envPasscode: string): boolean {
+    const a = crypto.createHash('sha256').update(password, 'utf8').digest();
+    const b = crypto.createHash('sha256').update(envPasscode, 'utf8').digest();
+    return crypto.timingSafeEqual(a, b);
+  }
+
+  function getEnvAdminPasscode(): string {
+    return (process.env.ADMIN_PASSCODE || '').trim();
+  }
+
+  function signOwnerToken(): string {
+    const payload = Buffer.from(
+      JSON.stringify({ sub: 'owner', exp: Date.now() + SESSION_TTL_MS }),
+      'utf8'
+    ).toString('base64url');
+    const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+  }
+
+  function verifyOwnerToken(authHeader: string | undefined): boolean {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
+    const token = authHeader.slice(7).trim();
+    const parts = token.split('.');
+    if (parts.length !== 2) return false;
+    const [payload, sig] = parts;
+    if (!payload || !sig) return false;
+    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+    try {
+      const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { sub?: string; exp?: number };
+      return decoded.sub === 'owner' && typeof decoded.exp === 'number' && decoded.exp > Date.now();
+    } catch {
+      return false;
+    }
+  }
+
+  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  function checkRateLimit(bucketKey: string, maxHits: number, windowMs: number): boolean {
+    const now = Date.now();
+    const existing = rateBuckets.get(bucketKey);
+    if (!existing || existing.resetAt <= now) {
+      rateBuckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (existing.count >= maxHits) return false;
+    existing.count += 1;
+    return true;
+  }
+
+  function getClientKey(req: express.Request): string {
+    const fwd = req.headers['x-forwarded-for'];
+    const raw = typeof fwd === 'string' ? fwd.split(',')[0].trim() : req.socket.remoteAddress || 'unknown';
+    return raw.slice(0, 64);
+  }
+
+  function generateGiftCode(): string {
+    const chunk = (len: number) => {
+      let out = '';
+      for (let i = 0; i < len; i++) out += CODE_ALPHABET[crypto.randomInt(0, CODE_ALPHABET.length)];
+      return out;
+    };
+    return `ADM-${chunk(4)}-${chunk(4)}`;
+  }
+
+  function requireOwnerAuth(req: express.Request, res: express.Response, next: express.NextFunction): void {
+    if (!verifyOwnerToken(req.headers.authorization)) {
+      res.status(401).json({ error: 'Owner sign-in required. Please enter your owner password.' });
+      return;
+    }
+    next();
+  }
+
+  app.get('/api/admin/status', (req, res) => {
+    const envSet = Boolean(getEnvAdminPasscode());
+    const hasClaimed = Boolean(adminStore.ownerHash && adminStore.ownerSalt);
+    res.json({
+      needsSetup: !envSet && !hasClaimed,
+      usingEnvPasscode: envSet,
+      authenticated: verifyOwnerToken(req.headers.authorization),
+    });
+  });
+
+  app.post('/api/admin/setup', (req, res) => {
+    const ip = getClientKey(req);
+    if (!checkRateLimit(`setup:${ip}`, 8, 5 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+      return;
+    }
+    if (getEnvAdminPasscode()) {
+      res.status(409).json({ error: 'Owner password is already configured in server settings.' });
+      return;
+    }
+    if (adminStore.ownerHash && adminStore.ownerSalt) {
+      res.status(409).json({ error: 'Owner password has already been claimed. Please sign in.' });
+      return;
+    }
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
+      return;
+    }
+    const saltHex = crypto.randomBytes(16).toString('hex');
+    const hashHex = hashPassword(password, saltHex).toString('hex');
+    adminStore.ownerSalt = saltHex;
+    adminStore.ownerHash = hashHex;
+    saveAdminStore();
+    res.status(201).json({ token: signOwnerToken(), role: 'owner' });
+  });
+
+  app.post('/api/admin/login', (req, res) => {
+    const ip = getClientKey(req);
+    if (!checkRateLimit(`login:${ip}`, 10, 5 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many failed attempts. Please wait a few minutes.' });
+      return;
+    }
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!password || password.length > 128) {
+      res.status(400).json({ error: 'Enter your owner password.' });
+      return;
+    }
+    const envPass = getEnvAdminPasscode();
+    let ok = false;
+    if (envPass) {
+      ok = verifyAgainstEnvPasscode(password, envPass);
+    } else if (adminStore.ownerHash && adminStore.ownerSalt) {
+      ok = verifyAgainstScrypt(password, adminStore.ownerSalt, adminStore.ownerHash);
+    } else {
+      res.status(409).json({ error: 'Owner password is not set yet. Complete setup first.' });
+      return;
+    }
+    if (!ok) {
+      res.status(401).json({ error: 'Incorrect owner password.' });
+      return;
+    }
+    res.json({ token: signOwnerToken(), role: 'owner' });
+  });
+
+  app.get('/api/admin/gifts', requireOwnerAuth, (_req, res) => {
+    res.json({ gifts: adminStore.gifts.slice().reverse() });
+  });
+
+  app.post('/api/admin/gifts', requireOwnerAuth, (req, res) => {
+    const rawLabel = typeof req.body?.label === 'string' ? req.body.label.trim() : '';
+    const label = rawLabel.slice(0, 32) || 'Friend Gift';
+    const rawMaxUses = Number(req.body?.maxUses);
+    const maxUses = Number.isFinite(rawMaxUses) ? Math.max(0, Math.min(100, Math.floor(rawMaxUses))) : 1;
+    const rawBonusCoins = Number(req.body?.bonusCoins);
+    const bonusCoins = Number.isFinite(rawBonusCoins)
+      ? Math.max(0, Math.min(100000, Math.floor(rawBonusCoins)))
+      : 0;
+
+    let code = generateGiftCode();
+    let tries = 0;
+    while (adminStore.gifts.some((g) => g.code === code) && tries < 10) {
+      code = generateGiftCode();
+      tries += 1;
+    }
+
+    const record: GiftCodeRecord = {
+      id: `gift-${crypto.randomBytes(6).toString('hex')}`,
+      code,
+      label,
+      maxUses,
+      usesRemaining: maxUses,
+      usesCount: 0,
+      bonusCoins,
+      revoked: false,
+      createdAt: new Date().toISOString(),
+      redeemedBy: [],
+    };
+    adminStore.gifts.push(record);
+    if (adminStore.gifts.length > 200) {
+      adminStore.gifts.splice(0, adminStore.gifts.length - 200);
+    }
+    saveAdminStore();
+    res.status(201).json({ gift: record });
+  });
+
+  app.delete('/api/admin/gifts/:id', requireOwnerAuth, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) {
+      res.status(400).json({ error: 'Invalid gift code ID.' });
+      return;
+    }
+    const target = adminStore.gifts.find((g) => g.id === id);
+    if (!target) {
+      res.status(404).json({ error: 'Gift code not found.' });
+      return;
+    }
+    target.revoked = true;
+    saveAdminStore();
+    res.json({ ok: true, id });
+  });
+
+  app.post('/api/gifts/redeem', (req, res) => {
+    const ip = getClientKey(req);
+    if (!checkRateLimit(`redeem:${ip}`, 15, 5 * 60 * 1000)) {
+      res.status(429).json({ error: 'Too many code attempts. Please wait a moment.' });
+      return;
+    }
+    const normalized = typeof req.body?.code === 'string'
+      ? req.body.code.trim().toUpperCase().replace(/\s+/g, '')
+      : '';
+    if (!normalized || normalized.length < 4 || normalized.length > 32) {
+      res.status(400).json({ error: 'Enter a valid gift code (example: ADM-XXXX-XXXX).' });
+      return;
+    }
+    const playerNameRaw = typeof req.body?.playerName === 'string' ? req.body.playerName.trim() : '';
+    const redeemer = playerNameRaw.slice(0, 24) || 'Player';
+
+    const record = adminStore.gifts.find((g) => g.code.toUpperCase() === normalized);
+    if (!record) {
+      res.status(404).json({ error: 'Gift code not found. Double-check the letters and dashes.' });
+      return;
+    }
+    if (record.revoked) {
+      res.status(410).json({ error: 'That gift code has been revoked by the owner.' });
+      return;
+    }
+    if (record.maxUses > 0 && record.usesRemaining <= 0) {
+      res.status(409).json({ error: 'That gift code has already been used up.' });
+      return;
+    }
+
+    if (record.maxUses > 0) {
+      record.usesRemaining = Math.max(0, record.usesRemaining - 1);
+    }
+    record.usesCount += 1;
+    record.redeemedBy.push({ name: redeemer, at: new Date().toISOString() });
+    if (record.redeemedBy.length > 50) {
+      record.redeemedBy.splice(0, record.redeemedBy.length - 50);
+    }
+    saveAdminStore();
+
+    res.json({
+      ok: true,
+      grantAdmin: true,
+      grantTitle: 'gifted-admin',
+      label: record.label,
+      bonusCoins: record.bonusCoins,
+    });
+  });
 
   app.get('/api/servers', (_req, res) => {
     const list = Array.from(rooms.values())

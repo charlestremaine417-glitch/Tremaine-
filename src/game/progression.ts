@@ -37,6 +37,7 @@ export interface PlayerProgressStats {
   activeTitleId?: string;
   rankedChampionUnlocked?: boolean;
   ownerAdmin?: boolean;
+  giftedAdmin?: boolean;
 }
 
 export const DEFAULT_PROGRESS_STATS: PlayerProgressStats = {
@@ -133,6 +134,13 @@ export const FIGHTER_TITLES: FighterTitleDef[] = [
     color: '#facc15',
     requirement: 'Exclusive to the creator of Shibuya Shenanigans',
     unlocked: (s) => Boolean(s.ownerAdmin),
+  },
+  {
+    id: 'gifted-admin',
+    label: 'ADMIN · GIFTED',
+    color: '#fb923c',
+    requirement: 'Gifted the ADMIN fighter by the Game Owner',
+    unlocked: (s) => Boolean(s.giftedAdmin || s.ownerAdmin),
   },
 ];
 

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { Volume2, VolumeX, Pause, Play, RotateCcw, Users, BookOpen, Zap, X, Gamepad2, Swords, Music, Crown } from 'lucide-react';
+import { AdminGiftModal } from './components/AdminGiftModal';
 import { CharacterSelect } from './components/CharacterSelect';
 import { CreatorStudioModal } from './components/CreatorStudioModal';
 import { FighterPortrait } from './components/FighterPortrait';
 import { GachaSpinModal } from './components/GachaSpinModal';
 import { HotbarHUD } from './components/HotbarHUD';
-import { InGameSignInModal } from './components/InGameSignInModal';
+import { InGameSignInModal, SignInTab } from './components/InGameSignInModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { RankedModal } from './components/RankedModal';
@@ -25,6 +26,7 @@ import {
 } from './game/cloudSync';
 import {
   EconomyState,
+  applyGiftedAdmin,
   applyOwnerPrivilege,
   applyRankedOutcome,
   getCosmeticById,
@@ -152,6 +154,9 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [authError, setAuthError] = useState<string | null>(null);
   const [showSignIn, setShowSignIn] = useState(false);
+  const [signInInitialTab, setSignInInitialTab] = useState<SignInTab>('owner');
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [showAdminGifts, setShowAdminGifts] = useState(false);
   const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
   const handleSuperUltComplete = useCallback(() => setSuperUltCine(null), []);
   const lastSuperUltIdRef = useRef(0);
@@ -376,10 +381,57 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openSignInModal = useCallback(() => {
+  const openSignInModal = useCallback((initialTab: SignInTab = 'owner') => {
     setAuthError(null);
+    setSignInInitialTab(initialTab);
     setShowSignIn(true);
   }, []);
+
+  const handleOwnerAuthenticated = useCallback((token: string) => {
+    setAdminToken(token);
+    setAuthError(null);
+    const elevated = applyOwnerPrivilege(
+      economyRef.current,
+      CHARACTER_LIST.map((c) => c.id)
+    );
+    updateEconomy(elevated);
+    setStats((prev) => {
+      const next: PlayerProgressStats = {
+        ...prev,
+        ownerAdmin: true,
+        rankedChampionUnlocked: true,
+        activeTitleId: 'owner-admin',
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    setSelectedCustomP1Id(null);
+    setP1Char('admin');
+  }, [updateEconomy]);
+
+  const handleGiftRedeemed = useCallback((bonusCoins: number) => {
+    const nextEcon = applyGiftedAdmin(economyRef.current, bonusCoins);
+    updateEconomy(nextEcon);
+    setStats((prev) => {
+      const next: PlayerProgressStats = {
+        ...prev,
+        giftedAdmin: true,
+        activeTitleId: prev.ownerAdmin ? prev.activeTitleId : 'gifted-admin',
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    setSelectedCustomP1Id(null);
+    setP1Char('admin');
+  }, [updateEconomy]);
 
   const handleCloudSignOut = useCallback(async () => {
     try {
@@ -1035,7 +1087,10 @@ export default function App() {
           }}
           onOpenAI={(m = 'build') => setAiState({ open: true, mode: m })}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
-          onOpenSignIn={openSignInModal}
+          onOpenSignIn={() => openSignInModal('owner')}
+          onOpenGiftRedeem={() => openSignInModal('gift')}
+          onOpenAdminGifts={() => setShowAdminGifts(true)}
+          hasOwnerSession={Boolean(adminToken)}
           isCloudSignedIn={Boolean(cloudUser)}
           economy={economy}
           partnerChar={partnerChar}
@@ -1085,7 +1140,7 @@ export default function App() {
               setShowRanked(false);
               setCreatorState({ open: true, tab: 'character', fighterId: null });
             }}
-            onOwnerSignIn={openSignInModal}
+            onOwnerSignIn={() => openSignInModal('owner')}
             authError={authError}
             onClose={() => setShowRanked(false)}
           />
@@ -1095,16 +1150,30 @@ export default function App() {
             user={cloudUser}
             syncStatus={syncStatus}
             authError={authError}
-            onSignIn={openSignInModal}
+            onSignIn={() => openSignInModal('account')}
             onSignOut={() => void handleCloudSignOut()}
             onSyncNow={handleManualSync}
             onClose={() => setShowLeaderboard(false)}
           />
         )}
+        {showAdminGifts && (
+          <AdminGiftModal
+            adminToken={adminToken}
+            onRequestOwnerSignIn={() => {
+              setShowAdminGifts(false);
+              openSignInModal('owner');
+            }}
+            onClose={() => setShowAdminGifts(false)}
+          />
+        )}
         {showSignIn && (
           <InGameSignInModal
             defaultPlayerName={playerName}
+            initialTab={signInInitialTab}
             initialError={authError}
+            adminToken={adminToken}
+            onOwnerAuthenticated={handleOwnerAuthenticated}
+            onGiftRedeemed={handleGiftRedeemed}
             onSuccess={(displayName) => {
               setAuthError(null);
               if (displayName && displayName.trim()) {

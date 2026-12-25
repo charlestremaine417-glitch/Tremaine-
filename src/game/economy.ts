@@ -112,6 +112,7 @@ export interface EconomyState {
   rankedLosses3d: number;
   rankedChampionClaimed: boolean;
   ownerUnlocked?: boolean;
+  adminGifted?: boolean;
   customVouchers: number;
   totalSpins: number;
 }
@@ -148,7 +149,7 @@ export function loadEconomyState(): EconomyState {
       ...(Array.isArray(p.unlockedFighters) ? p.unlockedFighters : []),
     ]);
     if (p.rankedChampionClaimed) unlockedSet.add('meguna');
-    if (p.ownerUnlocked) unlockedSet.add('admin');
+    if (p.ownerUnlocked || p.adminGifted) unlockedSet.add('admin');
     return {
       coins: typeof p.coins === 'number' && Number.isFinite(p.coins) ? Math.max(0, Math.round(p.coins)) : 250,
       unlockedFighters: Array.from(unlockedSet),
@@ -165,6 +166,7 @@ export function loadEconomyState(): EconomyState {
       rankedLosses3d: Math.max(0, Number(p.rankedLosses3d) || 0),
       rankedChampionClaimed: Boolean(p.rankedChampionClaimed),
       ownerUnlocked: Boolean(p.ownerUnlocked),
+      adminGifted: Boolean(p.adminGifted),
       customVouchers: Math.max(0, Number(p.customVouchers) || 0),
       totalSpins: Math.max(0, Number(p.totalSpins) || 0),
     };
@@ -212,8 +214,20 @@ export function getNextRankTier(elo: number): RankTier | null {
 
 export function isFighterUnlocked(econ: EconomyState, id: CharacterId): boolean {
   if (id === 'gojo' || id === 'yuji' || id === 'meguna') return true;
-  if (id === 'admin') return Boolean(econ.ownerUnlocked);
+  if (id === 'admin') return Boolean(econ.ownerUnlocked || econ.adminGifted);
   return Boolean(econ.ownerUnlocked) || econ.unlockedFighters.includes(id);
+}
+
+export function applyGiftedAdmin(econ: EconomyState, bonusCoins = 0): EconomyState {
+  const safeBonus = Number.isFinite(bonusCoins) ? Math.max(0, Math.round(bonusCoins)) : 0;
+  const next: EconomyState = {
+    ...econ,
+    adminGifted: true,
+    coins: econ.coins + safeBonus,
+    unlockedFighters: Array.from(new Set<CharacterId>([...econ.unlockedFighters, 'admin'])),
+  };
+  saveEconomyState(next);
+  return next;
 }
 
 export function applyOwnerPrivilege(econ: EconomyState, allFighterIds: CharacterId[]): EconomyState {
