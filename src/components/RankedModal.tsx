@@ -50,7 +50,7 @@ export function RankedModal({
     {
       name: economy.ownerUnlocked ? `${playerName || 'Owner'} (OWNER · YOU)` : `${playerName || 'You'} (YOU)`,
       elo: bestElo,
-      fighter: economy.ownerUnlocked ? 'admin' : economy.rankedChampionClaimed ? 'meguna' : 'gojo',
+      fighter: economy.ownerUnlocked ? 'admin' : economy.rankedChampionClaimed ? 'heian_sukuna' : 'gojo',
       title: economy.ownerUnlocked ? 'GAME OWNER · ADMIN' : getRankTier(bestElo).label,
       isYou: true,
     },
@@ -77,7 +77,7 @@ export function RankedModal({
                 RANKED PVP · 2D & 3D LADDER
               </h2>
               <p className="mt-1 text-[11px] text-slate-400">
-                Climb to <strong className="text-rose-300">{TOP_RANK_ELO} ELO (#1 King of Curses)</strong> to unlock Meguna + all Champion prizes!
+                Climb to <strong className="text-rose-300">{TOP_RANK_ELO} ELO (#1 King of Curses)</strong> to unlock Heian Era Sukuna + all Champion prizes!
               </p>
             </div>
           </div>
@@ -195,22 +195,39 @@ export function RankedModal({
                 </button>
               )}
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-              <div className="flex items-center gap-1.5 rounded-lg bg-black/45 px-2.5 py-2 font-bold text-purple-200">
-                <Sparkles className="h-3.5 w-3.5 text-purple-400 shrink-0" />
-                Meguna Unlocked
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative h-24 w-32 shrink-0 overflow-hidden rounded-xl border border-amber-400/60 bg-slate-950 shadow-lg shadow-rose-950/60">
+                <img
+                  src="/src/assets/images/char_heian_sukuna_1798239026887.jpg"
+                  alt="Heian Era Sukuna"
+                  className="h-full w-full object-cover object-[50%_18%]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
+                <div className="absolute bottom-1 left-1.5 right-1.5 truncate text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  Heian Sukuna
+                </div>
               </div>
-              <div className="flex items-center gap-1.5 rounded-lg bg-black/45 px-2.5 py-2 font-bold text-rose-200">
-                <Crown className="h-3.5 w-3.5 text-rose-400 shrink-0" />
-                #1 King Title
-              </div>
-              <div className="flex items-center gap-1.5 rounded-lg bg-black/45 px-2.5 py-2 font-bold text-sky-200">
-                <Wrench className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-                Custom Character
-              </div>
-              <div className="flex items-center gap-1.5 rounded-lg bg-black/45 px-2.5 py-2 font-bold text-amber-200">
-                <Coins className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                +2,500 Spin Coins
+              <div className="grid flex-1 grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-black/50 px-2.5 py-2 font-black text-amber-200">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  Heian Era Sukuna
+                </div>
+                <div className="flex items-center gap-1.5 rounded-lg bg-black/45 px-2.5 py-2 font-bold text-purple-200">
+                  <Sparkles className="h-3.5 w-3.5 text-purple-400 shrink-0" />
+                  Meguna Unlocked
+                </div>
+                <div className="flex items-center gap-1.5 rounded-lg bg-black/45 px-2.5 py-2 font-bold text-rose-200">
+                  <Crown className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+                  #1 King Title
+                </div>
+                <div className="flex items-center gap-1.5 rounded-lg bg-black/45 px-2.5 py-2 font-bold text-sky-200">
+                  <Wrench className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  Custom Character
+                </div>
+                <div className="flex items-center gap-1.5 rounded-lg bg-black/45 px-2.5 py-2 font-bold text-amber-200 col-span-2 sm:col-span-2">
+                  <Coins className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  +2,500 Spin Coins
+                </div>
               </div>
             </div>
           </div>

@@ -7,6 +7,7 @@ export type SignInTab = 'owner' | 'gift' | 'account';
 interface InGameSignInModalProps {
   defaultPlayerName?: string;
   initialTab?: SignInTab;
+  showOwnerTab?: boolean;
   initialError?: string | null;
   adminToken?: string | null;
   onOwnerAuthenticated: (token: string) => void;
@@ -17,7 +18,8 @@ interface InGameSignInModalProps {
 
 export function InGameSignInModal({
   defaultPlayerName = '',
-  initialTab = 'owner',
+  initialTab = 'account',
+  showOwnerTab = false,
   initialError = null,
   adminToken = null,
   onOwnerAuthenticated,
@@ -25,7 +27,8 @@ export function InGameSignInModal({
   onSuccess,
   onClose,
 }: InGameSignInModalProps) {
-  const [tab, setTab] = useState<SignInTab>(initialTab);
+  const safeInitialTab: SignInTab = !showOwnerTab && initialTab === 'owner' ? 'account' : initialTab;
+  const [tab, setTab] = useState<SignInTab>(safeInitialTab);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState(defaultPlayerName);
   const [email, setEmail] = useState('');
@@ -39,6 +42,7 @@ export function InGameSignInModal({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!showOwnerTab) return;
     let active = true;
     const headers: Record<string, string> = {};
     if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
@@ -53,7 +57,7 @@ export function InGameSignInModal({
     return () => {
       active = false;
     };
-  }, [adminToken]);
+  }, [adminToken, showOwnerTab]);
 
   const handleOwnerSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -124,7 +128,7 @@ export function InGameSignInModal({
       const giftLabel = typeof data.label === 'string' ? data.label : 'Gift';
       onGiftRedeemed(bonus, giftLabel);
       setSuccessMsg(
-        `ADMIN fighter unlocked!${bonus > 0 ? ` +${bonus.toLocaleString()} bonus coins added.` : ''}`
+        `Special fighter unlocked!${bonus > 0 ? ` +${bonus.toLocaleString()} bonus coins added.` : ''}`
       );
       setGiftCode('');
       window.setTimeout(() => onClose(), 1300);
@@ -204,8 +208,8 @@ export function InGameSignInModal({
               {tab === 'owner'
                 ? 'Unlock ADMIN, #1 Ranked, and the Gift Admin panel.'
                 : tab === 'gift'
-                ? 'Enter a code from the owner to unlock the ADMIN fighter.'
-                : 'Optional cloud sync for the global leaderboard.'}
+                ? 'Enter a reward code to unlock your gift.'
+                : 'Sign in to sync saves and appear on the leaderboard.'}
             </p>
           </div>
           <button
@@ -219,22 +223,24 @@ export function InGameSignInModal({
         </div>
 
         <div className="p-5 space-y-4">
-          {/* 3-tab Switcher */}
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-950 p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setTab('owner');
-                setError(null);
-                setSuccessMsg(null);
-              }}
-              className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-bold transition-colors cursor-pointer ${
-                tab === 'owner' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Crown className="h-3.5 w-3.5" />
-              Owner
-            </button>
+          {/* Tab Switcher */}
+          <div className={`grid gap-1 rounded-lg bg-slate-950 p-1 ${showOwnerTab ? 'grid-cols-3' : 'grid-cols-2'}`}>
+            {showOwnerTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('owner');
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+                className={`flex items-center justify-center gap-1.5 rounded-md py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  tab === 'owner' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Crown className="h-3.5 w-3.5" />
+                Owner
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -343,7 +349,7 @@ export function InGameSignInModal({
             <form onSubmit={(e) => void handleGiftSubmit(e)} className="space-y-3">
               <div>
                 <label htmlFor="gift-code-input" className="mb-1 block text-xs font-semibold text-slate-300">
-                  ADMIN Gift Code
+                  Gift Code
                 </label>
                 <div className="relative">
                   <Gift className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -354,7 +360,7 @@ export function InGameSignInModal({
                     value={giftCode}
                     onChange={(e) => setGiftCode(e.target.value.toUpperCase())}
                     maxLength={24}
-                    placeholder="ADM-XXXX-XXXX"
+                    placeholder="Enter your code"
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2.5 pl-9 pr-3 font-mono text-sm uppercase tracking-wider text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
                   />
                 </div>

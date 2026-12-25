@@ -260,6 +260,12 @@ export const SUPER_AWAKENED_MOVES: Record<CharacterId, SuperMoveQuad> = {
     mv('3', 'su-meguna-mahoraga-cleave', 'Mahoraga Adaptation Rend', 'radial-slashes', 66, 4.8, 420, '#A855F7', '#EF4444', 'Adapted slash storm shattering every defense around Meguna.', { unblockable: true }),
     mv('4', 'su-meguna-shadow-fuga', 'Open: Ten Shadows Furnace', 'fuga-arrow', 112, 8.0, 960, '#F97316', '#A855F7', 'Detonates the entire Chimera Shrine with a mythic shadow arrow!', { unblockable: true }),
   ],
+  heian_sukuna: [
+    mv('1', 'su-heian-world-bisect', 'World Bisect: Sovereign', 'world-slash', 86, 4.4, 1020, '#DC2626', '#FFFFFF', 'True-form four-arm chant bisects the entire arena in pure crimson.', { unblockable: true }),
+    mv('2', 'su-heian-kamutoke-wrath', 'Kamutoke: Heavenfall Storm', 'target-swarm', 74, 4.2, 860, '#F59E0B', '#DC2626', 'Rains down blinding golden Heian lightning straight onto the rival.', { unblockable: true }),
+    mv('3', 'su-heian-cleave-tempest', 'Four-Arm Cleave Tempest', 'radial-slashes', 72, 4.6, 480, '#B91C1C', '#FDE047', 'Encircles the King of Curses in an unstoppable crimson slash hurricane.', { unblockable: true }),
+    mv('4', 'su-heian-apocalyptic-fuga', 'Open: Apocalyptic Furnace', 'fuga-arrow', 125, 7.8, 1020, '#F97316', '#FACC15', 'Incinerates the entire Malevolent Shrine in a golden solar detonation!', { unblockable: true }),
+  ],
   admin: [
     mv('1', 'su-admin-delete', 'SYSTEM DELETE', 'world-slash', 155, 2.8, 1200, '#FACC15', '#FFFFFF', 'Erases everything on the horizontal axis in radiant gold.', { unblockable: true }),
     mv('2', 'su-admin-ban-rain', 'Global Ban Storm', 'target-swarm', 140, 2.8, 1100, '#EF4444', '#FACC15', 'Rains unblockable golden bolts straight onto the challenger.', { unblockable: true }),

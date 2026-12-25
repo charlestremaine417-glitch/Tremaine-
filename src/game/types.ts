@@ -62,6 +62,7 @@ export type CharacterId =
   | 'levi'
   | 'shadow'
   | 'meguna'
+  | 'heian_sukuna'
   | 'admin';
 
 export type GameMode = 'vs-ai' | 'training' | 'local-2p' | 'boss-rush' | 'tag-2v2' | 'ranked';
@@ -217,6 +218,8 @@ export interface FighterState {
   rikaTimer: number;
   jackpotSpinTimer: number;
   mahoragaActive?: boolean;
+  heianChantStep?: number;
+  heianChantTimer?: number;
   tojiWeapon?: 'katana' | 'spear' | 'playful';
   parthenogenesisUsed?: boolean;
   burnTimer?: number;
@@ -417,6 +420,8 @@ export interface HudSnapshot {
     buffActive: boolean;
     airComboHits: number;
     mahoragaActive?: boolean;
+    heianChantStep?: number;
+    heianChantReady?: boolean;
     superAwakened?: boolean;
     superUlt?: number;
     blackHoleCharge?: number;

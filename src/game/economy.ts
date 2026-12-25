@@ -148,7 +148,10 @@ export function loadEconomyState(): EconomyState {
       'meguna',
       ...(Array.isArray(p.unlockedFighters) ? p.unlockedFighters : []),
     ]);
-    if (p.rankedChampionClaimed) unlockedSet.add('meguna');
+    if (p.rankedChampionClaimed) {
+      unlockedSet.add('meguna');
+      unlockedSet.add('heian_sukuna');
+    }
     if (p.ownerUnlocked || p.adminGifted) unlockedSet.add('admin');
     return {
       coins: typeof p.coins === 'number' && Number.isFinite(p.coins) ? Math.max(0, Math.round(p.coins)) : 250,
@@ -183,11 +186,11 @@ export function saveEconomyState(next: EconomyState): void {
   }
 }
 
-/** Price table for shop fighters — Gojo & Yuji are free starters, Meguna is #1 Ranked Exclusive, ADMIN is Owner Exclusive. */
+/** Price table for shop fighters — Gojo & Yuji are free starters, Heian Sukuna & Meguna are #1 Ranked Exclusive, ADMIN is Owner Exclusive. */
 export function getFighterPrice(id: CharacterId): number | 'ranked-exclusive' | 'owner-exclusive' | 0 {
   if (id === 'gojo' || id === 'yuji') return 0;
   if (id === 'admin') return 'owner-exclusive';
-  if (id === 'meguna') return 'ranked-exclusive';
+  if (id === 'meguna' || id === 'heian_sukuna') return 'ranked-exclusive';
   const mythicTier: CharacterId[] = ['sukuna', 'goku', 'naruto', 'luffy', 'ichigo', 'aizen', 'madara', 'broly', 'jinwoo', 'saitama'];
   const highTier: CharacterId[] = ['yuta', 'toji', 'kashimo', 'kenjaku', 'hakari', 'megumi', 'mahito', 'vegeta', 'sasuke', 'itachi', 'frieza', 'zoro', 'deku', 'tanjiro', 'meliodas'];
   const midTier: CharacterId[] = ['choso', 'todo', 'naoya', 'nanami', 'higuruma', 'jogo', 'dagon', 'uraume', 'yuki', 'geto', 'yorozu', 'bakugo', 'todoroki', 'rengoku', 'killua', 'gon', 'levi', 'shadow', 'asta', 'denji', 'sonic'];
@@ -214,6 +217,9 @@ export function getNextRankTier(elo: number): RankTier | null {
 
 export function isFighterUnlocked(econ: EconomyState, id: CharacterId): boolean {
   if (id === 'gojo' || id === 'yuji' || id === 'meguna') return true;
+  if (id === 'heian_sukuna') {
+    return Boolean(econ.ownerUnlocked || econ.rankedChampionClaimed || econ.unlockedFighters.includes('heian_sukuna'));
+  }
   if (id === 'admin') return Boolean(econ.ownerUnlocked || econ.adminGifted);
   return Boolean(econ.ownerUnlocked) || econ.unlockedFighters.includes(id);
 }
@@ -239,7 +245,7 @@ export function applyOwnerPrivilege(econ: EconomyState, allFighterIds: Character
     customVouchers: Math.max(econ.customVouchers, 5),
     rankedElo2d: Math.max(econ.rankedElo2d, OWNER_ELO),
     rankedElo3d: Math.max(econ.rankedElo3d, OWNER_ELO),
-    unlockedFighters: Array.from(new Set<CharacterId>([...econ.unlockedFighters, ...allFighterIds, 'meguna', 'admin'])),
+    unlockedFighters: Array.from(new Set<CharacterId>([...econ.unlockedFighters, ...allFighterIds, 'meguna', 'heian_sukuna', 'admin'])),
     unlockedCosmetics: Array.from(new Set<string>([...econ.unlockedCosmetics, ...COSMETIC_CATALOG.map((c) => c.id)])),
   };
   saveEconomyState(next);
@@ -253,7 +259,7 @@ export function buyFighter(econ: EconomyState, id: CharacterId): { ok: boolean; 
     return { ok: false, next: econ, reason: 'ADMIN is exclusive to the Game Owner!' };
   }
   if (price === 'ranked-exclusive') {
-    return { ok: false, next: econ, reason: 'Reach #1 King of Curses in Ranked 2D or 3D to unlock Meguna!' };
+    return { ok: false, next: econ, reason: 'Reach #1 King of Curses in Ranked 2D or 3D to unlock Heian Era Sukuna!' };
   }
   if (econ.coins < price) {
     return { ok: false, next: econ, reason: `Need ${price - econ.coins} more Coins!` };
@@ -292,6 +298,7 @@ export function applyRankedOutcome(
     bonusCoins = 2500;
     customVouchers += 1;
     if (!unlockedFighters.includes('meguna')) unlockedFighters.push('meguna');
+    if (!unlockedFighters.includes('heian_sukuna')) unlockedFighters.push('heian_sukuna');
   }
 
   const next: EconomyState = {
@@ -326,9 +333,9 @@ export function performGachaSpins(
   const unlockedCosmetics = new Set<string>(econ.unlockedCosmetics);
   const results: GachaPullResult[] = [];
 
-  // Rollable fighters exclude Meguna (#1 Ranked exclusive), ADMIN (Owner exclusive), and starters
+  // Rollable fighters exclude Heian Sukuna & Meguna (#1 Ranked exclusive), ADMIN (Owner exclusive), and starters
   const rollableFighters = allFighterPool.filter(
-    (f) => f.id !== 'admin' && f.id !== 'meguna' && f.id !== 'gojo' && f.id !== 'yuji'
+    (f) => f.id !== 'admin' && f.id !== 'meguna' && f.id !== 'heian_sukuna' && f.id !== 'gojo' && f.id !== 'yuji'
   );
 
   for (let i = 0; i < count; i++) {

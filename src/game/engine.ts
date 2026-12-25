@@ -437,7 +437,11 @@ export class GameEngine {
   }
 
   private isGiantFighter(f: FighterState): boolean {
-    return (f.characterId === 'mechamaru' && f.awakened) || Boolean(f.mahoragaActive);
+    return (
+      (f.characterId === 'mechamaru' && f.awakened) ||
+      Boolean(f.mahoragaActive) ||
+      (f.characterId === 'admin' && f.awakened)
+    );
   }
 
   public grantTrainingUlt() {
@@ -1094,6 +1098,13 @@ export class GameEngine {
       }
     }
 
+    if (f.characterId === 'heian_sukuna' && (f.heianChantTimer ?? 0) > 0) {
+      f.heianChantTimer = Math.max(0, (f.heianChantTimer ?? 0) - dt);
+      if (f.heianChantTimer <= 0) {
+        f.heianChantStep = 0;
+      }
+    }
+
     for (let i = f.afterimages.length - 1; i >= 0; i--) {
       f.afterimages[i].alpha -= dt * 3.8;
       if (f.afterimages[i].alpha <= 0) f.afterimages.splice(i, 1);
@@ -1302,7 +1313,9 @@ export class GameEngine {
         this.spawnDust(f.x, GROUND_Y, 6);
       }
 
-      if (inp.specialPressed && f.specialCooldown <= 0) {
+      const heianWcsReady =
+        f.characterId === 'heian_sukuna' && (f.heianChantStep ?? 0) >= 4;
+      if (inp.specialPressed && (f.specialCooldown <= 0 || heianWcsReady)) {
         this.startSpecial(f, foe);
       } else if (inp.dashPressed && (f.dashCharges ?? (f.maxDashCharges ?? 3)) > 0) {
         const curDashes = f.dashCharges ?? (f.maxDashCharges ?? 3);
@@ -1912,6 +1925,65 @@ export class GameEngine {
   }
 
   private startSpecial(f: FighterState, foe: FighterState) {
+    // Heian Era Sukuna Chant Finisher: 1 → 3 → 2 → 1 → R = 200 DMG WORLD CUTTING SLASH!
+    if (f.characterId === 'heian_sukuna' && (f.heianChantStep ?? 0) >= 4) {
+      f.heianChantStep = 0;
+      f.heianChantTimer = 0;
+      f.specialCooldown = 3.5;
+      f.facing = foe.x >= f.x ? 1 : -1;
+      f.activeAction = {
+        type: 'special',
+        moveId: 'world-cutting-slash',
+        moveKind: 'world-slash',
+        elapsed: 0,
+        windup: 0.08,
+        duration: 0.62,
+        hasHit: true,
+        multiHitCount: 0,
+      };
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.22);
+      this.shakeAmount = Math.max(this.shakeAmount, 24);
+      soundEngine.playBlackFlash?.();
+      this.triggerCallout('WORLD CUTTING SLASH! (200 DMG)', '#FACC15', 2.4);
+      this.spawnFloatingText(foe.x, foe.y - 122, 'WORLD CUTTING SLASH · -200!', '#DC2626');
+      this.spawnRing(f.x, f.y - 54, '#DC2626', 190);
+      this.spawnRing(f.x, f.y - 54, '#FACC15', 140);
+      this.spawnRing(foe.x, foe.y - 52, '#FFFFFF', 210);
+      this.projectiles.push({
+        id: this.nextProjId++,
+        ownerSlot: f.slot,
+        kind: 'world-slash',
+        x: f.x + f.facing * 60,
+        y: foe.y - 52,
+        vx: f.facing * 1450,
+        vy: 0,
+        radius: 95,
+        damage: 0,
+        guardBreak: true,
+        hitstun: 0.2,
+        knockbackX: f.facing * 180,
+        knockbackY: -120,
+        life: 0.45,
+        maxLife: 0.45,
+        color: '#DC2626',
+        accentColor: '#FFFFFF',
+        multiHitTick: 0,
+        hitTargets: new Set<string>(['visual-only']),
+      });
+      this.applyHit(f, foe, {
+        damage: 200,
+        hitstun: 1.05,
+        knockbackX: f.facing * 820,
+        knockbackY: -440,
+        guardBreak: true,
+        unblockable: true,
+        heavy: true,
+        color: '#DC2626',
+        label: 'WORLD CUTTING SLASH!',
+      });
+      return;
+    }
+
     const customDef = this.customFighters[f.slot];
     if (customDef) {
       const kind = customDef.specialKind ?? 'blink-ambush';
@@ -2676,6 +2748,33 @@ export class GameEngine {
     inp: InputFlags
   ) {
     f.m1Step = 0;
+
+    // Heian Era Sukuna Chant Sequence: click 1 → 3 → 2 → 1 → R for 200 DMG World Cutting Slash!
+    if (f.characterId === 'heian_sukuna') {
+      const seq: Array<0 | 1 | 2 | 3> = [0, 2, 1, 0]; // Keys: 1, 3, 2, 1
+      const chantLines = [
+        'CHANT 1/4: "SCALE OF THE DRAGON!"',
+        'CHANT 2/4: "RECOIL!"',
+        'CHANT 3/4: "TWIN METEORS!"',
+        'CHANT COMPLETE! PRESS [R] FOR WORLD CUTTING SLASH (200 DMG)!',
+      ];
+      const curStep = f.heianChantStep ?? 0;
+      if (curStep < 4 && index === seq[curStep]) {
+        const nextStep = curStep + 1;
+        f.heianChantStep = nextStep;
+        f.heianChantTimer = nextStep >= 4 ? 18 : 14;
+        const chantCol = nextStep >= 4 ? '#FACC15' : nextStep === 3 ? '#F97316' : '#DC2626';
+        this.spawnRing(f.x, f.y - 60, chantCol, nextStep >= 4 ? 150 : 88 + nextStep * 14);
+        this.spawnFloatingText(f.x, f.y - 122, chantLines[nextStep - 1], chantCol);
+        this.triggerCallout(chantLines[nextStep - 1], chantCol, nextStep >= 4 ? 2.4 : 1.25);
+        // Shorten cooldowns slightly on chant combo flow so 1-3-2-1 feels super snappy!
+        if (nextStep === 3 && f.cooldowns[0] > 0.6) f.cooldowns[0] = 0.6;
+        if (nextStep >= 4) {
+          soundEngine.playBlackFlash?.();
+          f.specialCooldown = 0;
+        }
+      }
+    }
 
     // Handle multi-use (USE TWICE / USE THRICE / USE 4X) follow-up press
     if (f.multiUseSlot && f.multiUseSlot.index === index && f.multiUseSlot.remaining > 0) {
@@ -8200,6 +8299,13 @@ export class GameEngine {
     if (f.characterId === 'dagon') return { meter: specReady, label: 'TIDAL SHIELD' };
     if (f.characterId === 'uraume') return { meter: specReady, label: 'FROST GLIDE' };
     if (f.characterId === 'takaba') return { meter: f.buffTimer > 0 ? 100 : specReady, label: f.buffTimer > 0 ? 'COMEDY ZONE!' : 'SOUL COMEDY' };
+    if (f.characterId === 'heian_sukuna') {
+      const step = f.heianChantStep ?? 0;
+      return {
+        meter: step >= 4 ? 100 : (step / 4) * 100,
+        label: step >= 4 ? 'PRESS R · WCS (200 DMG)!' : `CHANT ${step}/4 · 1-3-2-1-R`,
+      };
+    }
     return { meter: specReady, label: cfg.specialName.toUpperCase() };
   }
 
@@ -8242,6 +8348,8 @@ export class GameEngine {
         buffActive: this.p1.buffTimer > 0,
         airComboHits: this.p1.airComboHits,
         mahoragaActive: Boolean(this.p1.mahoragaActive),
+        heianChantStep: this.p1.heianChantStep ?? 0,
+        heianChantReady: (this.p1.heianChantStep ?? 0) >= 4,
         activeFormId: this.p1.activeFormId ?? null,
         cloneCooldown: this.p1.cloneCooldown ?? 0,
         activeClones: this.shadowClones.filter((c) => c.ownerSlot === 'p1').length,

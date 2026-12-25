@@ -1150,8 +1150,54 @@ function drawDomainEnvironment(ctx: CanvasRenderingContext2D, engine: GameEngine
 
   // Domain-Specific Authentic JJS Architectural Visuals (plus custom Domain visual selection!)
   const visualKey = dom.customVisual;
-  if (visualKey === 'shrine' || (!visualKey && (dom.characterId === 'sukuna' || dom.characterId === 'yuji'))) {
+  if (
+    visualKey === 'shrine' ||
+    (!visualKey && (dom.characterId === 'sukuna' || dom.characterId === 'yuji' || dom.characterId === 'heian_sukuna' || dom.characterId === 'meguna'))
+  ) {
     drawMalevolentShrine(ctx, cx, GROUND_Y, engine.matchTimer);
+    if (dom.characterId === 'heian_sukuna') {
+      // Blazing golden Kamutoke lightning pillars flanking the True Malevolent Shrine
+      ctx.save();
+      for (const offsetX of [-360, -210, 210, 360]) {
+        const flicker = 0.55 + Math.sin(engine.matchTimer * 18 + offsetX) * 0.35;
+        ctx.strokeStyle = `rgba(250, 204, 21, ${flicker})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        let lx = cx + offsetX;
+        let ly = 0;
+        ctx.moveTo(lx, ly);
+        for (let seg = 1; seg <= 6; seg++) {
+          lx += Math.sin(engine.matchTimer * 24 + seg * 2.1 + offsetX) * 26;
+          ly = (GROUND_Y * seg) / 6;
+          ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (dom.characterId === 'meguna') {
+      // Giant floating Ten Shadows Mahoraga Wheel behind the Chimera Shrine
+      ctx.save();
+      ctx.translate(cx, GROUND_Y - 260);
+      ctx.rotate(engine.matchTimer * 0.45);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(0, 0, 128, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 32, Math.sin(a) * 32);
+        ctx.lineTo(Math.cos(a) * 156, Math.sin(a) * 156);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 156, Math.sin(a) * 156, 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   } else if (visualKey === 'void' || (!visualKey && dom.characterId === 'gojo')) {
     drawInfiniteVoid(ctx, engine.matchTimer);
   } else if (visualKey === 'eclipse') {
@@ -1434,17 +1480,32 @@ function drawAwakeningStageAura(ctx: CanvasRenderingContext2D, engine: GameEngin
       ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (f.characterId === 'yuji' || f.characterId === 'sukuna') {
-    // Crackling Crimson Shrine embers & slashes in air
-    ctx.strokeStyle = '#DC2626';
-    ctx.lineWidth = 2.5;
-    for (let i = 0; i < 4; i++) {
-      const bx = f.x + Math.sin(t * 7 + i * 2.1) * 140;
-      const by = f.y - 60 - Math.abs(Math.cos(t * 5 + i)) * 120;
+  } else if (
+    f.characterId === 'yuji' ||
+    f.characterId === 'sukuna' ||
+    f.characterId === 'heian_sukuna' ||
+    f.characterId === 'meguna'
+  ) {
+    const isHeian = f.characterId === 'heian_sukuna';
+    const isMeguna = f.characterId === 'meguna';
+    const slashCount = isHeian ? 7 : isMeguna ? 6 : 4;
+    for (let i = 0; i < slashCount; i++) {
+      ctx.strokeStyle = isHeian
+        ? i % 2 === 0
+          ? '#DC2626'
+          : '#FACC15'
+        : isMeguna
+        ? i % 2 === 0
+          ? '#A855F7'
+          : '#EF4444'
+        : '#DC2626';
+      ctx.lineWidth = isHeian || isMeguna ? 3 : 2.5;
+      const bx = f.x + Math.sin(t * 7.5 + i * 1.9) * (isHeian ? 165 : 145);
+      const by = f.y - 60 - Math.abs(Math.cos(t * 5.2 + i)) * (isHeian ? 140 : 120);
       ctx.beginPath();
-      ctx.moveTo(bx - 14, by - 14);
-      ctx.lineTo(bx + 6, by);
-      ctx.lineTo(bx - 6, by + 14);
+      ctx.moveTo(bx - 16, by - 16);
+      ctx.lineTo(bx + 7, by);
+      ctx.lineTo(bx - 7, by + 16);
       ctx.stroke();
     }
   } else if (f.characterId === 'mahito') {
@@ -1623,6 +1684,10 @@ function drawStageFloor(ctx: CanvasRenderingContext2D, engine: GameEngine) {
       ? '#040814'
       : domChar === 'jogo'
       ? '#2b0d06'
+      : domChar === 'meguna'
+      ? '#130423'
+      : domChar === 'heian_sukuna'
+      ? '#2d0509'
       : domChar === 'sukuna'
       ? '#22090b'
       : '#1e2430'
@@ -2183,7 +2248,8 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
   const cfg = overrideCfg || CHARACTERS[f.characterId];
   const isGiantMech = f.characterId === 'mechamaru' && f.awakened;
   const isMahoraga = f.characterId === 'megumi' && Boolean(f.mahoragaActive);
-  const isGiantScale = isGiantMech || isMahoraga;
+  const isAdminBeast = f.characterId === 'admin' && f.awakened;
+  const isGiantScale = isGiantMech || isMahoraga || isAdminBeast;
   ctx.save();
 
   const shadowScale = Math.max(0.4, 1 - (GROUND_Y - f.y) / 360);
@@ -2215,7 +2281,15 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
       : Math.max(0.55, auraProf.idleIntensity * 0.65);
     const auraY = isGiantScale ? -115 : -46;
     const auraR = (isGiantScale ? 138 : 62 + intensity * 20) * (1 + Math.sin(f.animTime * 7) * 0.08);
-    const auraCol = isMahoraga ? '#F59E0B' : f.superAwakened && Math.sin(f.animTime * 11) > 0 ? '#FDE047' : auraProf.primary;
+    const auraCol = isAdminBeast
+      ? Math.sin(f.animTime * 10) > 0
+        ? '#FACC15'
+        : '#EF4444'
+      : isMahoraga
+      ? '#F59E0B'
+      : f.superAwakened && Math.sin(f.animTime * 11) > 0
+      ? '#FDE047'
+      : auraProf.primary;
     ctx.save();
     ctx.globalAlpha = Math.min(0.9, intensity * 0.56);
     const auraGrad = ctx.createRadialGradient(0, auraY, 6, 0, auraY, auraR);
@@ -2439,12 +2513,16 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     drawGiantMechamaru(ctx, f, isAttacking, idleBob, walkCycle);
   } else if (isMahoraga) {
     drawMahoraga(ctx, f, isAttacking, idleBob, walkCycle);
+  } else if (isAdminBeast) {
+    drawAdminBeast(ctx, f, isAttacking, idleBob, walkCycle);
   } else {
     ctx.strokeStyle = '#07090f';
     ctx.lineWidth = 2.8;
     const pantsColor =
-      f.characterId === 'sukuna'
+      f.characterId === 'sukuna' || f.characterId === 'meguna'
         ? '#18181B'
+        : f.characterId === 'heian_sukuna'
+        ? '#F8FAFC'
         : f.characterId === 'toji' || f.characterId === 'todo'
         ? '#E2E8F0'
         : cfg.outfitColor;
@@ -2481,7 +2559,7 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     // Instant Spirit Body of Distorted Killing armored torso OR Awakened Yuji->Sukuna white haori OR cel-shaded R6 Torso!
     const isMahitoTrueForm = f.characterId === 'mahito' && Boolean(f.superAwakened);
     const isYujiSukuna = f.characterId === 'yuji' && f.awakened;
-    const bareTorso = f.characterId === 'sukuna' || f.characterId === 'todo';
+    const bareTorso = f.characterId === 'sukuna' || f.characterId === 'heian_sukuna' || f.characterId === 'todo';
     ctx.fillStyle = isMahitoTrueForm
       ? '#1E1B4B'
       : isYujiSukuna
@@ -2495,7 +2573,7 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     ctx.fillRect(-15.5, -66 + idleBob, 11, 36);
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
     ctx.fillRect(10.5, -66 + idleBob, 4.5, 34);
-    if (f.characterId !== 'sukuna' && f.characterId !== 'todo') {
+    if (!bareTorso) {
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.fillRect(-14, -67 + idleBob, 28, 3);
     }
@@ -2536,6 +2614,35 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     ctx.fillRect(-16, -38 + idleBob, 32, 10);
     ctx.fillStyle = '#DC2626';
     ctx.fillRect(-16, -33 + idleBob, 32, 3);
+  } else if (f.characterId === 'heian_sukuna') {
+    // Heian Era true-form black cursed tattoo bands + white/gold/crimson royal kimono sash
+    ctx.fillStyle = '#09090B';
+    ctx.fillRect(-14, -62 + idleBob, 10, 4.5);
+    ctx.fillRect(4, -62 + idleBob, 10, 4.5);
+    ctx.fillRect(-11, -54 + idleBob, 22, 2.5);
+    ctx.fillRect(-9, -46 + idleBob, 18, 2.5);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(-17, -38 + idleBob, 34, 10);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(-17, -38 + idleBob, 34, 2.5);
+    ctx.fillStyle = '#DC2626';
+    ctx.fillRect(-17, -32 + idleBob, 34, 3);
+  } else if (f.characterId === 'meguna') {
+    // Sleek obsidian Ten Shadows kimono with crimson/violet scarf & gold crest
+    ctx.fillStyle = '#0B1020';
+    ctx.fillRect(-16.5, -68 + idleBob, 33, 40);
+    ctx.fillStyle = '#7E22CE';
+    ctx.beginPath();
+    ctx.moveTo(-17, -68 + idleBob);
+    ctx.lineTo(17, -68 + idleBob);
+    ctx.lineTo(4, -50 + idleBob);
+    ctx.lineTo(-17, -56 + idleBob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#EF4444';
+    ctx.fillRect(-16.5, -36 + idleBob, 33, 4);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(-3, -64 + idleBob, 6, 16);
   } else if (f.characterId === 'todo') {
     // Todo scarred chest + crisp white obi sash (+ Vibraslap prosthetic glint if awakened)
     ctx.strokeStyle = '#BE123C';
@@ -2864,9 +2971,13 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     } else {
       const isSukunaEyes =
         f.characterId === 'sukuna' ||
+        f.characterId === 'heian_sukuna' ||
+        f.characterId === 'meguna' ||
         f.characterId === 'mechamaru' ||
         (f.characterId === 'yuji' && f.awakened);
-      const irisColor = isSukunaEyes
+      const irisColor = f.characterId === 'meguna'
+        ? '#C084FC'
+        : isSukunaEyes
         ? '#EF4444'
         : f.characterId === 'yuki'
         ? '#F59E0B'
@@ -3686,24 +3797,122 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
     ctx.restore();
   }
 
-  // Sukuna (OR Awakened Yuji!) iconic black curse markings + Heian extra arms & Shrine slash aura
-  if (f.characterId === 'sukuna' || isYujiSukuna) {
+  // Sukuna / Heian Sukuna / Meguna (OR Awakened Yuji!) iconic black curse markings + Heian FOUR arms + floating Mahoraga Wheel!
+  if (f.characterId === 'sukuna' || f.characterId === 'heian_sukuna' || f.characterId === 'meguna' || isYujiSukuna) {
     ctx.fillStyle = '#09090B';
     ctx.fillRect(-10, -78 + idleBob, 6, 2);
     ctx.fillRect(-13, -55 + idleBob, 26, 2);
     ctx.fillRect(-11, -46 + idleBob, 22, 2);
-    if (f.characterId === 'sukuna' && f.awakened) {
+
+    if (f.characterId === 'heian_sukuna') {
+      // PERMANENT lower pair of muscular Heian arms with cursed wrist bands & crimson-gold slash halo!
+      ctx.save();
+      ctx.fillStyle = cfg.skinColor;
+      ctx.strokeStyle = '#090b10';
+      ctx.lineWidth = 2.2;
+      const lowerSwing = isAttacking ? -0.35 : Math.sin(f.animTime * 4) * 0.08;
+      // Front lower arm
+      ctx.save();
+      ctx.translate(10, -45 + idleBob);
+      ctx.rotate(lowerSwing);
+      roundRect(ctx, -2, -4, 26, 9, 4);
+      ctx.fillStyle = '#09090B';
+      ctx.fillRect(10, -4, 4, 9);
+      ctx.fillRect(17, -4, 3, 9);
+      ctx.restore();
+      // Back lower arm
+      ctx.save();
+      ctx.translate(-10, -45 + idleBob);
+      ctx.rotate(-lowerSwing * 0.7 - 0.15);
+      ctx.fillStyle = cfg.skinColor;
+      roundRect(ctx, -24, -4, 26, 9, 4);
+      ctx.fillStyle = '#09090B';
+      ctx.fillRect(-14, -4, 4, 9);
+      ctx.fillRect(-20, -4, 3, 9);
+      ctx.restore();
+      // Sovereign crimson-gold Calamity halo behind shoulders
+      ctx.translate(0, -64 + idleBob);
+      ctx.rotate(f.animTime * 1.6);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.78)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 38, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(220, 38, 38, 0.85)';
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 32, Math.sin(a) * 32);
+        ctx.lineTo(Math.cos(a) * 46, Math.sin(a) * 46);
+        ctx.stroke();
+      }
+      ctx.restore();
+      // Floating Heian Chant progress runes (1 → 3 → 2 → 1 → R)
+      const cStep = f.heianChantStep ?? 0;
+      if (cStep > 0) {
+        ctx.save();
+        const glyphs = ['1', '3', '2', '1'];
+        for (let gi = 0; gi < 4; gi++) {
+          const lit = gi < cStep;
+          const gx = (gi - 1.5) * 20;
+          const gy = -128 + idleBob + Math.sin(f.animTime * 6 + gi) * 3;
+          ctx.fillStyle = lit ? (cStep >= 4 ? '#FACC15' : '#DC2626') : 'rgba(15,23,42,0.75)';
+          ctx.strokeStyle = lit ? '#FEF08A' : 'rgba(255,255,255,0.25)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(gx, gy, lit ? 8.5 : 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = lit ? '#09090B' : '#94A3B8';
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(glyphs[gi], gx, gy);
+        }
+        ctx.restore();
+      }
+    } else if (f.characterId === 'meguna') {
+      // PERMANENT swirling Ten Shadows ink pool beneath Meguna
+      ctx.save();
+      ctx.fillStyle = 'rgba(88, 28, 135, 0.45)';
+      ctx.strokeStyle = '#A855F7';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 38 + Math.sin(f.animTime * 4) * 3, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // PERMANENT floating golden Eight-Handled Mahoraga Dharma Wheel above head!
+      const wheelY = -118 + idleBob;
+      ctx.translate(0, wheelY);
+      ctx.rotate(f.animTime * (isAttacking || f.awakened ? 4.2 : 1.5));
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let sp = 0; sp < 8; sp++) {
+        const a = (sp * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5);
+        ctx.lineTo(Math.cos(a) * 22, Math.sin(a) * 22);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (f.characterId === 'sukuna' && f.awakened) {
       // Lower pair of Heian Sukuna arms!
       ctx.fillStyle = cfg.skinColor;
       ctx.strokeStyle = '#090b10';
       ctx.lineWidth = 2;
       roundRect(ctx, 2, -46 + idleBob, 22, 8, 3);
     }
-    if (f.awakened || f.passiveCharge >= 60) {
-      ctx.strokeStyle = 'rgba(220, 38, 38, 0.55)';
-      ctx.lineWidth = 2;
+
+    if (f.awakened || f.passiveCharge >= 60 || f.characterId === 'heian_sukuna' || f.characterId === 'meguna') {
+      ctx.strokeStyle =
+        f.characterId === 'meguna' ? 'rgba(168, 85, 247, 0.7)' : 'rgba(220, 38, 38, 0.65)';
+      ctx.lineWidth = f.characterId === 'heian_sukuna' ? 2.8 : 2;
       ctx.beginPath();
-      ctx.arc(0, -50, 42, -0.8 + Math.sin(f.animTime * 7), 0.8 + Math.sin(f.animTime * 7));
+      ctx.arc(0, -50, f.characterId === 'heian_sukuna' ? 46 : 42, -0.8 + Math.sin(f.animTime * 7), 0.8 + Math.sin(f.animTime * 7));
       ctx.stroke();
     }
   }
@@ -4328,13 +4537,15 @@ function drawFighter(ctx: CanvasRenderingContext2D, f: FighterState, inGojoVoid 
         : 'FRAMED'
       : f.blocking
       ? 'BLOCK'
+      : isAdminBeast
+      ? 'ADMIN BEAST'
       : isMahoraga
       ? 'MAHORAGA'
       : f.slot === 'p1'
       ? 'P1'
       : 'P2',
     f.x,
-    f.y - (isGiantScale ? 242 : 115)
+    f.y - (isAdminBeast ? 270 : isGiantScale ? 242 : 115)
   );
   ctx.restore();
 }
@@ -4588,6 +4799,186 @@ function drawMahoraga(
   ctx.restore();
 }
 
+function drawAdminBeast(
+  ctx: CanvasRenderingContext2D,
+  f: FighterState,
+  isAttacking: boolean,
+  idleBob: number,
+  walkCycle: number
+) {
+  const b = idleBob;
+  const pulse = 0.85 + Math.sin(f.animTime * 8) * 0.15;
+
+  // Blazing golden-crimson energy ground crater aura beneath the colossal ADMIN Beast
+  ctx.save();
+  const auraG = ctx.createRadialGradient(0, -10, 12, 0, -10, 118 * pulse);
+  auraG.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+  auraG.addColorStop(0.55, 'rgba(239, 68, 68, 0.28)');
+  auraG.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  ctx.fillStyle = auraG;
+  ctx.beginPath();
+  ctx.ellipse(0, -6, 118 * pulse, 28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Giant sweeping golden-crimson Sovereign Wings behind the titan
+  ctx.save();
+  const wingFlap = Math.sin(f.animTime * 4.5) * 0.14;
+  for (const dir of [-1, 1]) {
+    ctx.save();
+    ctx.translate(dir * 26, -152 + b);
+    ctx.rotate(dir * (0.2 + wingFlap));
+    ctx.fillStyle = dir === -1 ? 'rgba(239, 68, 68, 0.85)' : 'rgba(250, 204, 21, 0.85)';
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(dir * 86, -86, dir * 138, -56);
+    ctx.lineTo(dir * 108, -8);
+    ctx.lineTo(dir * 124, 18);
+    ctx.quadraticCurveTo(dir * 66, 30, 0, 34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Massive obsidian-gold Titan Legs
+  ctx.strokeStyle = '#09090B';
+  ctx.lineWidth = 4;
+  ctx.save();
+  ctx.translate(-18, -84 + b);
+  ctx.rotate(-walkCycle * 0.26);
+  ctx.fillStyle = '#09090B';
+  roundRect(ctx, -18, 0, 34, 58, 8);
+  ctx.fillStyle = '#FACC15';
+  roundRect(ctx, -16, 46, 30, 32, 6);
+  ctx.fillStyle = '#EF4444';
+  ctx.fillRect(-10, 22, 18, 7);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(18, -84 + b);
+  ctx.rotate(walkCycle * 0.26);
+  ctx.fillStyle = '#09090B';
+  roundRect(ctx, -16, 0, 34, 58, 8);
+  ctx.fillStyle = '#FACC15';
+  roundRect(ctx, -14, 46, 30, 32, 6);
+  ctx.fillStyle = '#EF4444';
+  ctx.fillRect(-8, 22, 18, 7);
+  ctx.restore();
+
+  // Hulking Golden-Armored Beast Torso + Rotating Admin Core Reactor
+  ctx.fillStyle = '#111827';
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 4;
+  roundRect(ctx, -46, -180 + b, 92, 102, 16);
+  ctx.fillStyle = '#FACC15';
+  roundRect(ctx, -56, -182 + b, 34, 30, 10);
+  roundRect(ctx, 22, -182 + b, 34, 30, 10);
+  ctx.fillStyle = '#EF4444';
+  roundRect(ctx, -32, -168 + b, 64, 14, 5);
+  // Rotating Admin Core
+  ctx.save();
+  ctx.translate(0, -132 + b);
+  ctx.rotate(f.animTime * 2.8);
+  ctx.fillStyle = '#FEF08A';
+  ctx.strokeStyle = '#DC2626';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#09090B';
+  ctx.fillRect(-9, -3, 18, 6);
+  ctx.fillRect(-3, -9, 6, 18);
+  ctx.restore();
+
+  // Floating Sovereign Halo + Giant Admin Crown above Beast Head
+  ctx.save();
+  ctx.translate(0, -238 + b);
+  ctx.rotate(f.animTime * 1.4);
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#EF4444';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 26, Math.sin(a) * 26);
+    ctx.lineTo(Math.cos(a) * 44, Math.sin(a) * 44);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Crowned Beast Head with Blazing Curved Horns & Crimson Visor
+  ctx.fillStyle = '#09090B';
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 3.5;
+  roundRect(ctx, -26, -222 + b, 52, 46, 12);
+  // Horns
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.moveTo(-22, -214 + b);
+  ctx.lineTo(-50, -252 + b);
+  ctx.lineTo(-10, -222 + b);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(22, -214 + b);
+  ctx.lineTo(50, -252 + b);
+  ctx.lineTo(10, -222 + b);
+  ctx.closePath();
+  ctx.fill();
+  // Glowing visor eyes
+  ctx.fillStyle = '#FEF08A';
+  ctx.fillRect(-16, -204 + b, 13, 6);
+  ctx.fillRect(3, -204 + b, 13, 6);
+  ctx.fillStyle = '#EF4444';
+  ctx.fillRect(-12, -203 + b, 6, 4);
+  ctx.fillRect(6, -203 + b, 6, 4);
+  // Floating Crown spikes
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.moveTo(-20, -226 + b);
+  ctx.lineTo(-20, -242 + b);
+  ctx.lineTo(-8, -232 + b);
+  ctx.lineTo(0, -248 + b);
+  ctx.lineTo(8, -232 + b);
+  ctx.lineTo(20, -242 + b);
+  ctx.lineTo(20, -226 + b);
+  ctx.closePath();
+  ctx.fill();
+
+  // Giant Back & Front Clawed Arms + Blazing Admin Sovereign Glaive!
+  ctx.save();
+  ctx.translate(28, -158 + b);
+  ctx.rotate(isAttacking ? -0.58 : -0.06 + Math.sin(f.animTime * 4) * 0.08);
+  ctx.fillStyle = '#111827';
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 3.5;
+  roundRect(ctx, -6, -12, 68, 24, 9);
+  ctx.fillStyle = '#EF4444';
+  roundRect(ctx, 44, -14, 24, 28, 7);
+  // Colossal Golden-Crimson Ban Blade
+  ctx.fillStyle = '#FEF08A';
+  ctx.strokeStyle = '#DC2626';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(56, -9);
+  ctx.lineTo(isAttacking ? 156 : 126, -4);
+  ctx.lineTo(isAttacking ? 170 : 138, 6);
+  ctx.lineTo(56, 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawFighterMoveFX(ctx: CanvasRenderingContext2D, f: FighterState, overrideCfg?: CharacterConfig) {
   const act = f.activeAction;
   if (!act) return;
@@ -4610,9 +5001,10 @@ function drawFighterMoveFX(ctx: CanvasRenderingContext2D, f: FighterState, overr
       f.characterId === 'meimei' ||
       f.characterId === 'charles' ||
       f.characterId === 'nanami' ||
-      Boolean(f.mahoragaActive);
-    const sweepR = f.mahoragaActive ? 92 : isBladeChar ? 52 : 38;
-    const arcY = f.mahoragaActive ? -136 : -54;
+      Boolean(f.mahoragaActive) ||
+      (f.characterId === 'admin' && f.awakened);
+    const sweepR = f.characterId === 'admin' && f.awakened ? 104 : f.mahoragaActive ? 92 : isBladeChar ? 52 : 38;
+    const arcY = f.characterId === 'admin' && f.awakened ? -142 : f.mahoragaActive ? -136 : -54;
     if (act.type === 'uppercut') {
       ctx.strokeStyle = cfg.primaryColor;
       ctx.lineWidth = 6;
@@ -4691,12 +5083,19 @@ function drawFighterMoveFX(ctx: CanvasRenderingContext2D, f: FighterState, overr
         ctx.strokeStyle = '#E0F2FE';
         ctx.strokeRect(-32, -88, 64, 72);
       }
-    } else if (f.characterId === 'sukuna') {
-      ctx.strokeStyle = '#DC2626';
-      ctx.lineWidth = 4;
+    } else if (f.characterId === 'sukuna' || f.characterId === 'heian_sukuna' || f.characterId === 'meguna') {
+      ctx.strokeStyle = f.characterId === 'meguna' ? '#A855F7' : '#DC2626';
+      ctx.lineWidth = f.characterId === 'heian_sukuna' ? 5.5 : 4;
       ctx.beginPath();
-      ctx.arc(34, -54, 40, -1.1, 1.1);
+      ctx.arc(34, -54, f.characterId === 'heian_sukuna' ? 48 : 42, -1.2, 1.2);
       ctx.stroke();
+      if (f.characterId === 'heian_sukuna') {
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(38, -54, 54, -1.0, 1.0);
+        ctx.stroke();
+      }
     } else if (f.characterId === 'mahito') {
       ctx.strokeStyle = '#818CF8';
       ctx.lineWidth = 6;
@@ -4923,10 +5322,10 @@ function drawFighterMoveFX(ctx: CanvasRenderingContext2D, f: FighterState, overr
       ctx.strokeRect(24, -84, 18, 68);
       ctx.strokeRect(50, -84, 18, 68);
     }
-  } else if (f.characterId === 'sukuna') {
+  } else if (f.characterId === 'sukuna' || f.characterId === 'heian_sukuna' || f.characterId === 'meguna') {
     if (moveId === 'open-fuga' || moveId === 'divine-flame') {
-      ctx.strokeStyle = '#FB923C';
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = f.characterId === 'meguna' ? '#C084FC' : '#FB923C';
+      ctx.lineWidth = f.characterId === 'heian_sukuna' ? 5.5 : 4;
       ctx.beginPath();
       ctx.arc(24, -56, 32, -1.3, 1.3);
       ctx.stroke();

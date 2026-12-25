@@ -43,6 +43,7 @@ const VOICE_PROFILES: Record<CharacterId, VoiceProfile> = {
   yorozu: { pitch: 1.22, rate: 1.1 },
   kusakabe: { pitch: 0.78, rate: 1.02 },
   meguna: { pitch: 0.66, rate: 0.96 },
+  heian_sukuna: { pitch: 0.6, rate: 0.94 },
   admin: { pitch: 0.72, rate: 1.02 },
   ...CROSSOVER_VOICE_PROFILES,
 };
@@ -84,6 +85,7 @@ const AWAKEN_LINES: Record<CharacterId, string> = {
   yorozu: 'Construction: Insect Armor! Let me show you true love!',
   kusakabe: 'New Shadow Style: Evening Moon Sword Drawing!',
   meguna: 'With this treasure and my shrine... stand proud, you are strong.',
+  heian_sukuna: 'Know your place, fool. Domain Expansion: True Malevolent Shrine!',
   admin: 'Owner privilege granted. Domain Expansion: Creator Console!',
   ...CROSSOVER_AWAKEN_LINES,
 };

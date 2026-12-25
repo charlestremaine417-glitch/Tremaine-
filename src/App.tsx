@@ -154,7 +154,8 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [authError, setAuthError] = useState<string | null>(null);
   const [showSignIn, setShowSignIn] = useState(false);
-  const [signInInitialTab, setSignInInitialTab] = useState<SignInTab>('owner');
+  const [signInInitialTab, setSignInInitialTab] = useState<SignInTab>('account');
+  const [showOwnerTab, setShowOwnerTab] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [showAdminGifts, setShowAdminGifts] = useState(false);
   const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
@@ -381,11 +382,38 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openSignInModal = useCallback((initialTab: SignInTab = 'owner') => {
+  const isOwnerDevPreview =
+    typeof window !== 'undefined' &&
+    (window.location.hostname.startsWith('ais-dev-') ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1');
+  const isOwnerMode = Boolean(adminToken) || isOwnerEmail(cloudUser?.email) || isOwnerDevPreview;
+
+  const openSignInModal = useCallback((initialTab: SignInTab = 'account', revealOwner = false) => {
     setAuthError(null);
-    setSignInInitialTab(initialTab);
+    setShowOwnerTab(revealOwner);
+    setSignInInitialTab(revealOwner ? initialTab : initialTab === 'owner' ? 'account' : initialTab);
     setShowSignIn(true);
   }, []);
+
+  // Discreet owner-only access: Ctrl+Shift+O or ?owner=1 URL param
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('owner') === '1') {
+      params.delete('owner');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+      openSignInModal('owner', true);
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        openSignInModal('owner', true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openSignInModal]);
 
   const handleOwnerAuthenticated = useCallback((token: string) => {
     setAdminToken(token);
@@ -814,7 +842,7 @@ export default function App() {
               ? `WAVE ${bossRushWave} CLEARED!`
               : 'K.O.!';
             const bannerSub = unlockedChampionNow
-              ? 'MEGUNA + TITLE + CUSTOM FIGHTER + 2,500 COINS!'
+              ? 'HEIAN SUKUNA + MEGUNA + TITLE + CUSTOM FIGHTER + 2,500 COINS!'
               : engine.winner === 'p1'
               ? `${CHARACTERS[engine.p1.characterId]?.name.toUpperCase() || 'P1'} WINS`
               : `${CHARACTERS[engine.p2.characterId]?.name.toUpperCase() || 'P2'} WINS`;
@@ -1087,10 +1115,11 @@ export default function App() {
           }}
           onOpenAI={(m = 'build') => setAiState({ open: true, mode: m })}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
-          onOpenSignIn={() => openSignInModal('owner')}
-          onOpenGiftRedeem={() => openSignInModal('gift')}
+          onOpenSignIn={() => openSignInModal('account', isOwnerMode)}
+          onOpenGiftRedeem={() => openSignInModal('gift', false)}
           onOpenAdminGifts={() => setShowAdminGifts(true)}
-          hasOwnerSession={Boolean(adminToken)}
+          onSecretOwnerUnlock={() => openSignInModal('owner', true)}
+          isOwnerMode={isOwnerMode}
           isCloudSignedIn={Boolean(cloudUser)}
           economy={economy}
           partnerChar={partnerChar}
@@ -1140,7 +1169,7 @@ export default function App() {
               setShowRanked(false);
               setCreatorState({ open: true, tab: 'character', fighterId: null });
             }}
-            onOwnerSignIn={() => openSignInModal('owner')}
+            onOwnerSignIn={isOwnerMode ? () => openSignInModal('owner', true) : undefined}
             authError={authError}
             onClose={() => setShowRanked(false)}
           />
@@ -1150,7 +1179,7 @@ export default function App() {
             user={cloudUser}
             syncStatus={syncStatus}
             authError={authError}
-            onSignIn={() => openSignInModal('account')}
+            onSignIn={() => openSignInModal('account', isOwnerMode)}
             onSignOut={() => void handleCloudSignOut()}
             onSyncNow={handleManualSync}
             onClose={() => setShowLeaderboard(false)}
@@ -1161,7 +1190,7 @@ export default function App() {
             adminToken={adminToken}
             onRequestOwnerSignIn={() => {
               setShowAdminGifts(false);
-              openSignInModal('owner');
+              openSignInModal('owner', true);
             }}
             onClose={() => setShowAdminGifts(false)}
           />
@@ -1170,6 +1199,7 @@ export default function App() {
           <InGameSignInModal
             defaultPlayerName={playerName}
             initialTab={signInInitialTab}
+            showOwnerTab={showOwnerTab || isOwnerMode}
             initialError={authError}
             adminToken={adminToken}
             onOwnerAuthenticated={handleOwnerAuthenticated}
@@ -1872,7 +1902,7 @@ export default function App() {
                 </div>
                 {lastReward.unlockedChampion && (
                   <div className="rounded bg-rose-500/20 px-2 py-1 text-[11px] font-black text-rose-200">
-                    #1 KING OF CURSES UNLOCKED! Meguna + Exclusive Title + 1 Free Custom Fighter + 2,500 Coins!
+                    #1 KING OF CURSES UNLOCKED! Heian Era Sukuna + Meguna + Exclusive Title + 1 Free Custom Fighter + 2,500 Coins!
                   </div>
                 )}
               </div>

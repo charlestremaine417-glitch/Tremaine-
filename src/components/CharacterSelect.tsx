@@ -75,7 +75,8 @@ interface CharacterSelectProps {
   onOpenSignIn?: () => void;
   onOpenGiftRedeem?: () => void;
   onOpenAdminGifts?: () => void;
-  hasOwnerSession?: boolean;
+  onSecretOwnerUnlock?: () => void;
+  isOwnerMode?: boolean;
   isCloudSignedIn?: boolean;
   economy?: EconomyState;
   partnerChar?: CharacterId;
@@ -188,7 +189,8 @@ export function CharacterSelect({
   onOpenSignIn,
   onOpenGiftRedeem,
   onOpenAdminGifts,
-  hasOwnerSession = false,
+  onSecretOwnerUnlock,
+  isOwnerMode = false,
   isCloudSignedIn = false,
   economy = DEFAULT_ECONOMY,
   partnerChar = 'yuji',
@@ -209,6 +211,23 @@ export function CharacterSelect({
   const readyAdventCount = getUnclaimedAdventCount(claimedAdventDays);
   const christmasOn = isChristmasWeek && holidayEnabled;
   const christmasCountdown = getChristmasCountdownLabel();
+  const [titleTaps, setTitleTaps] = useState<number[]>([]);
+  const canSeeAdminFighter = isFighterUnlocked(economy, 'admin') || isOwnerMode;
+  const visibleRosterCount = canSeeAdminFighter
+    ? CHARACTER_LIST.length
+    : CHARACTER_LIST.filter((c) => c.id !== 'admin').length;
+
+  const handleTitleTap = () => {
+    if (!onSecretOwnerUnlock) return;
+    const now = Date.now();
+    const recent = [...titleTaps.filter((t) => now - t < 2500), now];
+    if (recent.length >= 5) {
+      setTitleTaps([]);
+      onSecretOwnerUnlock();
+    } else {
+      setTitleTaps(recent);
+    }
+  };
 
   const toggleHolidayTheme = () => {
     const next = !holidayEnabled;
@@ -408,7 +427,8 @@ export function CharacterSelect({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-baseline gap-4">
               <h1
-                className={`font-display text-3xl sm:text-4xl font-extrabold tracking-tight whitespace-nowrap ${
+                onClick={handleTitleTap}
+                className={`font-display text-3xl sm:text-4xl font-extrabold tracking-tight whitespace-nowrap select-none ${
                   christmasOn
                     ? 'bg-gradient-to-r from-white via-amber-100 to-emerald-200 bg-clip-text text-transparent'
                     : 'text-white'
@@ -418,8 +438,8 @@ export function CharacterSelect({
               </h1>
               <span className="hidden sm:inline text-xs font-medium text-slate-400">
                 {christmasOn
-                  ? `Holiday Edition · ${CHARACTER_LIST.length} Fighters · Domains & Air Combos`
-                  : `${CHARACTER_LIST.length} Fighters (JJK + Crossovers) · Domains & Clashes · Air Combos`}
+                  ? `Holiday Edition · ${visibleRosterCount} Fighters · Domains & Air Combos`
+                  : `${visibleRosterCount} Fighters (JJK + Crossovers) · Domains & Clashes · Air Combos`}
               </span>
             </div>
 
@@ -492,7 +512,7 @@ export function CharacterSelect({
                 {isCloudSignedIn ? <Cloud className="h-3.5 w-3.5" /> : <Trophy className="h-3.5 w-3.5" />}
                 {isCloudSignedIn ? 'Ranks · Synced' : 'Ranks'}
               </button>
-              {(economy.ownerUnlocked || hasOwnerSession) && onOpenAdminGifts && (
+              {isOwnerMode && onOpenAdminGifts && (
                 <button
                   type="button"
                   onClick={onOpenAdminGifts}
@@ -575,7 +595,7 @@ export function CharacterSelect({
               <div className="mb-2.5 flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-xl font-bold tracking-wide text-slate-100">
-                    SELECT YOUR FIGHTER ({CHARACTER_LIST.length + customFighters.length})
+                    SELECT YOUR FIGHTER ({visibleRosterCount + customFighters.length})
                   </h2>
                   <div className="flex items-center gap-2">
                     <div className="relative">
@@ -698,6 +718,7 @@ export function CharacterSelect({
                     );
                   })}
                 {CHARACTER_LIST.filter((char) => {
+                  if (char.id === 'admin' && !canSeeAdminFighter) return false;
                   if (rosterFilter === 'custom') return false;
                   const mainUniverses = new Set([
                     'Dragon Ball',
@@ -726,6 +747,10 @@ export function CharacterSelect({
                   const isSelected = !selectedCustomP1Id && char.id === selectedP1;
                   const unlocked = isFighterUnlocked(economy, char.id);
                   const price = getFighterPrice(char.id);
+                  const isHeianCard = char.id === 'heian_sukuna';
+                  const isMegunaCard = char.id === 'meguna';
+                  const isAdminCard = char.id === 'admin';
+                  const isMythicCard = isHeianCard || isMegunaCard || isAdminCard;
                   return (
                     <button
                       key={char.id}
@@ -745,15 +770,29 @@ export function CharacterSelect({
                       }}
                       className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
                         !unlocked
-                          ? 'border-slate-800 bg-slate-950/85 hover:border-amber-500/60'
+                          ? isHeianCard
+                            ? 'border-amber-400/75 bg-gradient-to-b from-rose-950/90 to-slate-950 hover:border-amber-300'
+                            : 'border-slate-800 bg-slate-950/85 hover:border-amber-500/60'
                           : isSelected
-                          ? 'border-white bg-slate-900 shadow-xl ring-1 ring-white/40'
+                          ? isHeianCard
+                            ? 'border-amber-300 bg-gradient-to-b from-rose-950 to-slate-950 shadow-2xl ring-2 ring-amber-400/70'
+                            : isMegunaCard
+                            ? 'border-fuchsia-300 bg-gradient-to-b from-purple-950 to-slate-950 shadow-2xl ring-2 ring-fuchsia-400/70'
+                            : 'border-white bg-slate-900 shadow-xl ring-1 ring-white/40'
+                          : isHeianCard
+                          ? 'border-amber-400/70 bg-gradient-to-b from-rose-950/75 to-slate-950 hover:border-amber-300'
+                          : isMegunaCard
+                          ? 'border-fuchsia-400/65 bg-gradient-to-b from-purple-950/70 to-slate-950 hover:border-fuchsia-300'
+                          : isAdminCard
+                          ? 'border-yellow-400/75 bg-gradient-to-b from-amber-950/70 to-slate-950 hover:border-yellow-300'
                           : 'border-slate-700/80 bg-slate-900/75 hover:border-slate-400'
                       }`}
                       style={{
                         boxShadow:
                           unlocked && isSelected
-                            ? `0 0 28px -4px ${char.glowColor}, 0 8px 20px -8px #000000`
+                            ? `0 0 34px -2px ${char.glowColor}, 0 10px 26px -8px #000000`
+                            : unlocked && isMythicCard
+                            ? `0 0 20px -6px ${char.glowColor}`
                             : undefined,
                       }}
                     >
@@ -761,10 +800,23 @@ export function CharacterSelect({
                         <FighterPortrait
                           character={char}
                           className={`transition-transform duration-300 group-hover:scale-110 ${
-                            unlocked ? 'brightness-105 contrast-105 saturate-110' : 'brightness-50 grayscale-[65%]'
+                            unlocked ? 'brightness-105 contrast-110 saturate-115' : 'brightness-50 grayscale-[55%]'
                           }`}
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/15 to-transparent" />
+                        {isMythicCard && unlocked && (
+                          <span
+                            className={`pointer-events-none absolute left-1.5 top-1.5 rounded px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider shadow-md ${
+                              isHeianCard
+                                ? 'bg-gradient-to-r from-red-600 to-amber-400 text-slate-950'
+                                : isMegunaCard
+                                ? 'bg-gradient-to-r from-purple-600 to-rose-500 text-white'
+                                : 'bg-gradient-to-r from-amber-400 to-yellow-200 text-slate-950'
+                            }`}
+                          >
+                            {isHeianCard ? 'TRUE FORM' : isMegunaCard ? 'SHADOW KING' : 'OWNER'}
+                          </span>
+                        )}
                         {!unlocked && (
                           <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/45 p-1 text-center">
                             {price === 'owner-exclusive' ? (
@@ -777,7 +829,7 @@ export function CharacterSelect({
                                 price === 'owner-exclusive'
                                   ? 'bg-amber-400 text-slate-950'
                                   : price === 'ranked-exclusive'
-                                  ? 'bg-rose-500/90 text-white'
+                                  ? 'bg-gradient-to-r from-rose-600 to-amber-400 text-slate-950'
                                   : 'bg-amber-400/95 text-slate-950 font-mono-tabular'
                               }`}
                             >
@@ -1027,7 +1079,7 @@ export function CharacterSelect({
                           {cf.name}
                         </button>
                       ))}
-                      {CHARACTER_LIST.map((opp) => (
+                      {CHARACTER_LIST.filter((opp) => opp.id !== 'admin' || canSeeAdminFighter).map((opp) => (
                         <button
                           key={opp.id}
                           type="button"

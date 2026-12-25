@@ -309,7 +309,18 @@ export function SuperUltCinematic({ data, onComplete }: SuperUltCinematicProps) 
     };
   }, [data.id]);
 
-  const glyph = STYLE_GLYPH[data.style] ?? '極';
+  const glyph =
+    data.character.id === 'heian_sukuna'
+      ? '禍'
+      : data.character.id === 'meguna'
+      ? '影'
+      : data.character.id === 'admin'
+      ? '神'
+      : STYLE_GLYPH[data.style] ?? '極';
+  const isApexFighter =
+    data.character.id === 'heian_sukuna' ||
+    data.character.id === 'meguna' ||
+    data.character.id === 'admin';
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden select-none">
@@ -318,17 +329,21 @@ export function SuperUltCinematic({ data, onComplete }: SuperUltCinematicProps) 
       {/* Slanted Anime Letterbox Cut-In Banner */}
       <div className="absolute inset-0 flex items-center justify-center">
         <div
-          className="relative w-[112%] -rotate-3 border-y-4 py-4 sm:py-6 shadow-2xl overflow-hidden animate-[superCutIn_2.15s_ease-out_forwards]"
+          className={`relative w-[112%] -rotate-3 ${isApexFighter ? 'border-y-[6px] py-6 sm:py-8' : 'border-y-4 py-4 sm:py-6'} shadow-2xl overflow-hidden animate-[superCutIn_2.15s_ease-out_forwards]`}
           style={{
-            borderColor: data.accentColor,
-            background: `linear-gradient(105deg, rgba(5,7,15,0.96) 0%, ${data.color}dd 45%, rgba(5,7,15,0.96) 100%)`,
-            boxShadow: `0 0 80px ${data.color}aa, inset 0 0 40px rgba(0,0,0,0.65)`,
+            borderColor: isApexFighter ? '#fde047' : data.accentColor,
+            background: isApexFighter
+              ? `linear-gradient(105deg, rgba(5,3,10,0.98) 0%, ${data.color}ee 38%, ${data.accentColor}cc 62%, rgba(5,3,10,0.98) 100%)`
+              : `linear-gradient(105deg, rgba(5,7,15,0.96) 0%, ${data.color}dd 45%, rgba(5,7,15,0.96) 100%)`,
+            boxShadow: isApexFighter
+              ? `0 0 110px ${data.color}, 0 0 160px ${data.accentColor}99, inset 0 0 50px rgba(0,0,0,0.7)`
+              : `0 0 80px ${data.color}aa, inset 0 0 40px rgba(0,0,0,0.65)`,
           }}
         >
           {/* Giant Translucent Kanji Watermark */}
           <div
-            className="pointer-events-none absolute -right-4 top-1/2 -translate-y-1/2 font-black leading-none opacity-20 select-none"
-            style={{ fontSize: 'clamp(140px, 28vw, 300px)', color: '#ffffff' }}
+            className={`pointer-events-none absolute -right-4 top-1/2 -translate-y-1/2 font-black leading-none select-none ${isApexFighter ? 'opacity-30' : 'opacity-20'}`}
+            style={{ fontSize: 'clamp(140px, 28vw, 300px)', color: isApexFighter ? '#fef08a' : '#ffffff' }}
           >
             {glyph}
           </div>

@@ -384,6 +384,16 @@ export const SUPER_ULTIMATES: Record<CharacterId, SuperUltConfig> = {
     accentColor: '#F43F5E',
     summary: 'Unleashes Mahoraga’s blueprint wrapped in Malevolent Shrine shadows to bisect the arena.',
   },
+  heian_sukuna: {
+    title: 'CALAMITY ERA · OPEN: FURNACE',
+    castName: 'True Form Malevolent Shrine: Divine Flame',
+    voiceLine: 'Open! Fuga. Stand proud... you are strong!',
+    damage: 195,
+    style: 'slash-storm',
+    color: '#DC2626',
+    accentColor: '#F59E0B',
+    summary: 'All four arms chant in unison, unleashing a storm of crimson cleaves followed by a blazing Heian sun-arrow.',
+  },
   admin: {
     title: 'ROOT PRIVILEGE · PERMA-BAN',
     castName: "Creator's Override: Absolute Authority",

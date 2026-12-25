@@ -260,6 +260,50 @@ export function HotbarHUD({
           </button>
         )}
 
+        {/* Heian Era Sukuna Chant Sequence Tracker (1 → 3 → 2 → 1 → R = 200 DMG) */}
+        {!isCustom && character.id === 'heian_sukuna' && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-amber-400/60 bg-[#140507]/92 px-3 py-1.5 shadow-[0_0_24px_rgba(220,38,38,0.45)]">
+            <span className="mr-1 text-[10px] font-black uppercase tracking-wider text-amber-300">
+              WCS CHANT:
+            </span>
+            {(['1', '3', '2', '1'] as const).map((k, idx) => {
+              const step = p1.heianChantStep ?? 0;
+              const done = idx < step;
+              const next = idx === step && step < 4;
+              return (
+                <span key={`${k}-${idx}`} className="flex items-center gap-1">
+                  <span
+                    className={`flex h-6 w-6 items-center justify-center rounded-md border text-[11px] font-black transition-all ${
+                      done
+                        ? 'border-amber-300 bg-gradient-to-br from-red-600 to-amber-500 text-slate-950 shadow-md'
+                        : next
+                        ? 'scale-110 animate-pulse border-amber-300 bg-amber-950 text-amber-200'
+                        : 'border-slate-700 bg-slate-900 text-slate-400'
+                    }`}
+                  >
+                    {k}
+                  </span>
+                  <span className="text-[10px] text-slate-500">→</span>
+                </span>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                if (p1.heianChantReady) onTriggerSpecial();
+              }}
+              disabled={!p1.heianChantReady}
+              className={`rounded-md border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition-all ${
+                p1.heianChantReady
+                  ? 'animate-pulse border-yellow-200 bg-gradient-to-r from-red-600 to-amber-400 text-slate-950 shadow-[0_0_18px_rgba(250,204,21,0.8)] cursor-pointer hover:brightness-110'
+                  : 'border-slate-700 bg-slate-900 text-slate-400 cursor-default'
+              }`}
+            >
+              R · WCS 200 DMG
+            </button>
+          </div>
+        )}
+
         {/* Naruto Shadow Clone Button */}
         {!isCustom && character.id === 'naruto' && onSpawnClones && (
           <div className="pointer-events-auto flex items-center gap-2">

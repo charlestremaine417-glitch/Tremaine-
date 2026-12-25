@@ -160,6 +160,7 @@ const CHARACTER_HP: Record<string, number> = {
   yorozu: 575,
   kusakabe: 590,
   meguna: 680,
+  heian_sukuna: 700,
   admin: 999,
 };
 
