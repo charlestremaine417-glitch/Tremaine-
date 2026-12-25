@@ -13,6 +13,7 @@ interface RankedModalProps {
   onPlayRanked2D: () => void;
   onPlayRanked3D: () => void;
   onClaimCustomVoucher: () => void;
+  onOwnerSignIn?: () => void;
   onClose: () => void;
 }
 
@@ -22,6 +23,7 @@ export function RankedModal({
   onPlayRanked2D,
   onPlayRanked3D,
   onClaimCustomVoucher,
+  onOwnerSignIn,
   onClose,
 }: RankedModalProps) {
   const tier2d = getRankTier(economy.rankedElo2d);
@@ -32,11 +34,22 @@ export function RankedModal({
 
   const ladderRows = [
     ...RANKED_BOT_LEADERBOARD,
+    ...(economy.ownerUnlocked
+      ? []
+      : [
+          {
+            name: 'Game Owner · ADMIN',
+            elo: 9999,
+            fighter: 'admin',
+            title: 'GAME OWNER',
+            isYou: false,
+          },
+        ]),
     {
-      name: `${playerName || 'You'} (YOU)`,
+      name: economy.ownerUnlocked ? `${playerName || 'Owner'} (OWNER · YOU)` : `${playerName || 'You'} (YOU)`,
       elo: bestElo,
-      fighter: economy.rankedChampionClaimed ? 'meguna' : 'gojo',
-      title: getRankTier(bestElo).label,
+      fighter: economy.ownerUnlocked ? 'admin' : economy.rankedChampionClaimed ? 'meguna' : 'gojo',
+      title: economy.ownerUnlocked ? 'GAME OWNER · ADMIN' : getRankTier(bestElo).label,
       isYou: true,
     },
   ].sort((a, b) => b.elo - a.elo);
@@ -66,13 +79,25 @@ export function RankedModal({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-700 p-2 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {!economy.ownerUnlocked && onOwnerSignIn && (
+              <button
+                type="button"
+                onClick={onOwnerSignIn}
+                className="flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-500/15 px-3 py-2 text-xs font-black text-amber-300 hover:bg-amber-500/25 cursor-pointer whitespace-nowrap"
+              >
+                <Crown className="h-3.5 w-3.5" />
+                Owner Sign In
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-700 p-2 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-5">

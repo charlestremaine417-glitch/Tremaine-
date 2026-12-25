@@ -122,8 +122,8 @@ export function GachaSpinModal({
     }).sort((a, b) => {
       const pa = getFighterPrice(a.id);
       const pb = getFighterPrice(b.id);
-      const va = pa === 'ranked-exclusive' ? 9999 : pa;
-      const vb = pb === 'ranked-exclusive' ? 9999 : pb;
+      const va = pa === 'owner-exclusive' ? 10000 : pa === 'ranked-exclusive' ? 9999 : pa;
+      const vb = pb === 'owner-exclusive' ? 10000 : pb === 'ranked-exclusive' ? 9999 : pb;
       return va - vb;
     });
   }, [economy, shopFilter]);
@@ -358,6 +358,10 @@ export function GachaSpinModal({
                           >
                             <Check className="h-3 w-3" /> Owned · Pick
                           </button>
+                        ) : price === 'owner-exclusive' ? (
+                          <div className="flex w-full items-center justify-center gap-1 rounded-lg border border-amber-400/60 bg-amber-950/60 py-1.5 text-[10px] font-black text-amber-300">
+                            <Crown className="h-3 w-3" /> Owner Only
+                          </div>
                         ) : price === 'ranked-exclusive' ? (
                           <div className="flex w-full items-center justify-center gap-1 rounded-lg border border-rose-500/40 bg-rose-950/60 py-1.5 text-[10px] font-black text-rose-300">
                             <Crown className="h-3 w-3" /> #1 Ranked Only

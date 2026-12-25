@@ -61,7 +61,8 @@ export type CharacterId =
   | 'meliodas'
   | 'levi'
   | 'shadow'
-  | 'meguna';
+  | 'meguna'
+  | 'admin';
 
 export type GameMode = 'vs-ai' | 'training' | 'local-2p' | 'boss-rush' | 'tag-2v2' | 'ranked';
 export type AIDifficulty = 'casual' | 'sorcerer' | 'special-grade' | 'extreme';

@@ -36,6 +36,7 @@ export interface PlayerProgressStats {
   bossRushClears: number;
   activeTitleId?: string;
   rankedChampionUnlocked?: boolean;
+  ownerAdmin?: boolean;
 }
 
 export const DEFAULT_PROGRESS_STATS: PlayerProgressStats = {
@@ -125,6 +126,13 @@ export const FIGHTER_TITLES: FighterTitleDef[] = [
     color: '#f43f5e',
     requirement: 'Reach #1 Top Rank (2000 ELO) in Ranked 2D or 3D',
     unlocked: (s) => Boolean(s.rankedChampionUnlocked),
+  },
+  {
+    id: 'owner-admin',
+    label: 'GAME OWNER · ADMIN',
+    color: '#facc15',
+    requirement: 'Exclusive to the creator of Shibuya Shenanigans',
+    unlocked: (s) => Boolean(s.ownerAdmin),
   },
 ];
 

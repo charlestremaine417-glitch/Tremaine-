@@ -48,9 +48,15 @@ export const RANK_TIERS: RankTier[] = [
 ];
 
 export const TOP_RANK_ELO = 2000;
+export const OWNER_ELO = 9999;
+export const OWNER_EMAIL = 'charlestremaine417@gmail.com';
 export const STARTER_FIGHTERS: CharacterId[] = ['gojo', 'yuji'];
 export const SPIN_COST_SINGLE = 150;
 export const SPIN_COST_FIVE = 650;
+
+export function isOwnerEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === OWNER_EMAIL);
+}
 
 export const RARITY_META: Record<GachaRarity, { label: string; color: string; refund: number }> = {
   common: { label: 'Common', color: '#94a3b8', refund: 40 },
@@ -105,6 +111,7 @@ export interface EconomyState {
   rankedWins3d: number;
   rankedLosses3d: number;
   rankedChampionClaimed: boolean;
+  ownerUnlocked?: boolean;
   customVouchers: number;
   totalSpins: number;
 }
@@ -140,6 +147,7 @@ export function loadEconomyState(): EconomyState {
       ...(Array.isArray(p.unlockedFighters) ? p.unlockedFighters : []),
     ]);
     if (p.rankedChampionClaimed) unlockedSet.add('meguna');
+    if (p.ownerUnlocked) unlockedSet.add('admin');
     return {
       coins: typeof p.coins === 'number' && Number.isFinite(p.coins) ? Math.max(0, Math.round(p.coins)) : 250,
       unlockedFighters: Array.from(unlockedSet),
@@ -155,6 +163,7 @@ export function loadEconomyState(): EconomyState {
       rankedWins3d: Math.max(0, Number(p.rankedWins3d) || 0),
       rankedLosses3d: Math.max(0, Number(p.rankedLosses3d) || 0),
       rankedChampionClaimed: Boolean(p.rankedChampionClaimed),
+      ownerUnlocked: Boolean(p.ownerUnlocked),
       customVouchers: Math.max(0, Number(p.customVouchers) || 0),
       totalSpins: Math.max(0, Number(p.totalSpins) || 0),
     };
@@ -171,9 +180,10 @@ export function saveEconomyState(next: EconomyState): void {
   }
 }
 
-/** Price table for shop fighters — Gojo & Yuji are free starters, Meguna is #1 Ranked Exclusive. */
-export function getFighterPrice(id: CharacterId): number | 'ranked-exclusive' | 0 {
+/** Price table for shop fighters — Gojo & Yuji are free starters, Meguna is #1 Ranked Exclusive, ADMIN is Owner Exclusive. */
+export function getFighterPrice(id: CharacterId): number | 'ranked-exclusive' | 'owner-exclusive' | 0 {
   if (id === 'gojo' || id === 'yuji') return 0;
+  if (id === 'admin') return 'owner-exclusive';
   if (id === 'meguna') return 'ranked-exclusive';
   const mythicTier: CharacterId[] = ['sukuna', 'goku', 'naruto', 'luffy', 'ichigo', 'aizen', 'madara', 'broly', 'jinwoo', 'saitama'];
   const highTier: CharacterId[] = ['yuta', 'toji', 'kashimo', 'kenjaku', 'hakari', 'megumi', 'mahito', 'vegeta', 'sasuke', 'itachi', 'frieza', 'zoro', 'deku', 'tanjiro', 'meliodas'];
@@ -201,13 +211,33 @@ export function getNextRankTier(elo: number): RankTier | null {
 
 export function isFighterUnlocked(econ: EconomyState, id: CharacterId): boolean {
   if (id === 'gojo' || id === 'yuji') return true;
-  if (id === 'meguna') return econ.rankedChampionClaimed || econ.unlockedFighters.includes('meguna');
-  return econ.unlockedFighters.includes(id);
+  if (id === 'admin') return Boolean(econ.ownerUnlocked);
+  if (id === 'meguna') return econ.rankedChampionClaimed || Boolean(econ.ownerUnlocked) || econ.unlockedFighters.includes('meguna');
+  return Boolean(econ.ownerUnlocked) || econ.unlockedFighters.includes(id);
+}
+
+export function applyOwnerPrivilege(econ: EconomyState, allFighterIds: CharacterId[]): EconomyState {
+  const next: EconomyState = {
+    ...econ,
+    ownerUnlocked: true,
+    rankedChampionClaimed: true,
+    coins: Math.max(econ.coins, 99999),
+    customVouchers: Math.max(econ.customVouchers, 5),
+    rankedElo2d: Math.max(econ.rankedElo2d, OWNER_ELO),
+    rankedElo3d: Math.max(econ.rankedElo3d, OWNER_ELO),
+    unlockedFighters: Array.from(new Set<CharacterId>([...econ.unlockedFighters, ...allFighterIds, 'meguna', 'admin'])),
+    unlockedCosmetics: Array.from(new Set<string>([...econ.unlockedCosmetics, ...COSMETIC_CATALOG.map((c) => c.id)])),
+  };
+  saveEconomyState(next);
+  return next;
 }
 
 export function buyFighter(econ: EconomyState, id: CharacterId): { ok: boolean; next: EconomyState; reason?: string } {
   if (isFighterUnlocked(econ, id)) return { ok: true, next: econ };
   const price = getFighterPrice(id);
+  if (price === 'owner-exclusive') {
+    return { ok: false, next: econ, reason: 'ADMIN is exclusive to the Game Owner!' };
+  }
   if (price === 'ranked-exclusive') {
     return { ok: false, next: econ, reason: 'Reach #1 King of Curses in Ranked 2D or 3D to unlock Meguna!' };
   }
@@ -282,8 +312,10 @@ export function performGachaSpins(
   const unlockedCosmetics = new Set<string>(econ.unlockedCosmetics);
   const results: GachaPullResult[] = [];
 
-  // Rollable fighters exclude Meguna (#1 Ranked exclusive) and starters
-  const rollableFighters = allFighterPool.filter((f) => f.id !== 'meguna' && f.id !== 'gojo' && f.id !== 'yuji');
+  // Rollable fighters exclude Meguna (#1 Ranked exclusive), ADMIN (Owner exclusive), and starters
+  const rollableFighters = allFighterPool.filter(
+    (f) => f.id !== 'admin' && f.id !== 'meguna' && f.id !== 'gojo' && f.id !== 'yuji'
+  );
 
   for (let i = 0; i < count; i++) {
     const roll = Math.random();

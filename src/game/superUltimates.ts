@@ -384,6 +384,16 @@ export const SUPER_ULTIMATES: Record<CharacterId, SuperUltConfig> = {
     accentColor: '#F43F5E',
     summary: 'Unleashes Mahoraga’s blueprint wrapped in Malevolent Shrine shadows to bisect the arena.',
   },
+  admin: {
+    title: 'ROOT PRIVILEGE · PERMA-BAN',
+    castName: "Creator's Override: Absolute Authority",
+    voiceLine: 'I made this game. Match over!',
+    damage: 360,
+    style: 'slash-storm',
+    color: '#FACC15',
+    accentColor: '#EF4444',
+    summary: 'Rewrites the server in radiant gold and crimson to obliterate any challenger instantly.',
+  },
   ...CROSSOVER_SUPER_ULTIMATES,
 };
 

@@ -18,9 +18,12 @@ import {
 import {
   HOLIDAY_DAILY_GIFT_COINS,
   getChristmasCountdownLabel,
+  getUnclaimedAdventCount,
   isChristmasWeekActive,
   isHolidayGiftClaimedToday,
+  loadClaimedAdventDays,
   loadHolidayThemeEnabled,
+  markAdventDayClaimed,
   markHolidayGiftClaimedToday,
   saveHolidayThemeEnabled,
 } from '../game/seasonalTheme';
@@ -28,6 +31,7 @@ import { BOSS_RUSH_LADDER, FighterTitleDef } from '../game/progression';
 import { SUPER_ULTIMATES, getSuperAwakenedMoves } from '../game/superUltimates';
 import { AIDifficulty, CharacterId, GameMode, GameScreenState } from '../game/types';
 import { ServerListing } from '../game3d/netTypes';
+import { AdventCalendarModal } from './AdventCalendarModal';
 import { ChristmasThemeOverlay } from './ChristmasThemeOverlay';
 import { FighterPortrait } from './FighterPortrait';
 
@@ -75,6 +79,7 @@ interface CharacterSelectProps {
   onOpenGacha?: (tab?: 'spin' | 'shop' | 'locker') => void;
   onOpenRanked?: () => void;
   onClaimHolidayGift?: (coins: number) => void;
+  onUpdateEconomy?: (next: EconomyState) => void;
 }
 
 const HEADER_GAME_MODES: Array<{
@@ -183,6 +188,7 @@ export function CharacterSelect({
   onOpenGacha,
   onOpenRanked,
   onClaimHolidayGift,
+  onUpdateEconomy,
 }: CharacterSelectProps) {
   const rank2d = getRankTier(economy.rankedElo2d);
   const nextRank2d = getNextRankTier(economy.rankedElo2d);
@@ -190,6 +196,9 @@ export function CharacterSelect({
   const [holidayEnabled, setHolidayEnabled] = useState<boolean>(() => loadHolidayThemeEnabled());
   const [giftClaimed, setGiftClaimed] = useState<boolean>(() => isHolidayGiftClaimedToday());
   const [giftJustClaimed, setGiftJustClaimed] = useState(false);
+  const [showAdvent, setShowAdvent] = useState(false);
+  const [claimedAdventDays, setClaimedAdventDays] = useState<number[]>(() => loadClaimedAdventDays());
+  const readyAdventCount = getUnclaimedAdventCount(claimedAdventDays);
   const christmasOn = isChristmasWeek && holidayEnabled;
   const christmasCountdown = getChristmasCountdownLabel();
 
@@ -338,7 +347,16 @@ export function CharacterSelect({
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowAdvent(true)}
+                className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-red-600 to-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 whitespace-nowrap cursor-pointer"
+              >
+                <Gift className="h-3.5 w-3.5" />
+                Advent ({claimedAdventDays.length}/8)
+                {readyAdventCount > 0 ? ` · ${readyAdventCount} ready` : ''}
+              </button>
               <button
                 type="button"
                 onClick={handleClaimHolidayGift}
@@ -346,18 +364,18 @@ export function CharacterSelect({
                 className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                   giftClaimed
                     ? 'border border-emerald-500/35 bg-emerald-950/60 text-emerald-300 cursor-default'
-                    : 'bg-gradient-to-r from-red-600 to-amber-500 text-white hover:brightness-110 cursor-pointer'
+                    : 'border border-amber-400/50 bg-amber-950/50 text-amber-200 hover:bg-amber-900/50 cursor-pointer'
                 }`}
               >
                 {giftClaimed ? (
                   <>
                     <Check className="h-3.5 w-3.5" />
-                    Claimed Today
+                    Daily Claimed
                   </>
                 ) : (
                   <>
-                    <Gift className="h-3.5 w-3.5" />
-                    Claim +{HOLIDAY_DAILY_GIFT_COINS} Coins
+                    <Coins className="h-3.5 w-3.5" />
+                    +{HOLIDAY_DAILY_GIFT_COINS} Daily
                   </>
                 )}
               </button>
@@ -686,7 +704,7 @@ export function CharacterSelect({
                       type="button"
                       onClick={() => {
                         if (!unlocked) {
-                          if (price === 'ranked-exclusive') {
+                          if (price === 'ranked-exclusive' || price === 'owner-exclusive') {
                             onOpenRanked?.();
                           } else {
                             onOpenGacha?.('shop');
@@ -719,15 +737,25 @@ export function CharacterSelect({
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/15 to-transparent" />
                         {!unlocked && (
                           <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/45 p-1 text-center">
-                            <Lock className={`h-4 w-4 ${price === 'ranked-exclusive' ? 'text-rose-400' : 'text-amber-300'}`} />
+                            {price === 'owner-exclusive' ? (
+                              <Crown className="h-4 w-4 text-amber-300" />
+                            ) : (
+                              <Lock className={`h-4 w-4 ${price === 'ranked-exclusive' ? 'text-rose-400' : 'text-amber-300'}`} />
+                            )}
                             <span
                               className={`mt-1 rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide ${
-                                price === 'ranked-exclusive'
+                                price === 'owner-exclusive'
+                                  ? 'bg-amber-400 text-slate-950'
+                                  : price === 'ranked-exclusive'
                                   ? 'bg-rose-500/90 text-white'
                                   : 'bg-amber-400/95 text-slate-950 font-mono-tabular'
                               }`}
                             >
-                              {price === 'ranked-exclusive' ? '#1 Ranked' : `${price}c`}
+                              {price === 'owner-exclusive'
+                                ? 'Owner Only'
+                                : price === 'ranked-exclusive'
+                                ? '#1 Ranked'
+                                : `${price}c`}
                             </span>
                           </div>
                         )}
@@ -752,7 +780,9 @@ export function CharacterSelect({
                         <div
                           className={`mt-1 truncate text-[10px] font-semibold ${
                             !unlocked
-                              ? price === 'ranked-exclusive'
+                              ? price === 'owner-exclusive'
+                                ? 'text-amber-300'
+                                : price === 'ranked-exclusive'
                                 ? 'text-rose-400'
                                 : 'text-amber-300'
                               : char.universe
@@ -761,7 +791,9 @@ export function CharacterSelect({
                           }`}
                         >
                           {!unlocked
-                            ? price === 'ranked-exclusive'
+                            ? price === 'owner-exclusive'
+                              ? 'Game Owner Exclusive'
+                              : price === 'ranked-exclusive'
                               ? 'Top Rank Unlock'
                               : 'Buy in Shop'
                             : char.universe ?? char.barLabel}
@@ -1340,6 +1372,18 @@ export function CharacterSelect({
           </div>
         </div>
       </div>
+      {showAdvent && (
+        <AdventCalendarModal
+          economy={economy}
+          claimedDays={claimedAdventDays}
+          onClaimDay={(reward, nextEconomy) => {
+            const nextDays = markAdventDayClaimed(reward.day);
+            setClaimedAdventDays(nextDays);
+            onUpdateEconomy?.(nextEconomy);
+          }}
+          onClose={() => setShowAdvent(false)}
+        />
+      )}
     </div>
   );
 }

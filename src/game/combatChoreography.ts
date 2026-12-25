@@ -460,6 +460,17 @@ export const FIGHTER_AURA_PROFILES: Record<CharacterId, FighterAuraProfile> = {
     idleIntensity: 0.85,
     style: 'sukuna',
   },
+  admin: {
+    archetype: 'malevolent-shrine',
+    primary: '#FACC15',
+    secondary: '#EF4444',
+    core: '#FFFFFF',
+    particleShape: 'slash',
+    riseSpeed: 0.9,
+    orbitSpeed: 3.1,
+    idleIntensity: 1.0,
+    style: 'sukuna',
+  },
   ...CROSSOVER_AURA_PROFILES,
 };
 

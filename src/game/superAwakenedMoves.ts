@@ -260,5 +260,11 @@ export const SUPER_AWAKENED_MOVES: Record<CharacterId, SuperMoveQuad> = {
     mv('3', 'su-meguna-mahoraga-cleave', 'Mahoraga Adaptation Rend', 'radial-slashes', 66, 4.8, 420, '#A855F7', '#EF4444', 'Adapted slash storm shattering every defense around Meguna.', { unblockable: true }),
     mv('4', 'su-meguna-shadow-fuga', 'Open: Ten Shadows Furnace', 'fuga-arrow', 112, 8.0, 960, '#F97316', '#A855F7', 'Detonates the entire Chimera Shrine with a mythic shadow arrow!', { unblockable: true }),
   ],
+  admin: [
+    mv('1', 'su-admin-delete', 'SYSTEM DELETE', 'world-slash', 155, 2.8, 1200, '#FACC15', '#FFFFFF', 'Erases everything on the horizontal axis in radiant gold.', { unblockable: true }),
+    mv('2', 'su-admin-ban-rain', 'Global Ban Storm', 'target-swarm', 140, 2.8, 1100, '#EF4444', '#FACC15', 'Rains unblockable golden bolts straight onto the challenger.', { unblockable: true }),
+    mv('3', 'su-admin-override', 'Root Authority Ring', 'radial-slashes', 135, 3.0, 620, '#FDE047', '#F43F5E', 'Shatters every attack nearby inside the Creator Crown.', { unblockable: true }),
+    mv('4', 'su-admin-shutdown', 'SERVER SHUTDOWN NOVA', 'fuga-arrow', 220, 4.2, 1200, '#FACC15', '#EF4444', 'Drops an unblockable golden nuke that ends the round!', { unblockable: true }),
+  ],
   ...CROSSOVER_SUPER_MOVES,
 };

@@ -24,10 +24,12 @@ import {
 } from './game/cloudSync';
 import {
   EconomyState,
+  applyOwnerPrivilege,
   applyRankedOutcome,
   getCosmeticById,
   getRankTier,
   isFighterUnlocked,
+  isOwnerEmail,
   loadEconomyState,
   saveEconomyState,
 } from './game/economy';
@@ -40,7 +42,7 @@ import {
   getUnlockedTitles,
 } from './game/progression';
 import { SuperUltStyle } from './game/superUltimates';
-import { ARENA_BG_PATH, CHARACTERS, MAHORAGA_MOVES } from './game/characters';
+import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS, MAHORAGA_MOVES } from './game/characters';
 import {
   CustomCharacterDef,
   CustomMapDef,
@@ -87,6 +89,8 @@ function loadStats(): PlayerProgressStats {
         bossRushBestWave: Number(parsed.bossRushBestWave) || 0,
         bossRushClears: Number(parsed.bossRushClears) || 0,
         activeTitleId: typeof parsed.activeTitleId === 'string' ? parsed.activeTitleId : 'rookie',
+        rankedChampionUnlocked: Boolean(parsed.rankedChampionUnlocked),
+        ownerAdmin: Boolean(parsed.ownerAdmin),
       };
     }
   } catch {
@@ -308,13 +312,29 @@ export default function App() {
         setSyncStatus('idle');
         return;
       }
+      const ownerSignedIn = isOwnerEmail(user.email);
+      if (ownerSignedIn) {
+        const elevated = applyOwnerPrivilege(
+          economyRef.current,
+          CHARACTER_LIST.map((c) => c.id)
+        );
+        updateEconomy(elevated);
+      }
       setSyncStatus('syncing');
       void syncProgressOnSignIn(user, loadStats(), loadCustomFighters(), playerName, p1Char)
         .then(({ stats: merged, customFighters: mergedFighters }) => {
-          setStats(merged);
+          const finalStats: PlayerProgressStats = ownerSignedIn
+            ? {
+                ...merged,
+                ownerAdmin: true,
+                rankedChampionUnlocked: true,
+                activeTitleId: 'owner-admin',
+              }
+            : merged;
+          setStats(finalStats);
           setCustomFighters(mergedFighters);
           try {
-            localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(merged));
+            localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(finalStats));
           } catch {
             // ignore
           }
@@ -999,6 +1019,7 @@ export default function App() {
           }}
           onOpenRanked={() => setShowRanked(true)}
           onClaimHolidayGift={(coins) => awardCoins(coins)}
+          onUpdateEconomy={updateEconomy}
         />
         {showGacha && (
           <GachaSpinModal
@@ -1037,6 +1058,7 @@ export default function App() {
               setShowRanked(false);
               setCreatorState({ open: true, tab: 'character', fighterId: null });
             }}
+            onOwnerSignIn={() => void handleCloudSignIn()}
             onClose={() => setShowRanked(false)}
           />
         )}
