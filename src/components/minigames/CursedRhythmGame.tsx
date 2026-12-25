@@ -143,6 +143,7 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
   const handleUploadSong = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    hypeMusic.unlock();
     const name = hypeMusic.loadCustomFile(file);
     setCustomLabel(name);
     setUseCustom(true);
@@ -153,6 +154,7 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
     const next = !muted;
     setMuted(next);
     hypeMusic.setMuted(next);
+    if (!next) hypeMusic.unlock();
   };
 
   const hitLane = useCallback(
@@ -160,14 +162,15 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
       const s = stateRef.current;
       if (s.phase !== 'PLAYING') return;
       setFlashLane(laneIdx);
-      window.setTimeout(() => setFlashLane((p) => (p === laneIdx ? null : p)), 120);
+      window.setTimeout(() => setFlashLane((p) => (p === laneIdx ? null : p)), 130);
 
+      // Generous Magic Tiles style tap window: catches any tile near the bottom half
       let bestIdx = -1;
-      let bestDist = 0.15;
+      let bestDist = 0.34;
       for (let i = 0; i < s.notes.length; i++) {
         const n = s.notes[i];
         if (!n.hit && n.lane === laneIdx) {
-          const d = Math.abs(n.y - 0.86);
+          const d = Math.abs(n.y - 0.84);
           if (d < bestDist) {
             bestDist = d;
             bestIdx = i;
@@ -180,8 +183,8 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
         s.combo += 1;
         s.hits += 1;
         if (s.combo > s.bestCombo) s.bestCombo = s.combo;
-        const perfect = bestDist < 0.055;
-        const great = !perfect && bestDist < 0.1;
+        const perfect = bestDist < 0.08;
+        const great = !perfect && bestDist < 0.16;
         const feverBonus = s.combo >= 12 ? 2 : 1;
         const mult = Math.min(4, 1 + Math.floor(s.combo / 8)) * feverBonus;
         const basePts = perfect ? 250 : great ? 150 : 90;
@@ -199,6 +202,39 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
       syncHud();
     },
     [syncHud]
+  );
+
+  // Authentic Magic Tiles direct-tap: tapping straight on any falling tile pops it immediately!
+  const hitTile = useCallback(
+    (noteId: number, laneIdx: number) => {
+      const s = stateRef.current;
+      if (s.phase !== 'PLAYING') return;
+      const idx = s.notes.findIndex((n) => n.id === noteId && !n.hit);
+      if (idx < 0) {
+        hitLane(laneIdx);
+        return;
+      }
+      const n = s.notes[idx];
+      setFlashLane(laneIdx);
+      window.setTimeout(() => setFlashLane((p) => (p === laneIdx ? null : p)), 130);
+      n.hit = true;
+      s.combo += 1;
+      s.hits += 1;
+      if (s.combo > s.bestCombo) s.bestCombo = s.combo;
+      const dist = Math.abs(n.y - 0.84);
+      const perfect = dist < 0.14;
+      const great = !perfect && dist < 0.28;
+      const feverBonus = s.combo >= 12 ? 2 : 1;
+      const mult = Math.min(4, 1 + Math.floor(s.combo / 8)) * feverBonus;
+      const basePts = perfect ? 250 : great ? 150 : 110;
+      s.score += basePts * mult;
+      s.call = s.combo >= 12 && perfect ? 'BLACK FLASH!' : perfect ? 'PERFECT!' : great ? 'GREAT!' : 'TAP!';
+      s.callColor = s.combo >= 12 && perfect ? '#facc15' : perfect ? '#34d399' : '#38bdf8';
+      s.sparks.push({ id: s.nextId++, lane: laneIdx, color: s.combo >= 12 ? '#facc15' : LANES[laneIdx].color, life: 0.28 });
+      arcadeSfx.seal(LANES[laneIdx].pitch);
+      syncHud();
+    },
+    [hitLane, syncHud]
   );
 
   const startGame = useCallback(() => {
@@ -357,20 +393,22 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
         </div>
       </div>
 
-      {/* Main Beat Arena */}
+      {/* Main Magic Tiles Arena (Expanded Full-Width & Tall) */}
       <div
-        className="relative flex flex-1 min-h-[440px] flex-col items-center overflow-hidden rounded-2xl border bg-slate-950 p-3 sm:p-4 transition-colors"
+        className="relative flex flex-1 min-h-[600px] h-[75vh] max-h-[860px] flex-col items-center overflow-hidden rounded-2xl border-2 bg-slate-950 p-2 sm:p-3 transition-colors"
         style={{
-          borderColor: hud.fever ? '#facc15' : activeTrack.color + '66',
-          boxShadow: hud.fever ? 'inset 0 0 60px rgba(250,204,21,0.18)' : undefined,
+          borderColor: hud.fever ? '#facc15' : activeTrack.color + '88',
+          boxShadow: hud.fever
+            ? 'inset 0 0 80px rgba(250,204,21,0.22)'
+            : `inset 0 0 60px ${activeTrack.color}18`,
         }}
       >
         {/* Live Background EQ Bars */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-44 items-end justify-center gap-1.5 px-6 opacity-25">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-56 items-end justify-center gap-2 px-4 opacity-25">
           {eqBars.map((val, idx) => (
             <div
               key={idx}
-              className="w-full max-w-[34px] rounded-t transition-all duration-100"
+              className="w-full max-w-[48px] rounded-t transition-all duration-100"
               style={{
                 height: `${Math.max(10, val * 100)}%`,
                 background: `linear-gradient(to top, ${hud.fever ? '#facc15' : activeTrack.color}, ${activeTrack.accent})`,
@@ -379,23 +417,24 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
           ))}
         </div>
 
-        {/* 4-Lane Highway */}
+        {/* Big 4-Lane Magic Tiles Highway */}
         <div
-          className="relative z-10 grid h-full min-h-[395px] w-full max-w-md grid-cols-4 gap-1.5 overflow-hidden rounded-xl border bg-[#060913]/92 px-2 transition-transform duration-75"
+          className="relative z-10 grid h-full w-full max-w-5xl grid-cols-4 overflow-hidden rounded-2xl border-2 bg-[#050812]/92 shadow-2xl transition-transform duration-75"
           style={{
-            borderColor: beatPulse > 0.45 ? '#ffffff' : activeTrack.color + '88',
-            transform: `scale(${1 + beatPulse * 0.015})`,
+            borderColor: beatPulse > 0.45 ? '#ffffff' : activeTrack.color + 'aa',
+            transform: `scale(${1 + beatPulse * 0.012})`,
           }}
         >
-          {/* Beat-Reactive Strike Bar */}
+          {/* Glowing Beat-Reactive Strike Bar */}
           <div
-            className="pointer-events-none absolute inset-x-0 top-[86%] h-3 -translate-y-1/2 transition-all duration-75"
+            className="pointer-events-none absolute inset-x-0 top-[84%] h-4 -translate-y-1/2 transition-all duration-75"
             style={{
-              backgroundColor: hud.fever ? '#facc1588' : activeTrack.color + '66',
-              boxShadow: `0 0 ${16 + beatPulse * 24}px ${hud.fever ? '#facc15' : activeTrack.color}`,
+              backgroundColor: hud.fever ? '#facc1599' : activeTrack.color + '66',
+              boxShadow: `0 0 ${20 + beatPulse * 30}px ${hud.fever ? '#facc15' : activeTrack.color}`,
             }}
           />
 
+          {/* 4 Full-Height Tappable Piano Lanes */}
           {LANES.map((lane, idx) => (
             <button
               key={lane.key}
@@ -404,56 +443,71 @@ export function CursedRhythmGame({ scores, onUpdateScores }: Props) {
                 e.preventDefault();
                 hitLane(idx);
               }}
-              className="relative h-full border-x border-slate-800/70 transition-colors cursor-pointer touch-none select-none"
+              className="relative h-full border-x border-slate-700/60 transition-colors cursor-pointer touch-none select-none active:bg-white/10"
               style={{
-                backgroundColor: flashLane === idx ? `${lane.color}38` : 'transparent',
+                background:
+                  flashLane === idx
+                    ? `linear-gradient(to top, ${lane.color}66, ${lane.color}22 65%, transparent)`
+                    : idx % 2 === 0
+                      ? 'rgba(15, 23, 42, 0.32)'
+                      : 'rgba(2, 6, 23, 0.55)',
               }}
             >
-              {/* Target receptor */}
+              {/* Big Magic-Tiles Receptor Key Pad */}
               <div
-                className="pointer-events-none absolute left-1/2 top-[86%] h-6 w-[78%] -translate-x-1/2 -translate-y-1/2 rounded-md border-2"
+                className="pointer-events-none absolute inset-x-2 top-[84%] h-16 sm:h-20 -translate-y-1/2 rounded-xl border-2 transition-all duration-75 flex items-center justify-center"
                 style={{
-                  borderColor: flashLane === idx ? '#ffffff' : `${lane.color}99`,
-                  boxShadow: flashLane === idx ? `0 0 20px ${lane.color}` : undefined,
-                }}
-              />
-              <span
-                className="absolute bottom-2.5 left-1/2 -translate-x-1/2 rounded-md border px-2.5 py-1 text-xs font-black"
-                style={{
-                  borderColor: lane.color,
-                  color: flashLane === idx ? '#090b10' : lane.color,
-                  backgroundColor: flashLane === idx ? lane.color : 'rgba(15,23,42,0.9)',
+                  borderColor: flashLane === idx ? '#ffffff' : `${lane.color}bb`,
+                  backgroundColor: flashLane === idx ? `${lane.color}88` : 'rgba(15,23,42,0.75)',
+                  boxShadow: flashLane === idx ? `0 0 28px ${lane.color}` : `inset 0 0 18px ${lane.color}22`,
                 }}
               >
-                {lane.key}
-              </span>
+                <span
+                  className="font-display text-2xl sm:text-3xl font-black tracking-wider"
+                  style={{ color: flashLane === idx ? '#05070e' : lane.color }}
+                >
+                  {lane.key}
+                </span>
+              </div>
             </button>
           ))}
 
-          {/* Falling Energy Notes */}
+          {/* HUGE Glossy Magic-Tiles Falling Piano Blocks */}
           {notes.map((n) => {
             const lane = LANES[n.lane];
+            const tileColor = hud.fever ? '#facc15' : lane.color;
             return (
               <div
                 key={n.id}
-                className="pointer-events-none absolute h-6 rounded-lg border-2 border-white shadow-lg"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  hitTile(n.id, n.lane);
+                }}
+                className="absolute h-[21%] min-h-[116px] max-h-[172px] cursor-pointer touch-none select-none rounded-2xl border-2 border-white/95 shadow-2xl overflow-hidden flex flex-col items-center justify-between py-3 active:scale-95 transition-transform"
                 style={{
-                  left: `calc(${n.lane * 25}% + 7px)`,
-                  width: 'calc(25% - 14px)',
+                  left: `calc(${n.lane * 25}% + 5px)`,
+                  width: 'calc(25% - 10px)',
                   top: `${n.y * 100}%`,
                   transform: 'translateY(-50%)',
-                  backgroundColor: hud.fever ? '#facc15' : lane.color,
-                  boxShadow: `0 0 18px ${hud.fever ? '#facc15' : lane.color}`,
+                  background: `linear-gradient(180deg, #0b1020 0%, ${tileColor}ee 22%, ${tileColor} 65%, #ffffff 100%)`,
+                  boxShadow: `0 0 28px ${tileColor}cc, inset 0 6px 14px rgba(255,255,255,0.45)`,
                 }}
-              />
+              >
+                <div className="h-1.5 w-12 rounded-full bg-white/85" />
+                <span className="font-display text-2xl sm:text-3xl font-black text-slate-950 drop-shadow">
+                  {lane.key}
+                </span>
+                <div className="h-2 w-3/4 rounded-full bg-slate-950/35" />
+              </div>
             );
           })}
 
-          {/* Hit Flash Bursts */}
+          {/* Big Hit Flash Ripple Bursts */}
           {sparks.map((sp) => (
             <div
               key={sp.id}
-              className="pointer-events-none absolute top-[86%] h-14 w-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 animate-ping"
+              className="pointer-events-none absolute top-[84%] h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 animate-ping"
               style={{
                 left: `${sp.lane * 25 + 12.5}%`,
                 borderColor: sp.color,
