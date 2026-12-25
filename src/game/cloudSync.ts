@@ -1,4 +1,12 @@
-import { getRedirectResult, signInWithPopup, signInWithRedirect, signOut, User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getRedirectResult,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  User,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -54,40 +62,67 @@ export function formatAuthError(err: unknown): string {
   const code =
     err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
   const host = typeof window !== 'undefined' ? window.location.hostname : 'this site';
+  if (code === 'auth/operation-not-allowed') {
+    return 'Email/Password sign-in is not turned on yet. Open Firebase Console → Authentication → Sign-in method → Email/Password → Enable.';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return 'Wrong email or password. Double-check your details or switch to Create Account.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'An account with that email already exists. Switch to Sign In instead.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password needs to be at least 6 characters long.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Please enter a valid email address.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Too many tries. Wait a minute and try again.';
+  }
   if (code === 'auth/unauthorized-domain') {
     return `Sign-in is blocked on "${host}". Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`;
   }
   if (code === 'auth/popup-blocked') {
-    return 'Sign-in popup was blocked by your browser. Switching to redirect sign-in...';
+    return 'Google popup was blocked by your browser. Use the Email & Password form right here instead!';
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Sign-in popup was closed before finishing. Try again when ready.';
+    return 'Google popup was closed before finishing. Try the Email & Password form instead.';
   }
   if (code === 'auth/operation-not-supported-in-this-environment') {
-    return 'This embedded preview blocks Google popups. Open the app in its own browser tab to sign in.';
+    return 'This preview blocks Google popups. Use the Email & Password form right here instead!';
   }
   if (code === 'auth/network-request-failed') {
     return 'Network error during sign-in. Check your connection and try again.';
   }
-  return 'Google sign-in could not finish here. Try opening the app in a new browser tab or checking Firebase Authorized domains.';
+  return 'Sign-in could not finish. Try the Email & Password form or check your Firebase Console Auth settings.';
 }
 
-export async function signInWithGoogle(): Promise<{ user: User | null; redirected?: boolean }> {
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return { user: result.user ?? null };
-  } catch (err) {
-    const code =
-      err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
-    if (
-      code === 'auth/popup-blocked' ||
-      code === 'auth/operation-not-supported-in-this-environment'
-    ) {
-      await signInWithRedirect(auth, googleProvider);
-      return { user: null, redirected: true };
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const res = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return res.user;
+}
+
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<User> {
+  const res = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const clean = (displayName || '').trim().slice(0, 24);
+  if (clean) {
+    try {
+      await updateProfile(res.user, { displayName: clean });
+    } catch {
+      // ignore display name update error
     }
-    throw err;
   }
+  return res.user;
+}
+
+export async function signInWithGoogle(): Promise<{ user: User | null }> {
+  const result = await signInWithPopup(auth, googleProvider);
+  return { user: result.user ?? null };
 }
 
 export async function resolveRedirectSignIn(): Promise<User | null> {

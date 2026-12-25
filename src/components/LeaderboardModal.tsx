@@ -113,7 +113,7 @@ export function LeaderboardModal({
           ) : (
             <>
               <div className="text-xs text-slate-300">
-                Sign in with Google to save your progress to the cloud & appear on the leaderboard.
+                Sign in with your account to save your progress to the cloud & appear on the leaderboard.
               </div>
               <button
                 type="button"
@@ -121,7 +121,7 @@ export function LeaderboardModal({
                 className="flex items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-black text-slate-950 hover:bg-sky-400 cursor-pointer"
               >
                 <LogIn className="h-3.5 w-3.5" />
-                Sign In with Google
+                Sign In
               </button>
             </>
           )}

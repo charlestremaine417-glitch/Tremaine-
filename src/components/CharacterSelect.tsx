@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift, Snowflake, Check } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift, Snowflake, Check, LogIn } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -72,6 +72,7 @@ interface CharacterSelectProps {
   onOpenMiniGames: () => void;
   onOpenAI: (mode?: 'build' | 'coach') => void;
   onOpenLeaderboard?: () => void;
+  onOpenSignIn?: () => void;
   isCloudSignedIn?: boolean;
   economy?: EconomyState;
   partnerChar?: CharacterId;
@@ -181,6 +182,7 @@ export function CharacterSelect({
   onOpenMiniGames,
   onOpenAI,
   onOpenLeaderboard,
+  onOpenSignIn,
   isCloudSignedIn = false,
   economy = DEFAULT_ECONOMY,
   partnerChar = 'yuji',
@@ -484,6 +486,16 @@ export function CharacterSelect({
                 {isCloudSignedIn ? <Cloud className="h-3.5 w-3.5" /> : <Trophy className="h-3.5 w-3.5" />}
                 {isCloudSignedIn ? 'Ranks · Synced' : 'Ranks'}
               </button>
+              {!isCloudSignedIn && onOpenSignIn && (
+                <button
+                  type="button"
+                  onClick={onOpenSignIn}
+                  className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-sky-400/55 bg-sky-950/60 px-3 py-2 text-xs font-black text-sky-200 transition-colors hover:bg-sky-900/60 cursor-pointer"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  Sign In
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenMiniGames}

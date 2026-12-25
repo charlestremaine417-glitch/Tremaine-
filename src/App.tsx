@@ -6,6 +6,7 @@ import { CreatorStudioModal } from './components/CreatorStudioModal';
 import { FighterPortrait } from './components/FighterPortrait';
 import { GachaSpinModal } from './components/GachaSpinModal';
 import { HotbarHUD } from './components/HotbarHUD';
+import { InGameSignInModal } from './components/InGameSignInModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { RankedModal } from './components/RankedModal';
@@ -16,11 +17,9 @@ import { auth } from './firebase';
 import { soundEngine } from './game/audio';
 import {
   deleteCustomFighterFromCloud,
-  formatAuthError,
   resolveRedirectSignIn,
   saveCustomFighterToCloud,
   saveProgressToCloud,
-  signInWithGoogle,
   signOutAccount,
   syncProgressOnSignIn,
 } from './game/cloudSync';
@@ -152,6 +151,7 @@ export default function App() {
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showSignIn, setShowSignIn] = useState(false);
   const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
   const handleSuperUltComplete = useCallback(() => setSuperUltCine(null), []);
   const lastSuperUltIdRef = useRef(0);
@@ -376,14 +376,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleCloudSignIn = useCallback(async () => {
+  const openSignInModal = useCallback(() => {
     setAuthError(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthError(formatAuthError(err));
-      setSyncStatus('error');
-    }
+    setShowSignIn(true);
   }, []);
 
   const handleCloudSignOut = useCallback(async () => {
@@ -1040,6 +1035,7 @@ export default function App() {
           }}
           onOpenAI={(m = 'build') => setAiState({ open: true, mode: m })}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
+          onOpenSignIn={openSignInModal}
           isCloudSignedIn={Boolean(cloudUser)}
           economy={economy}
           partnerChar={partnerChar}
@@ -1089,7 +1085,7 @@ export default function App() {
               setShowRanked(false);
               setCreatorState({ open: true, tab: 'character', fighterId: null });
             }}
-            onOwnerSignIn={() => void handleCloudSignIn()}
+            onOwnerSignIn={openSignInModal}
             authError={authError}
             onClose={() => setShowRanked(false)}
           />
@@ -1099,10 +1095,23 @@ export default function App() {
             user={cloudUser}
             syncStatus={syncStatus}
             authError={authError}
-            onSignIn={() => void handleCloudSignIn()}
+            onSignIn={openSignInModal}
             onSignOut={() => void handleCloudSignOut()}
             onSyncNow={handleManualSync}
             onClose={() => setShowLeaderboard(false)}
+          />
+        )}
+        {showSignIn && (
+          <InGameSignInModal
+            defaultPlayerName={playerName}
+            initialError={authError}
+            onSuccess={(displayName) => {
+              setAuthError(null);
+              if (displayName && displayName.trim()) {
+                handleChangePlayerName(displayName.trim().slice(0, 16));
+              }
+            }}
+            onClose={() => setShowSignIn(false)}
           />
         )}
         {aiState.open && (
