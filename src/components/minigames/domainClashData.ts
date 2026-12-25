@@ -1,4 +1,4 @@
-export type ClashDifficultyId = 'easy' | 'normal' | 'hard' | 'special-grade';
+export type ClashDifficultyId = 'easy' | 'normal' | 'hard' | 'special-grade' | 'calamity';
 
 export interface ClashDifficulty {
   id: ClashDifficultyId;
@@ -7,6 +7,10 @@ export interface ClashDifficulty {
   enemyMult: number;
   playerPush: number;
   burstGain: number;
+  burstPush: number;
+  surgeInterval: number;
+  surgePower: number;
+  overdriveMult: number;
   color: string;
 }
 
@@ -15,37 +19,66 @@ export const CLASH_DIFFICULTIES: ClashDifficulty[] = [
     id: 'easy',
     label: 'Easy',
     short: 'EASY',
-    enemyMult: 0.62,
-    playerPush: 6.4,
-    burstGain: 16,
+    enemyMult: 1.05,
+    playerPush: 3.4,
+    burstGain: 8,
+    burstPush: 13,
+    surgeInterval: 5.5,
+    surgePower: 6,
+    overdriveMult: 1.18,
     color: '#22c55e',
   },
   {
     id: 'normal',
     label: 'Normal',
     short: 'NORMAL',
-    enemyMult: 0.92,
-    playerPush: 5.4,
-    burstGain: 13,
+    enemyMult: 1.55,
+    playerPush: 2.7,
+    burstGain: 6.5,
+    burstPush: 14,
+    surgeInterval: 4.0,
+    surgePower: 10,
+    overdriveMult: 1.32,
     color: '#38bdf8',
   },
   {
     id: 'hard',
     label: 'Hard',
     short: 'HARD',
-    enemyMult: 1.24,
-    playerPush: 4.8,
-    burstGain: 11,
+    enemyMult: 2.05,
+    playerPush: 2.25,
+    burstGain: 5.4,
+    burstPush: 15,
+    surgeInterval: 3.1,
+    surgePower: 13,
+    overdriveMult: 1.38,
     color: '#f97316',
   },
   {
     id: 'special-grade',
     label: 'Special Grade',
     short: 'SPECIAL',
-    enemyMult: 1.56,
-    playerPush: 4.3,
-    burstGain: 10,
+    enemyMult: 2.55,
+    playerPush: 1.9,
+    burstGain: 4.6,
+    burstPush: 16,
+    surgeInterval: 2.5,
+    surgePower: 16,
+    overdriveMult: 1.44,
     color: '#ef4444',
+  },
+  {
+    id: 'calamity',
+    label: 'King of Curses',
+    short: 'KING',
+    enemyMult: 3.05,
+    playerPush: 1.65,
+    burstGain: 4.0,
+    burstPush: 17,
+    surgeInterval: 2.0,
+    surgePower: 18,
+    overdriveMult: 1.5,
+    color: '#d946ef',
   },
 ];
 

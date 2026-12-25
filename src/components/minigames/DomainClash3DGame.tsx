@@ -75,6 +75,7 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
   const [clicks, setClicks] = useState(0);
   const [winsRun, setWinsRun] = useState(0);
   const [climaxWinner, setClimaxWinner] = useState<'player' | 'rival' | null>(null);
+  const [rivalAlert, setRivalAlert] = useState<'none' | 'telegraph' | 'surge' | 'overdrive'>('none');
   const [muted, setMuted] = useState(() => hypeMusic.isMuted());
 
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -91,6 +92,10 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
   const climaxOutcomeRef = useRef<'player' | 'rival'>('player');
   const pulseEventRef = useRef<Array<{ color: string; x: number; scale: number; crack?: boolean; shatter?: boolean }>>([]);
   const camYawRef = useRef(0);
+  const surgeTimerRef = useRef(3.2);
+  const surgeTelegraphRef = useRef(0);
+  const surgeFlashTimerRef = useRef(0);
+  const lastAlertRef = useRef<'none' | 'telegraph' | 'surge' | 'overdrive'>('none');
 
   const getDiff = () => CLASH_DIFFICULTIES.find((d) => d.id === diffRef.current) ?? CLASH_DIFFICULTIES[1];
   const getPlayer = (): ClashFighter =>
@@ -114,9 +119,10 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     const cleared = rushRef.current ? rivalIdxRef.current + 1 : Math.max(1, scores.clash3dBestRival);
     const patch: Partial<MiniGameScores> = {};
     if (cleared > scores.clash3dBestRival) patch.clash3dBestRival = cleared;
-    if (diffRef.current === 'special-grade' && scores.clash3dBestDiff !== 'special-grade') {
-      patch.clash3dBestDiff = 'special-grade';
-    } else if (!scores.clash3dBestDiff) {
+    const diffOrder = ['easy', 'normal', 'hard', 'special-grade', 'calamity'];
+    const curRank = diffOrder.indexOf(diffRef.current);
+    const bestRank = diffOrder.indexOf(scores.clash3dBestDiff);
+    if (curRank > bestRank) {
       patch.clash3dBestDiff = diffRef.current;
     }
     if (Object.keys(patch).length > 0) {
@@ -133,8 +139,10 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     climaxTimerRef.current = 1.45;
     setClimaxWinner(outcome);
     setPhase('CLIMAX');
-    shakeRef.current = 1.65;
-    flashAlphaRef.current = 0.95;
+    shakeRef.current = 1.5;
+    flashAlphaRef.current = 0.34;
+    lastAlertRef.current = 'none';
+    setRivalAlert('none');
     pulseEventRef.current.push({
       color: outcome === 'player' ? p.color : r.color,
       x: 0,
@@ -156,13 +164,19 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     if (phaseRef.current !== 'READY_TO_OPEN') return;
     phaseRef.current = 'CLASHING';
     setPhase('CLASHING');
+    const diff = getDiff();
     balRef.current = 50;
     burstRef.current = 0;
+    surgeTimerRef.current = diff.surgeInterval;
+    surgeTelegraphRef.current = 0;
+    surgeFlashTimerRef.current = 0;
+    lastAlertRef.current = 'none';
+    setRivalAlert('none');
     setBalance(50);
     setBurstReady(0);
     setClicks(0);
-    shakeRef.current = 1.3;
-    flashAlphaRef.current = 0.55;
+    shakeRef.current = 1.2;
+    flashAlphaRef.current = 0.24;
     const p = getPlayer();
     const r = getRival();
     pulseEventRef.current.push({ color: p.color, x: -3.5, scale: 14, crack: true });
@@ -190,15 +204,21 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
 
   const fireBurst = useCallback(() => {
     if (phaseRef.current !== 'CLASHING' || burstRef.current < 100) return;
+    const diff = getDiff();
     const p = getPlayer();
     burstRef.current = 0;
-    balRef.current = Math.min(100, balRef.current + 22);
+    const counterBonus = surgeTelegraphRef.current > 0 ? 5 : 0;
+    if (surgeTelegraphRef.current > 0) {
+      surgeTelegraphRef.current = 0;
+      surgeTimerRef.current = diff.surgeInterval;
+    }
+    balRef.current = Math.min(100, balRef.current + diff.burstPush + counterBonus);
     setBurstReady(0);
     setBalance(balRef.current);
     const seamX = THREE.MathUtils.lerp(-6, 6, balRef.current / 100);
     pulseEventRef.current.push({ color: p.accent, x: seamX, scale: 16, crack: true });
-    shakeRef.current = 1.4;
-    flashAlphaRef.current = 0.65;
+    shakeRef.current = 1.35;
+    flashAlphaRef.current = 0.28;
     arcadeSfx.beamFire();
     if (balRef.current >= 100) triggerClimax('player');
   }, [triggerClimax]);
@@ -216,6 +236,10 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
     shakeRef.current = 0;
     flashAlphaRef.current = 0;
     pulseEventRef.current = [];
+    surgeTelegraphRef.current = 0;
+    surgeFlashTimerRef.current = 0;
+    lastAlertRef.current = 'none';
+    setRivalAlert('none');
     setClimaxWinner(null);
     setBalance(50);
     setBurstReady(0);
@@ -566,8 +590,52 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
       const diff = getDiff();
 
       if (phaseRef.current === 'CLASHING') {
-        const enemyPush = r.power * diff.enemyMult * (rawDt * 30);
+        const isOverdrive = balRef.current >= 68;
+        const rushEscalation = rushRef.current ? 1 + Math.min(0.45, rivalIdxRef.current * 0.03) : 1;
+        const enemyPush =
+          r.power *
+          diff.enemyMult *
+          rushEscalation *
+          (isOverdrive ? diff.overdriveMult : 1) *
+          (rawDt * 30);
         balRef.current = Math.max(0, balRef.current - enemyPush);
+
+        if (surgeFlashTimerRef.current > 0) {
+          surgeFlashTimerRef.current = Math.max(0, surgeFlashTimerRef.current - rawDt);
+        }
+        if (surgeTelegraphRef.current > 0) {
+          surgeTelegraphRef.current -= rawDt;
+          if (surgeTelegraphRef.current <= 0) {
+            const surgeHit = diff.surgePower * (isOverdrive ? 1.15 : 1);
+            balRef.current = Math.max(0, balRef.current - surgeHit);
+            surgeFlashTimerRef.current = 0.72;
+            surgeTimerRef.current = diff.surgeInterval;
+            const sx3d = THREE.MathUtils.lerp(-6, 6, balRef.current / 100);
+            pulseEventRef.current.push({ color: r.color, x: sx3d, scale: 15, crack: true });
+            shakeRef.current = Math.max(shakeRef.current, 1.3);
+            flashAlphaRef.current = Math.max(flashAlphaRef.current, 0.22);
+            arcadeSfx.hit(true);
+          }
+        } else {
+          surgeTimerRef.current -= rawDt;
+          if (surgeTimerRef.current <= 0) {
+            surgeTelegraphRef.current = 0.85;
+          }
+        }
+
+        const nextAlert: 'none' | 'telegraph' | 'surge' | 'overdrive' =
+          surgeFlashTimerRef.current > 0
+            ? 'surge'
+            : surgeTelegraphRef.current > 0
+              ? 'telegraph'
+              : isOverdrive
+                ? 'overdrive'
+                : 'none';
+        if (nextAlert !== lastAlertRef.current) {
+          lastAlertRef.current = nextAlert;
+          setRivalAlert(nextAlert);
+        }
+
         setBalance(balRef.current);
         if (balRef.current <= 0) triggerClimax('rival');
       } else if (phaseRef.current === 'CLIMAX') {
@@ -785,6 +853,23 @@ export function DomainClash3DGame({ scores, onUpdateScores }: Props) {
               <div className="absolute inset-y-0 right-0 transition-[width] duration-75" style={{ width: `${100 - balance}%`, backgroundColor: rival.color }} />
               <div className="absolute inset-y-0 w-2 -translate-x-1/2 bg-white shadow-[0_0_16px_#ffffff]" style={{ left: `${balance}%` }} />
             </div>
+            {phase === 'CLASHING' && rivalAlert !== 'none' && (
+              <div
+                className={`rounded-full px-3 py-0.5 text-[11px] font-black uppercase tracking-wider shadow-lg ${
+                  rivalAlert === 'surge'
+                    ? 'bg-rose-600 text-white animate-bounce'
+                    : rivalAlert === 'telegraph'
+                      ? 'bg-amber-400 text-slate-950 animate-pulse'
+                      : 'bg-fuchsia-600 text-white'
+                }`}
+              >
+                {rivalAlert === 'surge'
+                  ? `RIVAL SURGE! -${Math.round(diff.surgePower)}%`
+                  : rivalAlert === 'telegraph'
+                    ? '⚠ INCOMING SURGE — MASH OR [E] BURST!'
+                    : `${rival.name.toUpperCase()} OVERDRIVE!`}
+              </div>
+            )}
           </div>
         )}
 

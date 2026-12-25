@@ -38,13 +38,29 @@ const STYLE_GLYPH: Record<SuperUltStyle, string> = {
 export function SuperUltCinematic({ data, onComplete }: SuperUltCinematicProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const completedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const dataRef = useRef(data);
+  dataRef.current = data;
 
   useEffect(() => {
     completedRef.current = false;
+    const finish = () => {
+      if (!completedRef.current) {
+        completedRef.current = true;
+        onCompleteRef.current();
+      }
+    };
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      const id = window.setTimeout(finish, 2150);
+      return () => window.clearTimeout(id);
+    }
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) {
+      const id = window.setTimeout(finish, 2150);
+      return () => window.clearTimeout(id);
+    }
 
     const resize = () => {
       canvas.width = window.innerWidth;
@@ -55,7 +71,7 @@ export function SuperUltCinematic({ data, onComplete }: SuperUltCinematicProps) 
 
     const start = performance.now();
     const totalMs = 2150;
-    const { color, accentColor, style } = data;
+    const { color, accentColor, style } = dataRef.current;
 
     // Pre-generate deterministic shards, slash lines, and speed lines
     const speedLines = Array.from({ length: 48 }, (_, i) => ({
@@ -184,14 +200,15 @@ export function SuperUltCinematic({ data, onComplete }: SuperUltCinematicProps) 
         ctx.save();
         ctx.translate(cx, cy);
         if (style === 'sky-beam') ctx.rotate(Math.PI / 2);
-        const bw = (70 + beamPulse * 95) * (t < 0.75 ? 1 : (1 - t) / 0.25);
-        ctx.globalAlpha = bgAlpha * 0.85;
+        const bw = (56 + beamPulse * 78) * (t < 0.75 ? 1 : (1 - t) / 0.25);
+        ctx.globalAlpha = bgAlpha * 0.78;
         ctx.fillStyle = color;
         ctx.shadowColor = color;
-        ctx.shadowBlur = 45;
+        ctx.shadowBlur = 40;
         ctx.fillRect(-w, -bw * 0.5, w * 2, bw);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-w, -bw * 0.16, w * 2, bw * 0.32);
+        ctx.fillStyle = accentColor === '#09090B' ? '#fef08a' : accentColor;
+        ctx.globalAlpha = bgAlpha * 0.65;
+        ctx.fillRect(-w, -bw * 0.22, w * 2, bw * 0.44);
         ctx.restore();
       } else if (style === 'purple-nuke' || style === 'comedy-nuke') {
         const coreR = Math.min(w, h) * (0.09 + t * 0.24 + Math.sin(t * 32) * 0.015);
@@ -259,32 +276,38 @@ export function SuperUltCinematic({ data, onComplete }: SuperUltCinematicProps) 
         ctx.restore();
       }
 
-      // 6. Opening & climax impact flashes
-      if (t < 0.09) {
-        ctx.fillStyle = `rgba(255,255,255,${(1 - t / 0.09) * 0.92})`;
+      // 6. Subtle tinted anime impact pulses (no blinding white flashbangs)
+      if (t < 0.08) {
+        const ft = 1 - t / 0.08;
+        ctx.fillStyle = color;
+        ctx.globalAlpha = ft * 0.34;
         ctx.fillRect(0, 0, w, h);
-      } else if (t > 0.71 && t < 0.82) {
-        const ft = 1 - Math.abs(t - 0.75) / 0.07;
+        ctx.globalAlpha = 1;
+      } else if (t > 0.71 && t < 0.81) {
+        const ft = 1 - Math.abs(t - 0.75) / 0.06;
         if (ft > 0) {
-          ctx.fillStyle = `rgba(255,255,255,${Math.min(0.88, ft * 0.9)})`;
+          ctx.fillStyle = accentColor === '#09090B' ? color : accentColor;
+          ctx.globalAlpha = Math.min(0.28, ft * 0.28);
           ctx.fillRect(0, 0, w, h);
+          ctx.globalAlpha = 1;
         }
       }
 
       if (elapsed < totalMs) {
         rafId = requestAnimationFrame(draw);
-      } else if (!completedRef.current) {
-        completedRef.current = true;
-        onComplete();
+      } else {
+        finish();
       }
     };
 
+    const safetyTimer = window.setTimeout(finish, totalMs + 120);
     rafId = requestAnimationFrame(draw);
     return () => {
+      window.clearTimeout(safetyTimer);
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-  }, [data, onComplete]);
+  }, [data.id]);
 
   const glyph = STYLE_GLYPH[data.style] ?? '極';
 

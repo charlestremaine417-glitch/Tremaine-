@@ -60,6 +60,7 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
   const [burstReady, setBurstReady] = useState(0);
   const [clicks, setClicks] = useState(0);
   const [winsRun, setWinsRun] = useState(0);
+  const [rivalAlert, setRivalAlert] = useState<'none' | 'telegraph' | 'surge' | 'overdrive'>('none');
   const [muted, setMuted] = useState(() => hypeMusic.isMuted());
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -77,6 +78,10 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
   const cracksRef = useRef<CrackMark[]>([]);
   const flashRef = useRef(0);
   const tapTimesRef = useRef<number[]>([]);
+  const surgeTimerRef = useRef(3.2);
+  const surgeTelegraphRef = useRef(0);
+  const surgeFlashTimerRef = useRef(0);
+  const lastAlertRef = useRef<'none' | 'telegraph' | 'surge' | 'overdrive'>('none');
 
   const getDiff = () => CLASH_DIFFICULTIES.find((d) => d.id === diffRef.current) ?? CLASH_DIFFICULTIES[1];
   const getPlayer = (): ClashFighter =>
@@ -133,9 +138,10 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
     const cleared = rushRef.current ? rivalIdxRef.current + 1 : Math.max(1, scores.clashBestRival);
     const nextPatch: Partial<MiniGameScores> = {};
     if (cleared > scores.clashBestRival) nextPatch.clashBestRival = cleared;
-    if (diffRef.current === 'special-grade' && scores.clashBestDiff !== 'special-grade') {
-      nextPatch.clashBestDiff = 'special-grade';
-    } else if (!scores.clashBestDiff) {
+    const diffOrder = ['easy', 'normal', 'hard', 'special-grade', 'calamity'];
+    const curRank = diffOrder.indexOf(diffRef.current);
+    const bestRank = diffOrder.indexOf(scores.clashBestDiff);
+    if (curRank > bestRank) {
       nextPatch.clashBestDiff = diffRef.current;
     }
     if (Object.keys(nextPatch).length > 0) {
@@ -151,11 +157,17 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
     balRef.current = 50;
     burstRef.current = 0;
     tapTimesRef.current = [];
+    const diff = getDiff();
+    surgeTimerRef.current = diff.surgeInterval;
+    surgeTelegraphRef.current = 0;
+    surgeFlashTimerRef.current = 0;
+    lastAlertRef.current = 'none';
+    setRivalAlert('none');
     setBalance(50);
     setBurstReady(0);
     setClicks(0);
-    shakeRef.current = 22;
-    flashRef.current = 0.9;
+    shakeRef.current = 20;
+    flashRef.current = 0.36;
     const p = getPlayer();
     const r = getRival();
     spawnShock(300, 210, p.color, 360);
@@ -191,8 +203,8 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
       phaseRef.current = 'WIN';
       setPhase('WIN');
       setWinsRun((w) => w + 1);
-      shakeRef.current = 28;
-      flashRef.current = 0.98;
+      shakeRef.current = 26;
+      flashRef.current = 0.42;
       spawnShock(450, 200, p.color, 560);
       spawnShock(450, 200, '#ffffff', 420);
       spawnBurst(450, 200, p.color, 44, true);
@@ -204,9 +216,16 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
 
   const fireBurst = useCallback(() => {
     if (phaseRef.current !== 'CLASHING' || burstRef.current < 100) return;
+    const diff = getDiff();
     const p = getPlayer();
     burstRef.current = 0;
-    balRef.current = Math.min(100, balRef.current + 22);
+    // Bonus push when canceling an incoming Rival Surge!
+    const counterBonus = surgeTelegraphRef.current > 0 ? 5 : 0;
+    if (surgeTelegraphRef.current > 0) {
+      surgeTelegraphRef.current = 0;
+      surgeTimerRef.current = diff.surgeInterval;
+    }
+    balRef.current = Math.min(100, balRef.current + diff.burstPush + counterBonus);
     setBurstReady(0);
     setBalance(balRef.current);
     const seamX = 90 + (balRef.current / 100) * 720;
@@ -214,8 +233,8 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
     spawnShock(seamX, 200, '#ffffff', 260);
     spawnBurst(seamX, 200, p.accent, 32, true);
     spawnCrack(seamX, p.accent, 230);
-    shakeRef.current = 24;
-    flashRef.current = 0.78;
+    shakeRef.current = 22;
+    flashRef.current = 0.34;
     arcadeSfx.beamFire();
 
     if (balRef.current >= 100) {
@@ -245,6 +264,10 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
     tapTimesRef.current = [];
     shakeRef.current = 0;
     flashRef.current = 0;
+    surgeTelegraphRef.current = 0;
+    surgeFlashTimerRef.current = 0;
+    lastAlertRef.current = 'none';
+    setRivalAlert('none');
     setBalance(50);
     setBurstReady(0);
     setClicks(0);
@@ -290,17 +313,65 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
 
       if (phaseRef.current === 'CLASHING') {
         openProgressRef.current = Math.min(1, openProgressRef.current + dt * 2.4);
-        const enemyPush = r.power * diff.enemyMult * (dt * 30);
+        const isOverdrive = balRef.current >= 68;
+        const rushEscalation = rushRef.current ? 1 + Math.min(0.45, rivalIdxRef.current * 0.03) : 1;
+        const enemyPush =
+          r.power *
+          diff.enemyMult *
+          rushEscalation *
+          (isOverdrive ? diff.overdriveMult : 1) *
+          (dt * 30);
         balRef.current = Math.max(0, balRef.current - enemyPush);
+
+        // Rival Counter-Surge cadence
+        if (surgeFlashTimerRef.current > 0) {
+          surgeFlashTimerRef.current = Math.max(0, surgeFlashTimerRef.current - dt);
+        }
+        if (surgeTelegraphRef.current > 0) {
+          surgeTelegraphRef.current -= dt;
+          if (surgeTelegraphRef.current <= 0) {
+            // Unleash brutal Rival Counter-Surge!
+            const surgeHit = diff.surgePower * (isOverdrive ? 1.15 : 1);
+            balRef.current = Math.max(0, balRef.current - surgeHit);
+            surgeFlashTimerRef.current = 0.72;
+            surgeTimerRef.current = diff.surgeInterval;
+            const sxPos = 90 + (balRef.current / 100) * 720;
+            spawnShock(sxPos, 200, r.color, 340);
+            spawnBurst(sxPos, 200, r.color, 22, true);
+            spawnCrack(sxPos, r.color, 180);
+            shakeRef.current = Math.max(shakeRef.current, 18);
+            flashRef.current = Math.max(flashRef.current, 0.24);
+            arcadeSfx.hit(true);
+          }
+        } else {
+          surgeTimerRef.current -= dt;
+          if (surgeTimerRef.current <= 0) {
+            surgeTelegraphRef.current = 0.85;
+          }
+        }
+
+        const nextAlert: 'none' | 'telegraph' | 'surge' | 'overdrive' =
+          surgeFlashTimerRef.current > 0
+            ? 'surge'
+            : surgeTelegraphRef.current > 0
+              ? 'telegraph'
+              : isOverdrive
+                ? 'overdrive'
+                : 'none';
+        if (nextAlert !== lastAlertRef.current) {
+          lastAlertRef.current = nextAlert;
+          setRivalAlert(nextAlert);
+        }
+
         setBalance(balRef.current);
-        if (Math.random() < 0.4) {
+        if (Math.random() < (isOverdrive ? 0.65 : 0.4)) {
           const seamX = 90 + (balRef.current / 100) * 720;
           particlesRef.current.push({
             x: seamX + (Math.random() - 0.5) * 18,
             y: 90 + Math.random() * 220,
-            vx: (Math.random() - 0.5) * 200,
-            vy: (Math.random() - 0.5) * 140,
-            size: 3.2,
+            vx: (Math.random() - 0.5) * (isOverdrive ? 290 : 200),
+            vy: (Math.random() - 0.5) * 150,
+            size: isOverdrive ? 4.2 : 3.2,
             life: 0.3,
             maxLife: 0.3,
             color: Math.random() < 0.5 ? p.color : r.color,
@@ -310,8 +381,10 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
           hypeMusic.stop();
           phaseRef.current = 'LOSE';
           setPhase('LOSE');
-          shakeRef.current = 26;
-          flashRef.current = 0.85;
+          lastAlertRef.current = 'none';
+          setRivalAlert('none');
+          shakeRef.current = 24;
+          flashRef.current = 0.34;
           spawnShock(450, 200, r.color, 540);
           spawnBurst(450, 200, r.color, 40, true);
           spawnCrack(450, r.color, 340);
@@ -632,6 +705,23 @@ export function DomainClashGame({ scores, onUpdateScores }: Props) {
               <div className="absolute inset-y-0 right-0 transition-[width] duration-75" style={{ width: `${100 - balance}%`, backgroundColor: rival.color }} />
               <div className="absolute inset-y-0 w-2 -translate-x-1/2 bg-white shadow-[0_0_16px_#ffffff]" style={{ left: `${balance}%` }} />
             </div>
+            {phase === 'CLASHING' && rivalAlert !== 'none' && (
+              <div
+                className={`rounded-full px-3 py-0.5 text-[11px] font-black uppercase tracking-wider shadow-lg ${
+                  rivalAlert === 'surge'
+                    ? 'bg-rose-600 text-white animate-bounce'
+                    : rivalAlert === 'telegraph'
+                      ? 'bg-amber-400 text-slate-950 animate-pulse'
+                      : 'bg-fuchsia-600 text-white'
+                }`}
+              >
+                {rivalAlert === 'surge'
+                  ? `RIVAL SURGE! -${Math.round(diff.surgePower)}%`
+                  : rivalAlert === 'telegraph'
+                    ? '⚠ INCOMING SURGE — MASH OR [E] BURST!'
+                    : `${rival.name.toUpperCase()} OVERDRIVE!`}
+              </div>
+            )}
           </div>
         )}
 

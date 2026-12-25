@@ -360,6 +360,7 @@ export function Arena3DView({
   const [musicTrack, setMusicTrack] = useState<HypeTrackId>('special-grade');
   const [showPauseMenu, setShowPauseMenu] = useState(false);
   const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
+  const handleSuperUltComplete = useCallback(() => setSuperUltCine(null), []);
   const [showPsPanel, setShowPsPanel] = useState(false);
   const [showCharSwitch, setShowCharSwitch] = useState(false);
   const [showChat, setShowChat] = useState(false);
@@ -847,7 +848,7 @@ export function Arena3DView({
         soundEngine.playBlackFlash();
         shakeRef.current = Math.max(shakeRef.current, Math.min(1.25, 0.9 + nextChain * 0.08));
         chromaRef.current = Math.max(chromaRef.current, Math.min(1.38, 1.05 + nextChain * 0.08));
-        flashRef.current = Math.max(flashRef.current, 0.72);
+        flashRef.current = Math.max(flashRef.current, 0.32);
         shockwaveRef.current = { radius: 0.04, strength: 0.036 + nextChain * 0.004 };
         fovBoostRef.current = Math.max(fovBoostRef.current, 7.2 + nextChain * 0.8);
         loc.actionType = 'move';
@@ -1060,7 +1061,7 @@ export function Arena3DView({
         chromaRef.current = Math.max(chromaRef.current, isDomain ? 1.25 : 0.95);
         fovBoostRef.current = Math.max(fovBoostRef.current, isDomain ? 10.5 : 8.2);
         if (isDomain || isBlackFlash) {
-          flashRef.current = Math.max(flashRef.current, isDomain ? 0.52 : 0.75);
+          flashRef.current = Math.max(flashRef.current, isDomain ? 0.28 : 0.34);
           shockwaveRef.current = { radius: 0.03, strength: isDomain ? 0.048 : 0.036 };
         }
       } else {
@@ -1492,7 +1493,7 @@ export function Arena3DView({
       soundEngine.playVoiceLine(cfg.id, su.voiceLine, 'high');
       shakeRef.current = Math.max(shakeRef.current, 1.2);
       chromaRef.current = Math.max(chromaRef.current, 1.3);
-      flashRef.current = Math.max(flashRef.current, 0.78);
+      flashRef.current = Math.max(flashRef.current, 0.34);
       shockwaveRef.current = { radius: 0.03, strength: 0.045 };
       fovBoostRef.current = 10.5;
       setSuperUltCine({
@@ -3890,7 +3891,7 @@ export function Arena3DView({
         <SuperUltCinematic
           key={superUltCine.id}
           data={superUltCine}
-          onComplete={() => setSuperUltCine(null)}
+          onComplete={handleSuperUltComplete}
         />
       )}
 

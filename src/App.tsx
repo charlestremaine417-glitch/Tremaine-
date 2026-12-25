@@ -116,6 +116,7 @@ export default function App() {
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [superUltCine, setSuperUltCine] = useState<SuperUltCinematicData | null>(null);
+  const handleSuperUltComplete = useCallback(() => setSuperUltCine(null), []);
   const lastSuperUltIdRef = useRef(0);
   const [showMoveList, setShowMoveList] = useState(false);
   const [showWorlds, setShowWorlds] = useState(false);
@@ -1192,7 +1193,7 @@ export default function App() {
         <SuperUltCinematic
           key={superUltCine.id}
           data={superUltCine}
-          onComplete={() => setSuperUltCine(null)}
+          onComplete={handleSuperUltComplete}
         />
       )}
 

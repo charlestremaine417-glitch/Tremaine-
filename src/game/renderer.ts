@@ -431,14 +431,25 @@ export function renderArena(ctx: CanvasRenderingContext2D, engine: GameEngine, b
 
   if (engine.blackFlashInvertTimer > 0) {
     ctx.save();
-    if (engine.blackFlashInvertTimer > 0.06) {
-      ctx.globalCompositeOperation = 'difference';
-      ctx.fillStyle = '#FFFFFF';
+    const intensity = Math.min(1, engine.blackFlashInvertTimer / 0.16);
+    ctx.globalCompositeOperation = 'source-over';
+    // Crisp high-contrast crimson + subtle dark vignette instead of blinding white difference invert
+    ctx.fillStyle = `rgba(220, 38, 38, ${(intensity * 0.26).toFixed(3)})`;
+    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+    if (engine.blackFlashInvertTimer > 0.12) {
+      const vig = ctx.createRadialGradient(
+        ARENA_WIDTH / 2,
+        ARENA_HEIGHT / 2,
+        ARENA_HEIGHT * 0.22,
+        ARENA_WIDTH / 2,
+        ARENA_HEIGHT / 2,
+        ARENA_WIDTH * 0.65,
+      );
+      vig.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      vig.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+      ctx.fillStyle = vig;
       ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
     }
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.22)';
-    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
     ctx.restore();
   }
 
