@@ -916,6 +916,53 @@ export class GameEngine {
     if (f.shadowPoolTimer > 0) f.shadowPoolTimer = Math.max(0, f.shadowPoolTimer - dt);
     if (f.rikaTimer > 0) f.rikaTimer = Math.max(0, f.rikaTimer - dt);
 
+    // Meguna: Merged Beast Agito autonomous fighting companion!
+    if (f.characterId === 'meguna' && (f.agitoTimer ?? 0) > 0) {
+      f.agitoTimer = Math.max(0, (f.agitoTimer ?? 0) - dt);
+      const ax = f.agitoX ?? f.x - f.facing * 72;
+      const ay = f.agitoY ?? f.y;
+      const distToFoe = foe.x - ax;
+      const idealX = foe.x + (distToFoe >= 0 ? -56 : 56);
+      const chaseSpeed = (f.awakened ? 470 : 390) * dt;
+      const moveDelta = idealX - ax;
+      const stepX = Math.abs(moveDelta) <= chaseSpeed ? moveDelta : Math.sign(moveDelta) * chaseSpeed;
+      f.agitoX = Math.max(STAGE_LEFT + 34, Math.min(STAGE_RIGHT - 34, ax + stepX));
+      f.agitoY = GROUND_Y - (Math.abs(Math.sin(f.animTime * 4.5)) * 10);
+      f.agitoFacing = foe.x >= f.agitoX ? 1 : -1;
+
+      f.agitoAtkCd = Math.max(0, (f.agitoAtkCd ?? 0) - dt);
+      if (f.agitoAtkCd <= 0 && Math.abs(foe.x - f.agitoX) < 118 && foe.hp > 0 && foe.invulnTimer <= 0) {
+        f.agitoAtkCd = f.awakened ? 1.45 : 1.85;
+        const dmg = f.superAwakened ? 22 : f.awakened ? 18 : 13;
+        this.spawnRing(foe.x, foe.y - 54, '#FACC15', 74);
+        this.spawnExplosion(foe.x, foe.y - 52, '#A855F7', '#FACC15', 10);
+        this.spawnFloatingText(f.agitoX, f.agitoY - 122, 'AGITO CLAW!', '#FACC15');
+        this.applyHit(f, foe, {
+          damage: dmg,
+          hitstun: 0.34,
+          knockbackX: f.agitoFacing * 210,
+          knockbackY: -95,
+          guardBreak: false,
+          heavy: false,
+          color: '#A855F7',
+          label: 'AGITO!',
+        });
+      }
+
+      f.agitoHealTick = Math.max(0, (f.agitoHealTick ?? 0) - dt);
+      if (f.agitoHealTick <= 0 && f.hp > 0 && f.hp < f.maxHp) {
+        f.agitoHealTick = 3.2;
+        const healAmt = f.awakened ? 8 : 5;
+        f.hp = Math.min(f.maxHp, f.hp + healAmt);
+        this.spawnRing(f.x, f.y - 46, '#34D399', 64);
+        this.spawnFloatingText(f.x, f.y - 118, `+${healAmt} AGITO HEAL`, '#34D399');
+      }
+      if (f.agitoTimer <= 0) {
+        this.spawnRing(f.agitoX, f.agitoY - 45, '#7E22CE', 90);
+        this.spawnFloatingText(f.agitoX, f.agitoY - 108, 'AGITO FADES...', '#C084FC');
+      }
+    }
+
     if (f.jackpotSpinTimer > 0) {
       f.jackpotSpinTimer = Math.max(0, f.jackpotSpinTimer - dt);
       if (f.jackpotSpinTimer === 0 && f.awakened && f.characterId === 'hakari') {
@@ -1823,6 +1870,15 @@ export class GameEngine {
       f.jackpotSpinTimer = 2.4;
     } else if (f.characterId === 'yuta') {
       f.rikaTimer = cfg.awakeningDuration;
+    } else if (f.characterId === 'meguna') {
+      f.agitoTimer = Math.max(f.agitoTimer ?? 0, cfg.awakeningDuration);
+      f.agitoX = Math.max(STAGE_LEFT + 40, Math.min(STAGE_RIGHT - 40, f.x - f.facing * 80));
+      f.agitoY = GROUND_Y;
+      f.agitoFacing = f.facing;
+      f.agitoAtkCd = 0.7;
+      f.agitoHealTick = 2.5;
+      this.spawnRing(f.agitoX, GROUND_Y - 50, '#A855F7', 135);
+      this.spawnFloatingText(f.agitoX, GROUND_Y - 135, 'BEAST AGITO SUMMONED!', '#FACC15');
     } else if (f.characterId === 'mechamaru') {
       // Mode: Absolute Giant Mech Robot eruption!
       f.hp = Math.min(f.maxHp, f.hp + 15);
@@ -1925,61 +1981,83 @@ export class GameEngine {
   }
 
   private startSpecial(f: FighterState, foe: FighterState) {
-    // Heian Era Sukuna Chant Finisher: 1 → 3 → 2 → 1 → R = 200 DMG WORLD CUTTING SLASH!
+    // Heian Era Sukuna Chant Finisher: 1 → 3 → 2 → 1 → R
+    // Base: 200 DMG WCS | Ult (Awakened): 280 DMG True Form Twin-Grid WCS | Super Ult: 360 DMG Calamity Apex Triple-Bisect WCS!
     if (f.characterId === 'heian_sukuna' && (f.heianChantStep ?? 0) >= 4) {
       f.heianChantStep = 0;
       f.heianChantTimer = 0;
-      f.specialCooldown = 3.5;
+      const tier = f.superAwakened ? 'super' : f.awakened ? 'ult' : 'base';
+      const wcsDmg = tier === 'super' ? 360 : tier === 'ult' ? 280 : 200;
+      const wcsTitle =
+        tier === 'super'
+          ? 'WCS: CALAMITY APEX! (360 DMG)'
+          : tier === 'ult'
+          ? 'WCS: TRUE FORM! (280 DMG)'
+          : 'WORLD CUTTING SLASH! (200 DMG)';
+      const wcsColor = tier === 'super' ? '#FACC15' : tier === 'ult' ? '#F97316' : '#DC2626';
+      const wcsAccent = tier === 'super' ? '#DC2626' : '#FFFFFF';
+      f.specialCooldown = tier === 'super' ? 2.6 : tier === 'ult' ? 3.0 : 3.5;
       f.facing = foe.x >= f.x ? 1 : -1;
       f.activeAction = {
         type: 'special',
-        moveId: 'world-cutting-slash',
+        moveId: tier === 'super' ? 'wcs-calamity-apex' : tier === 'ult' ? 'wcs-true-form' : 'world-cutting-slash',
         moveKind: 'world-slash',
         elapsed: 0,
         windup: 0.08,
-        duration: 0.62,
+        duration: tier === 'super' ? 0.78 : tier === 'ult' ? 0.7 : 0.62,
         hasHit: true,
         multiHitCount: 0,
       };
-      this.hitstopTimer = Math.max(this.hitstopTimer, 0.22);
-      this.shakeAmount = Math.max(this.shakeAmount, 24);
+      this.hitstopTimer = Math.max(this.hitstopTimer, tier === 'super' ? 0.3 : tier === 'ult' ? 0.26 : 0.22);
+      this.shakeAmount = Math.max(this.shakeAmount, tier === 'super' ? 34 : tier === 'ult' ? 28 : 24);
+      this.chromaticAmount = Math.max(this.chromaticAmount, tier === 'super' ? 1.1 : tier === 'ult' ? 0.75 : 0.45);
       soundEngine.playBlackFlash?.();
-      this.triggerCallout('WORLD CUTTING SLASH! (200 DMG)', '#FACC15', 2.4);
-      this.spawnFloatingText(foe.x, foe.y - 122, 'WORLD CUTTING SLASH · -200!', '#DC2626');
-      this.spawnRing(f.x, f.y - 54, '#DC2626', 190);
-      this.spawnRing(f.x, f.y - 54, '#FACC15', 140);
-      this.spawnRing(foe.x, foe.y - 52, '#FFFFFF', 210);
-      this.projectiles.push({
-        id: this.nextProjId++,
-        ownerSlot: f.slot,
-        kind: 'world-slash',
-        x: f.x + f.facing * 60,
-        y: foe.y - 52,
-        vx: f.facing * 1450,
-        vy: 0,
-        radius: 95,
-        damage: 0,
-        guardBreak: true,
-        hitstun: 0.2,
-        knockbackX: f.facing * 180,
-        knockbackY: -120,
-        life: 0.45,
-        maxLife: 0.45,
-        color: '#DC2626',
-        accentColor: '#FFFFFF',
-        multiHitTick: 0,
-        hitTargets: new Set<string>(['visual-only']),
-      });
+      this.triggerCallout(wcsTitle, '#FACC15', tier === 'super' ? 2.9 : 2.4);
+      this.spawnFloatingText(foe.x, foe.y - 126, `${wcsTitle.split('!')[0]} · -${wcsDmg}!`, wcsColor);
+      this.spawnRing(f.x, f.y - 54, wcsColor, tier === 'super' ? 260 : tier === 'ult' ? 225 : 190);
+      this.spawnRing(f.x, f.y - 54, '#FACC15', tier === 'super' ? 190 : 140);
+      this.spawnRing(foe.x, foe.y - 52, '#FFFFFF', tier === 'super' ? 280 : 210);
+
+      const slashCount = tier === 'super' ? 3 : tier === 'ult' ? 2 : 1;
+      for (let i = 0; i < slashCount; i++) {
+        const yOff = slashCount === 1 ? -52 : slashCount === 2 ? -34 - i * 44 : -20 - i * 42;
+        this.projectiles.push({
+          id: this.nextProjId++,
+          ownerSlot: f.slot,
+          kind: 'world-slash',
+          x: f.x + f.facing * (45 + i * 28),
+          y: foe.y + yOff,
+          vx: f.facing * (1450 + i * 190),
+          vy: tier === 'super' ? (i - 1) * 90 : tier === 'ult' ? (i === 0 ? -55 : 55) : 0,
+          radius: tier === 'super' ? 128 : tier === 'ult' ? 112 : 95,
+          damage: 0,
+          guardBreak: true,
+          hitstun: 0.2,
+          knockbackX: f.facing * 180,
+          knockbackY: -120,
+          life: tier === 'super' ? 0.62 : 0.5,
+          maxLife: tier === 'super' ? 0.62 : 0.5,
+          color: i === 1 && tier === 'super' ? '#FFFFFF' : wcsColor,
+          accentColor: wcsAccent,
+          multiHitTick: 0,
+          hitTargets: new Set<string>(['visual-only']),
+        });
+      }
+      if (tier === 'super') {
+        this.spawnExplosion(foe.x, foe.y - 56, '#FACC15', '#DC2626', 28);
+      } else if (tier === 'ult') {
+        this.spawnExplosion(foe.x, foe.y - 56, '#DC2626', '#FACC15', 18);
+      }
       this.applyHit(f, foe, {
-        damage: 200,
-        hitstun: 1.05,
-        knockbackX: f.facing * 820,
-        knockbackY: -440,
+        damage: wcsDmg,
+        hitstun: tier === 'super' ? 1.25 : tier === 'ult' ? 1.12 : 1.05,
+        knockbackX: f.facing * (tier === 'super' ? 980 : tier === 'ult' ? 900 : 820),
+        knockbackY: tier === 'super' ? -540 : tier === 'ult' ? -490 : -440,
         guardBreak: true,
         unblockable: true,
         heavy: true,
-        color: '#DC2626',
-        label: 'WORLD CUTTING SLASH!',
+        color: wcsColor,
+        label: wcsTitle.split('!')[0] + '!',
       });
       return;
     }
@@ -2067,6 +2145,27 @@ export class GameEngine {
       soundEngine.playVoiceLine('megumi', 'Adaptation!');
       this.spawnRing(f.x, f.y - 180, '#F59E0B', 110);
       this.spawnFloatingText(f.x, f.y - 235, 'ADAPTATION!', '#F59E0B');
+      return;
+    }
+
+    // Meguna Special [R]: Spawn Merged Beast Agito to fight alongside Meguna!
+    if (f.characterId === 'meguna') {
+      const dur = f.superAwakened ? 24 : f.awakened ? 20 : 16;
+      f.specialCooldown = f.superAwakened ? 8 : 12;
+      f.agitoTimer = dur;
+      f.agitoX = Math.max(STAGE_LEFT + 44, Math.min(STAGE_RIGHT - 44, f.x + f.facing * 72));
+      f.agitoY = GROUND_Y;
+      f.agitoFacing = foe.x >= f.agitoX ? 1 : -1;
+      f.agitoAtkCd = 0.35;
+      f.agitoHealTick = 2.6;
+      f.shadowPoolTimer = 0.6;
+      this.shakeAmount = Math.max(this.shakeAmount, 14);
+      soundEngine.playAwaken(false);
+      this.triggerCallout('MERGED BEAST AGITO, RISE!', '#FACC15', 2.0);
+      this.spawnRing(f.agitoX, GROUND_Y - 52, '#A855F7', 140);
+      this.spawnRing(f.agitoX, GROUND_Y - 52, '#FACC15', 96);
+      this.spawnExplosion(f.agitoX, GROUND_Y - 46, '#7E22CE', '#FACC15', 16);
+      this.spawnFloatingText(f.agitoX, GROUND_Y - 134, 'BEAST AGITO!', '#FACC15');
       return;
     }
 
@@ -2752,11 +2851,13 @@ export class GameEngine {
     // Heian Era Sukuna Chant Sequence: click 1 → 3 → 2 → 1 → R for 200 DMG World Cutting Slash!
     if (f.characterId === 'heian_sukuna') {
       const seq: Array<0 | 1 | 2 | 3> = [0, 2, 1, 0]; // Keys: 1, 3, 2, 1
+      const wcsDmg = f.superAwakened ? 360 : f.awakened ? 280 : 200;
+      const wcsLabel = f.superAwakened ? 'CALAMITY APEX' : f.awakened ? 'TRUE FORM' : 'WORLD CUTTING SLASH';
       const chantLines = [
         'CHANT 1/4: "SCALE OF THE DRAGON!"',
         'CHANT 2/4: "RECOIL!"',
         'CHANT 3/4: "TWIN METEORS!"',
-        'CHANT COMPLETE! PRESS [R] FOR WORLD CUTTING SLASH (200 DMG)!',
+        `CHANT COMPLETE! PRESS [R] FOR ${wcsLabel} (${wcsDmg} DMG)!`,
       ];
       const curStep = f.heianChantStep ?? 0;
       if (curStep < 4 && index === seq[curStep]) {
@@ -8299,11 +8400,17 @@ export class GameEngine {
     if (f.characterId === 'dagon') return { meter: specReady, label: 'TIDAL SHIELD' };
     if (f.characterId === 'uraume') return { meter: specReady, label: 'FROST GLIDE' };
     if (f.characterId === 'takaba') return { meter: f.buffTimer > 0 ? 100 : specReady, label: f.buffTimer > 0 ? 'COMEDY ZONE!' : 'SOUL COMEDY' };
+    if (f.characterId === 'meguna') {
+      return (f.agitoTimer ?? 0) > 0
+        ? { meter: Math.min(100, ((f.agitoTimer ?? 0) / 16) * 100), label: `AGITO ${Math.ceil(f.agitoTimer ?? 0)}S` }
+        : { meter: specReady, label: 'SUMMON AGITO [R]' };
+    }
     if (f.characterId === 'heian_sukuna') {
       const step = f.heianChantStep ?? 0;
+      const dmg = f.superAwakened ? 360 : f.awakened ? 280 : 200;
       return {
         meter: step >= 4 ? 100 : (step / 4) * 100,
-        label: step >= 4 ? 'PRESS R · WCS (200 DMG)!' : `CHANT ${step}/4 · 1-3-2-1-R`,
+        label: step >= 4 ? `PRESS R · WCS (${dmg} DMG)!` : `CHANT ${step}/4 · 1-3-2-1-R`,
       };
     }
     return { meter: specReady, label: cfg.specialName.toUpperCase() };

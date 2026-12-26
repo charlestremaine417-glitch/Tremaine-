@@ -299,7 +299,7 @@ export function HotbarHUD({
                   : 'border-slate-700 bg-slate-900 text-slate-400 cursor-default'
               }`}
             >
-              R · WCS 200 DMG
+              R · WCS {p1.superAwakened ? '360 DMG · APEX' : p1.awakened ? '280 DMG · TRUE' : '200 DMG'}
             </button>
           </div>
         )}

@@ -1,4 +1,6 @@
 export type MiniGameId =
+  | 'shubua_shooting'
+  | 'bey_reyvles'
   | 'blackflash'
   | 'slash'
   | 'reaction'
@@ -11,6 +13,10 @@ export type MiniGameId =
   | 'rhythm';
 
 export interface MiniGameScores {
+  shubuaBestPoints: number;
+  shubuaBestAnkles: number;
+  beyBestWins: number;
+  beyBestClashes: number;
   blackflashBestScore: number;
   blackflashBestStreak: number;
   slashBestScore: number;
@@ -32,6 +38,10 @@ export interface MiniGameScores {
 const STORAGE_KEY = 'shibuya_minigames_scores_v1';
 
 const DEFAULT_SCORES: MiniGameScores = {
+  shubuaBestPoints: 0,
+  shubuaBestAnkles: 0,
+  beyBestWins: 0,
+  beyBestClashes: 0,
   blackflashBestScore: 0,
   blackflashBestStreak: 0,
   slashBestScore: 0,
@@ -56,6 +66,10 @@ export function loadMiniGameScores(): MiniGameScores {
     if (!raw) return { ...DEFAULT_SCORES };
     const parsed = JSON.parse(raw) as Partial<MiniGameScores>;
     return {
+      shubuaBestPoints: Number(parsed.shubuaBestPoints) || 0,
+      shubuaBestAnkles: Number(parsed.shubuaBestAnkles) || 0,
+      beyBestWins: Number(parsed.beyBestWins) || 0,
+      beyBestClashes: Number(parsed.beyBestClashes) || 0,
       blackflashBestScore: Number(parsed.blackflashBestScore) || 0,
       blackflashBestStreak: Number(parsed.blackflashBestStreak) || 0,
       slashBestScore: Number(parsed.slashBestScore) || 0,

@@ -146,6 +146,152 @@ export function renderArena(ctx: CanvasRenderingContext2D, engine: GameEngine, b
   drawFighter(ctx, engine.p2, p2InVoid, engine.getFighterConfig(engine.p2));
   drawFighter(ctx, engine.p1, p1InVoid, engine.getFighterConfig(engine.p1));
 
+  // Render Meguna's summoned Merged Beast Agito!
+  for (const mf of [engine.p2, engine.p1]) {
+    if (mf.characterId === 'meguna' && (mf.agitoTimer ?? 0) > 0) {
+      const ax = mf.agitoX ?? mf.x - mf.facing * 72;
+      const ay = mf.agitoY ?? mf.y;
+      const af = mf.agitoFacing ?? mf.facing;
+      const t = mf.animTime;
+      const wingFlap = Math.sin(t * 7.5) * 14;
+      const lunge = (mf.agitoAtkCd ?? 0) > 1.2 ? 18 : 0;
+      ctx.save();
+      ctx.translate(ax + af * lunge, ay);
+      ctx.scale(af, 1);
+
+      // Shadow ground pool
+      ctx.fillStyle = 'rgba(15, 5, 30, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 46, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Lightning aura behind Agito
+      const aura = ctx.createRadialGradient(0, -56, 8, 0, -56, 68);
+      aura.addColorStop(0, 'rgba(250, 204, 21, 0.35)');
+      aura.addColorStop(0.55, 'rgba(168, 85, 247, 0.25)');
+      aura.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -56, 68, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Great Serpent tail curling behind
+      ctx.strokeStyle = '#1E1B4B';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10, -28);
+      ctx.bezierCurveTo(-48, -18, -62, -64 + Math.sin(t * 6) * 8, -44, -84 + Math.cos(t * 5) * 6);
+      ctx.stroke();
+      ctx.strokeStyle = '#A855F7';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Sweeping Nue wings
+      ctx.fillStyle = '#0F0A1F';
+      ctx.strokeStyle = '#C084FC';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-8, -66);
+      ctx.lineTo(-68, -112 + wingFlap);
+      ctx.lineTo(-54, -68 + wingFlap * 0.5);
+      ctx.lineTo(-34, -46);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(4, -70);
+      ctx.lineTo(-42, -126 - wingFlap * 0.4);
+      ctx.lineTo(-22, -78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Muscular chimera torso + armored legs
+      ctx.fillStyle = '#140C28';
+      ctx.strokeStyle = '#A855F7';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-20, -78, 38, 46, 12);
+      ctx.fill();
+      ctx.stroke();
+      // Legs
+      ctx.fillStyle = '#0B0617';
+      ctx.fillRect(-16, -34, 11, 34);
+      ctx.fillRect(6, -34, 11, 34);
+
+      // Electric claw arm lunging forward
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(14, -66);
+      ctx.lineTo(38, -56 + Math.sin(t * 10) * 4);
+      ctx.lineTo(50, -48);
+      ctx.stroke();
+      ctx.fillStyle = '#E9D5FF';
+      ctx.beginPath();
+      ctx.arc(46, -50, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Round Deer + Nue chimeric horned skull head
+      ctx.fillStyle = '#F8FAFC';
+      ctx.strokeStyle = '#3B0764';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-12, -108, 28, 30, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      // Antlers
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-4, -106);
+      ctx.lineTo(-18, -134);
+      ctx.moveTo(-11, -120);
+      ctx.lineTo(-24, -124);
+      ctx.moveTo(8, -106);
+      ctx.lineTo(24, -136);
+      ctx.moveTo(15, -122);
+      ctx.lineTo(30, -126);
+      ctx.stroke();
+
+      // Glowing amber lightning eyes
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.arc(6, -96, 4.2, 0, Math.PI * 2);
+      ctx.arc(-2, -96, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crackling electric bolts around body
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 1.6;
+      for (let b = 0; b < 3; b++) {
+        const ang = t * 8 + b * 2.1;
+        const bx = Math.cos(ang) * 30;
+        const by = -62 + Math.sin(ang) * 26;
+        ctx.beginPath();
+        ctx.moveTo(bx - 6, by - 4);
+        ctx.lineTo(bx + 2, by + 1);
+        ctx.lineTo(bx + 8, by - 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Nameplate
+      ctx.save();
+      ctx.fillStyle = '#FACC15';
+      ctx.font = 'bold 10px ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`BEAST AGITO · ${Math.ceil(mf.agitoTimer ?? 0)}S`, ax, ay - 144);
+      ctx.restore();
+    }
+  }
+
   // Render active Naruto Shadow Clones!
   if (engine.shadowClones.length > 0) {
     const narutoBaseCfg = CHARACTERS.naruto;

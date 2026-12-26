@@ -218,6 +218,12 @@ export interface FighterState {
   rikaTimer: number;
   jackpotSpinTimer: number;
   mahoragaActive?: boolean;
+  agitoTimer?: number;
+  agitoX?: number;
+  agitoY?: number;
+  agitoFacing?: 1 | -1;
+  agitoAtkCd?: number;
+  agitoHealTick?: number;
   heianChantStep?: number;
   heianChantTimer?: number;
   tojiWeapon?: 'katana' | 'spear' | 'playful';
