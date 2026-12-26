@@ -470,9 +470,49 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
   const mutedRef = useRef(muted);
   const scoresRef = useRef(scores);
   const onUpdateScoresRef = useRef(onUpdateScores);
-  const remotePeerRef = useRef<{ x: number; y: number; z: number; facing: number; active: boolean; score: number; lastTs: number }>({
-    x: 0, y: 0, z: -5.4, facing: Math.PI, active: false, score: 0, lastTs: 0,
+  const remotePeerRef = useRef<{
+    x: number;
+    y: number;
+    z: number;
+    facing: number;
+    active: boolean;
+    score: number;
+    lastTs: number;
+    hasBall: boolean;
+    bx: number;
+    by: number;
+    bz: number;
+    hasBallCoords: boolean;
+    shooting: boolean;
+    dunking: boolean;
+    stunned: boolean;
+    flowActive: boolean;
+  }>({
+    x: 0,
+    y: 0,
+    z: -5.4,
+    facing: Math.PI,
+    active: false,
+    score: 0,
+    lastTs: 0,
+    hasBall: false,
+    bx: 0,
+    by: 1,
+    bz: -5.4,
+    hasBallCoords: false,
+    shooting: false,
+    dunking: false,
+    stunned: false,
+    flowActive: false,
   });
+  const resetStartsWithBallRef = useRef(true);
+  const peerNameRef = useRef<string | null>(null);
+  const remoteScoreFxRef = useRef<{ pending: boolean; pts: number; color: string }>({
+    pending: false,
+    pts: 0,
+    color: '#fb7185',
+  });
+  const finishMatchRef = useRef<(() => void) | null>(null);
 
   useEffect(() => { equippedRef.current = equippedStyle; }, [equippedStyle]);
   useEffect(() => { zoneRef.current = equippedZone; }, [equippedZone]);
@@ -494,17 +534,66 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         active: true,
         score: peer.score ?? remotePeerRef.current.score,
         lastTs: Date.now(),
+        hasBall: Boolean(peer.hasBall),
+        bx: typeof peer.bx === 'number' ? peer.bx : remotePeerRef.current.bx,
+        by: typeof peer.by === 'number' ? peer.by : remotePeerRef.current.by,
+        bz: typeof peer.bz === 'number' ? peer.bz : remotePeerRef.current.bz,
+        hasBallCoords: typeof peer.bx === 'number' && typeof peer.by === 'number' && typeof peer.bz === 'number',
+        shooting: Boolean(peer.shooting),
+        dunking: Boolean(peer.dunking),
+        stunned: Boolean(peer.stunned),
+        flowActive: Boolean(peer.flowActive),
       };
     },
     (ev) => {
+      const gs = gameStateRef.current;
+      const friendLabel = (peerNameRef.current || 'FRIEND').toUpperCase();
       if (ev.event === 'start_match') {
+        resetStartsWithBallRef.current = Boolean(ev.payload?.guestStarts);
         setInviteOpen(false);
+        setRollOpen(false);
         setPhase('PLAYING');
-        gameStateRef.current.resetRequested = true;
+        gs.resetRequested = true;
       } else if (ev.event === 'scored' && typeof ev.payload?.pts === 'number') {
-        gameStateRef.current.aiScore += ev.payload.pts;
-        gameStateRef.current.callout = `${room.status.peerName || 'FRIEND'} SCORED +${ev.payload.pts}!`;
-        gameStateRef.current.calloutColor = '#fb7185';
+        const pts = ev.payload.pts;
+        gs.aiScore += pts;
+        gs.streak = 0;
+        gs.hasBall = true;
+        gs.ballState = 'loose';
+        gs.scoreResetDelay = 1.05;
+        gs.rimBounce = 1;
+        gs.netRipple = 1;
+        gs.shake = Math.max(gs.shake, 0.45);
+        gs.callout = `${friendLabel} SCORED +${pts}! YOUR BALL!`;
+        gs.calloutColor = '#fb7185';
+        remoteScoreFxRef.current = { pending: true, pts, color: '#fb7185' };
+        playHoopsSfx('brick', mutedRef.current);
+        if (gs.aiScore >= TARGET_SCORE) {
+          finishMatchRef.current?.();
+        }
+      } else if (ev.event === 'steal') {
+        if (gs.hasBall) {
+          gs.hasBall = false;
+          gs.shooting = false;
+          gs.shotMeter = 0;
+          gs.ballState = 'ai-hold';
+          gs.callout = `${friendLabel} RIPPED THE BALL!`;
+          gs.calloutColor = '#fb7185';
+          gs.shake = Math.max(gs.shake, 0.35);
+          playHoopsSfx('block', mutedRef.current);
+        }
+      } else if (ev.event === 'ankle_break') {
+        gs.pStun = Math.max(gs.pStun, typeof ev.payload?.dur === 'number' ? ev.payload.dur : 1.7);
+        gs.shake = Math.max(gs.shake, 0.72);
+        gs.callout = `${friendLabel} BROKE YOUR ANKLES!`;
+        gs.calloutColor = '#fb7185';
+        playHoopsSfx('ankle', mutedRef.current);
+      } else if (ev.event === 'reset_round') {
+        gs.hasBall = true;
+        gs.ballState = 'dribble';
+        gs.shooting = false;
+        gs.shotMeter = 0;
+        gs.scoreResetDelay = 0.25;
       }
     }
   );
@@ -514,6 +603,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
   useEffect(() => {
     sendStateRef.current = room.sendState;
     sendEventRef.current = room.sendEvent;
+    peerNameRef.current = room.status.peerName;
     roomActiveRef.current = room.status.connected && room.status.peerCount > 0;
   }, [room]);
 
@@ -573,6 +663,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     dvx: 0,
     dvz: 0,
     dStun: 0,
+    pStun: 0,
     dFacing: 0,
     dJumpY: 0,
     hasBall: true,
@@ -630,10 +721,11 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
   const startMatch = useCallback(() => {
     setInviteOpen(false);
     setRollOpen(false);
+    resetStartsWithBallRef.current = true;
     setPhase('PLAYING');
     gameStateRef.current.resetRequested = true;
     if (roomActiveRef.current) {
-      sendEventRef.current('start_match');
+      sendEventRef.current('start_match', { guestStarts: false });
     }
   }, []);
 
@@ -1116,6 +1208,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       playHoopsSfx(won ? 'win' : 'brick', mutedRef.current);
       setPhase('RESULT');
     };
+    finishMatchRef.current = finishMatch;
 
     const awardScore = (byPlayer: boolean, pts: number, label: string, color: string) => {
       const gs = gameStateRef.current;
@@ -1185,14 +1278,31 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         gs.flowActive = false;
         gs.flowTimer = 0;
         gs.feverTimer = 0;
+        gs.dStun = 0;
+        gs.pStun = 0;
         gs.scoreResetDelay = 0;
-        resetPositions(true);
-        setCallout('FIRST TO 15 · RELEASE INSIDE GREEN!', style.primaryColor);
+        resetPositions(roomActiveRef.current ? resetStartsWithBallRef.current : true);
+        setCallout(
+          roomActiveRef.current
+            ? resetStartsWithBallRef.current
+              ? 'LIVE 1v1! YOUR BALL FIRST!'
+              : `LIVE 1v1! DEFEND ${String(peerNameRef.current || 'FRIEND').toUpperCase()}!`
+            : 'FIRST TO 15 · RELEASE INSIDE GREEN!',
+          roomActiveRef.current ? '#34d399' : style.primaryColor
+        );
+      }
+
+      if (remoteScoreFxRef.current.pending) {
+        const fx = remoteScoreFxRef.current;
+        remoteScoreFxRef.current = { pending: false, pts: 0, color: '#fb7185' };
+        spawnBurst(RIM_X, RIM_Y, RIM_Z, fx.color, 26, 8.5, true);
+        triggerShock(RIM_X, RIM_Z, fx.color, '#ffffff');
       }
 
       if (gs.hitstop > 0) {
         gs.hitstop -= dt;
       } else if (phaseRef.current === 'PLAYING') {
+        const isLivePeer = roomActiveRef.current && Date.now() - remotePeerRef.current.lastTs < 3500;
         gs.clockSec = Math.max(0, gs.clockSec - dt);
         if (gs.clockSec <= 0) finishMatch();
 
@@ -1201,6 +1311,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         gs.stealCd = Math.max(0, gs.stealCd - dt);
         gs.aiStealCd = Math.max(0, gs.aiStealCd - dt);
         gs.dStun = Math.max(0, gs.dStun - dt);
+        gs.pStun = Math.max(0, gs.pStun - dt);
         gs.feverTimer = Math.max(0, gs.feverTimer - dt);
 
         if (gs.flowActive) {
@@ -1210,7 +1321,9 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         }
         if (gs.scoreResetDelay > 0) {
           gs.scoreResetDelay -= dt;
-          if (gs.scoreResetDelay <= 0 && phaseRef.current === 'PLAYING') resetPositions(!gs.hasBall);
+          if (gs.scoreResetDelay <= 0 && phaseRef.current === 'PLAYING') {
+            resetPositions(isLivePeer ? gs.hasBall : !gs.hasBall);
+          }
         }
 
         // Flow / Zone Awakening [G]
@@ -1229,7 +1342,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         inp.flowPressed = false;
 
         // Silky smooth running & walking (keyboard + mobile joystick!)
-        if (gs.ballState !== 'dunk' && gs.scoreResetDelay <= 0) {
+        if (gs.ballState !== 'dunk' && gs.scoreResetDelay <= 0 && gs.pStun <= 0) {
           let moveX = (inp.right ? 1 : 0) - (inp.left ? 1 : 0) + inp.joyX;
           let moveZ = (inp.down ? 1 : 0) - (inp.up ? 1 : 0) + inp.joyZ;
           const mag = Math.hypot(moveX, moveZ);
@@ -1252,6 +1365,9 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
           const spdNow = Math.hypot(gs.pvx, gs.pvz);
           const wantFacing = spdNow > 0.55 && !gs.shooting ? Math.atan2(gs.pvx, gs.pvz) : Math.atan2(RIM_X - gs.px, RIM_Z - gs.pz);
           gs.pFacing = dampAngle(gs.pFacing, wantFacing, 14, dt);
+        } else if (gs.pStun > 0) {
+          gs.pvx = THREE.MathUtils.damp(gs.pvx, 0, 10, dt);
+          gs.pvz = THREE.MathUtils.damp(gs.pvz, 0, 10, dt);
         }
 
         const distRim = Math.hypot(gs.px - RIM_X, gs.pz - RIM_Z);
@@ -1270,11 +1386,12 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
           gs.pvz -= 6.5;
           spawnBurst(gs.px, 0.8, gs.pz, style.accentColor, 20, 7);
           if (distDef < 4.9 && gs.dStun <= 0) {
-            gs.dStun = 2.6;
+            gs.dStun = isLivePeer ? 1.8 : 2.6;
             gs.ankleBreaks += 1;
             gs.flow = Math.min(100, gs.flow + 30 * zone.flowGainMult);
             gs.hitstop = 0.085;
             gs.shake = 0.85;
+            if (isLivePeer) sendEventRef.current('ankle_break', { dur: 1.65 });
             triggerShock(gs.dx, gs.dz, '#facc15', '#38bdf8');
             spawnBurst(gs.dx, 0.9, gs.dz, '#facc15', 38, 11, true);
             fireCutIn('ANKLE BREAKER', 'CROSSOVER STUN', '#facc15', true);
@@ -1423,14 +1540,15 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
           inp.shootReleased = false;
         }
 
-        // Defense: Steal / Contest [F]
-        if (inp.stealPressed && !gs.hasBall && gs.stealCd <= 0 && gs.ballState === 'ai-hold') {
+        // Defense: Steal / Contest [F] (works against both AI & live friend!)
+        if (inp.stealPressed && !gs.hasBall && gs.stealCd <= 0 && (gs.ballState === 'ai-hold' || isLivePeer) && gs.scoreResetDelay <= 0) {
           inp.stealPressed = false;
           gs.stealCd = 1.25;
-          if (distDef < 3.6) {
+          if (distDef < 3.8) {
             gs.hasBall = true;
             gs.ballState = 'dribble';
             gs.flow = Math.min(100, gs.flow + 20);
+            if (isLivePeer) sendEventRef.current('steal');
             spawnBurst(gs.dx, 1.3, gs.dz, '#38bdf8', 22, 7.5);
             setCallout('RIPPED! STEAL!', '#38bdf8');
             playHoopsSfx('steal', mutedRef.current);
@@ -1441,10 +1559,18 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         inp.stealPressed = false;
 
         // Live friend avatar vs SMART AI Defender/Scorer (drives, dunks, stepbacks, contests!)
-        if (roomActiveRef.current && Date.now() - remotePeerRef.current.lastTs < 3000) {
-          gs.dx = THREE.MathUtils.damp(gs.dx, remotePeerRef.current.x, 10, dt);
-          gs.dz = THREE.MathUtils.damp(gs.dz, remotePeerRef.current.z, 10, dt);
-          gs.dFacing = dampAngle(gs.dFacing, remotePeerRef.current.facing, 12, dt);
+        if (isLivePeer) {
+          const prevDx = gs.dx;
+          const prevDz = gs.dz;
+          gs.dx = THREE.MathUtils.damp(gs.dx, remotePeerRef.current.x, 12, dt);
+          gs.dz = THREE.MathUtils.damp(gs.dz, remotePeerRef.current.z, 12, dt);
+          gs.dJumpY = THREE.MathUtils.damp(gs.dJumpY, remotePeerRef.current.y, 14, dt);
+          gs.dFacing = dampAngle(gs.dFacing, remotePeerRef.current.facing, 13, dt);
+          gs.dvx = (gs.dx - prevDx) / Math.max(0.008, dt);
+          gs.dvz = (gs.dz - prevDz) / Math.max(0.008, dt);
+          if (remotePeerRef.current.stunned) {
+            gs.dStun = Math.max(gs.dStun, 0.25);
+          }
         } else if (gs.dStun <= 0 && gs.scoreResetDelay <= 0) {
           if (gs.hasBall) {
             // Smart closeout defense between player & rim + aggressive shot/dunk contest
@@ -1610,6 +1736,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
               gs.ballState = 'loose';
               gs.hasBall = !byPlayer;
               gs.scoreResetDelay = 0.95;
+              if (isLivePeer && byPlayer) sendEventRef.current('reset_round');
               gs.rimBounce = 1.0;
               gs.shake = 0.25;
               spawnBurst(RIM_X, RIM_Y, RIM_Z, '#cbd5e1', 10, 5);
@@ -1619,8 +1746,17 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
             }
           }
         } else if (gs.ballState === 'ai-hold') {
-          gs.ballPos.set(gs.dx + 0.38, 0.22 + Math.abs(Math.sin(t * 7.8)) * 0.82, gs.dz);
-          ballHaloMat.opacity = 0;
+          if (isLivePeer && remotePeerRef.current.hasBallCoords) {
+            gs.ballPos.lerp(
+              new THREE.Vector3(remotePeerRef.current.bx, remotePeerRef.current.by, remotePeerRef.current.bz),
+              Math.min(1, dt * 16)
+            );
+            ballHaloMat.color.set('#fb7185');
+            ballHaloMat.opacity = remotePeerRef.current.dunking || remotePeerRef.current.flowActive ? 0.55 : 0.14;
+          } else {
+            gs.ballPos.set(gs.dx + 0.38, 0.22 + Math.abs(Math.sin(t * 7.8)) * 0.82, gs.dz);
+            ballHaloMat.opacity = 0;
+          }
         } else if (gs.ballState === 'loose') {
           gs.ballVel.y -= 15.5 * dt;
           gs.ballPos.addScaledVector(gs.ballVel, dt);
@@ -1631,8 +1767,31 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
           ballHaloMat.opacity = 0;
         }
 
+        if (isLivePeer && !gs.hasBall && gs.ballState !== 'loose' && remotePeerRef.current.hasBallCoords) {
+          gs.ballPos.lerp(
+            new THREE.Vector3(remotePeerRef.current.bx, remotePeerRef.current.by, remotePeerRef.current.bz),
+            Math.min(1, dt * 18)
+          );
+        }
+
         if (roomActiveRef.current) {
-          sendStateRef.current({ x: gs.px, y: gs.py, z: gs.pz, facing: gs.pFacing, styleId: style.id, score: gs.playerScore });
+          sendStateRef.current({
+            x: gs.px,
+            y: gs.py,
+            z: gs.pz,
+            facing: gs.pFacing,
+            styleId: style.id,
+            score: gs.playerScore,
+            hasBall: gs.hasBall,
+            bx: Number(gs.ballPos.x.toFixed(2)),
+            by: Number(gs.ballPos.y.toFixed(2)),
+            bz: Number(gs.ballPos.z.toFixed(2)),
+            shooting: gs.shooting,
+            dunking: gs.ballState === 'dunk',
+            stunned: gs.pStun > 0,
+            flowActive: gs.flowActive,
+            ballState: gs.ballState,
+          });
         }
       } else {
         // Live 3D Main Lobby showcase: player smoothly dribbles under spotlight!
@@ -1654,8 +1813,8 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       playerRig.group.rotation.y = gs.pFacing + Math.PI;
       const runSpd = Math.hypot(gs.pvx, gs.pvz);
       const stride = runSpd > 0.35 ? Math.sin(t * 15) * Math.min(0.95, runSpd * 0.11) : 0;
-      playerRig.body.position.y = runSpd > 0.6 && gs.ballState !== 'dunk' ? Math.abs(Math.sin(t * 15)) * 0.09 : 0;
-      playerRig.body.rotation.x = THREE.MathUtils.damp(playerRig.body.rotation.x, runSpd > 2 ? 0.15 : 0, 10, dt);
+      playerRig.body.position.y = gs.pStun > 0 ? 0.28 : runSpd > 0.6 && gs.ballState !== 'dunk' ? Math.abs(Math.sin(t * 15)) * 0.09 : 0;
+      playerRig.body.rotation.x = gs.pStun > 0 ? -Math.PI / 2 + 0.15 : THREE.MathUtils.damp(playerRig.body.rotation.x, runSpd > 2 ? 0.15 : 0, 10, dt);
       playerRig.leftLeg.rotation.x = gs.ballState === 'dunk' ? -0.45 : stride;
       playerRig.rightLeg.rotation.x = gs.ballState === 'dunk' ? 0.35 : -stride;
       playerRig.leftArm.rotation.x = gs.ballState === 'dunk' ? -2.9 : gs.shooting ? -2.35 : -stride * 0.72;
@@ -1663,12 +1822,13 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       playerRig.auraRing.scale.setScalar(gs.flowActive || gs.feverTimer > 0 ? 1.42 + Math.sin(t * 8) * 0.12 : 1.0);
       playerRig.auraMat.opacity = gs.flowActive || gs.feverTimer > 0 ? 0.94 : 0.48;
 
-      // Full animated AI defender/attacker limbs + dramatic tumbling Ankle-Breaker!
+      // Full animated AI or LIVE friend defender/attacker limbs + dramatic tumbling Ankle-Breaker!
       aiRig.group.position.set(gs.dx, gs.dJumpY, gs.dz);
       aiRig.group.rotation.y = gs.dFacing + Math.PI;
       const aiSpd = Math.hypot(gs.dvx, gs.dvz);
       const aiStride = aiSpd > 0.35 ? Math.sin(t * 14) * Math.min(0.88, aiSpd * 0.1) : 0;
-      if (gs.dStun > 0) {
+      const remoteLive = roomActiveRef.current && Date.now() - remotePeerRef.current.lastTs < 3500;
+      if (gs.dStun > 0 || (remoteLive && remotePeerRef.current.stunned)) {
         aiRig.body.rotation.x = -Math.PI / 2 + 0.15;
         aiRig.body.rotation.z = Math.sin(t * 12) * 0.25;
         aiRig.body.position.y = 0.28;
@@ -1680,9 +1840,17 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         aiRig.body.position.y = aiSpd > 0.5 ? Math.abs(Math.sin(t * 14)) * 0.08 : 0;
         aiRig.leftLeg.rotation.x = aiStride;
         aiRig.rightLeg.rotation.x = -aiStride;
-        const aiDunking = (gs.ballState as string) === 'ai-dunk';
-        aiRig.leftArm.rotation.x = aiDunking || gs.dJumpY > 0.3 ? -2.7 : -aiStride * 0.7;
-        aiRig.rightArm.rotation.x = aiDunking || gs.dJumpY > 0.3 ? -2.8 : gs.ballState === 'ai-hold' ? -0.9 : aiStride * 0.7;
+        const aiDunking = (gs.ballState as string) === 'ai-dunk' || (remoteLive && remotePeerRef.current.dunking);
+        const aiShooting = remoteLive && remotePeerRef.current.shooting;
+        aiRig.leftArm.rotation.x = aiDunking || gs.dJumpY > 0.3 ? -2.7 : aiShooting ? -2.35 : -aiStride * 0.7;
+        aiRig.rightArm.rotation.x =
+          aiDunking || gs.dJumpY > 0.3
+            ? -2.8
+            : aiShooting
+            ? -2.45
+            : gs.ballState === 'ai-hold' || (remoteLive && remotePeerRef.current.hasBall)
+            ? -0.9
+            : aiStride * 0.7;
       }
 
       // Rim rattle & net whip
@@ -1845,7 +2013,14 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       {/* Top Scoreboard & Actions */}
       <div className="pointer-events-none absolute inset-x-0 top-2.5 z-20 flex flex-wrap items-start justify-between gap-2 px-3">
         <div className="pointer-events-auto rounded-xl border border-slate-700/80 bg-[#0b1224]/90 px-3 py-1.5">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Shubua Shooting 3D</div>
+          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <span>Shubua Shooting 3D</span>
+            {room.status.connected && room.status.peerCount > 0 && (
+              <span className="rounded bg-emerald-500/20 border border-emerald-400/50 px-1.5 py-0.5 text-[9px] font-black text-emerald-300">
+                LIVE 1v1 · vs {room.status.peerName || 'Friend'}
+              </span>
+            )}
+          </div>
           <div className="text-xs font-black text-white">
             <span style={{ color: equippedStyle.primaryColor }}>{equippedStyle.name}</span>
             <span className="mx-1.5 text-slate-500">·</span>
@@ -1964,28 +2139,38 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-            {(['rookie', 'pro', 'demon'] as Difficulty[]).map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setDifficulty(d)}
-                className={`rounded-lg border px-3.5 py-1.5 text-xs font-black uppercase cursor-pointer ${
-                  difficulty === d
-                    ? 'border-amber-300 bg-amber-400 text-slate-950'
-                    : 'border-slate-700 bg-slate-900/90 text-slate-300 hover:border-slate-500'
-                }`}
-              >
-                {d} AI
-              </button>
-            ))}
+            {room.status.connected && room.status.peerCount > 0 ? (
+              <div className="rounded-lg border border-emerald-400/60 bg-emerald-500/15 px-4 py-1.5 text-xs font-black uppercase tracking-wider text-emerald-300">
+                Live 1v1 Ready · vs {room.status.peerName || 'Friend'} (Room {room.status.roomCode})
+              </div>
+            ) : (
+              (['rookie', 'pro', 'demon'] as Difficulty[]).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDifficulty(d)}
+                  className={`rounded-lg border px-3.5 py-1.5 text-xs font-black uppercase cursor-pointer ${
+                    difficulty === d
+                      ? 'border-amber-300 bg-amber-400 text-slate-950'
+                      : 'border-slate-700 bg-slate-900/90 text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  {d} AI
+                </button>
+              ))
+            )}
           </div>
           <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={startMatch}
-              className="rounded-xl bg-amber-400 px-7 py-3 text-sm font-black text-slate-950 hover:bg-amber-300 cursor-pointer"
+              className={`rounded-xl px-7 py-3 text-sm font-black text-slate-950 cursor-pointer ${
+                room.status.connected && room.status.peerCount > 0
+                  ? 'bg-emerald-400 hover:bg-emerald-300'
+                  : 'bg-amber-400 hover:bg-amber-300'
+              }`}
             >
-              Play 1v1 Match
+              {room.status.connected && room.status.peerCount > 0 ? 'Start Live 1v1' : 'Play 1v1 Match'}
             </button>
             <button
               type="button"

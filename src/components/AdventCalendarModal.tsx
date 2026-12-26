@@ -6,6 +6,7 @@ import {
   AdventDayReward,
   getChristmasCountdownLabel,
   isAdventDayUnlocked,
+  isChristmasWeekActive,
 } from '../game/seasonalTheme';
 import { CharacterId } from '../game/types';
 
@@ -25,9 +26,16 @@ export function AdventCalendarModal({
   const [recentNotice, setRecentNotice] = useState<{ title: string; detail: string; accent: string } | null>(null);
   const claimedSet = new Set(claimedDays);
   const now = new Date();
-  const openedCount = claimedDays.length;
+  const eventActive = isChristmasWeekActive(now);
+  const openedCount = claimedDays.filter((d) => d >= 1 && d <= ADVENT_DAYS.length).length;
+
+  if (!eventActive) return null;
 
   const handleOpen = (reward: AdventDayReward) => {
+    if (!isChristmasWeekActive(new Date())) {
+      onClose();
+      return;
+    }
     if (claimedSet.has(reward.day)) return;
     const unlockedByDate = isAdventDayUnlocked(reward, now);
     if (!unlockedByDate && !economy.ownerUnlocked) return;
@@ -89,12 +97,12 @@ export function AdventCalendarModal({
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-2xl font-extrabold leading-none text-white truncate">
-                8-Day Holiday Advent Calendar
+                7-Day Holiday Advent Calendar
               </h2>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-300">
-                <span>Dec 25 – Jan 1</span>
+                <span>Dec 25 – Dec 31</span>
                 <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="tabular-nums text-emerald-300 font-semibold">{openedCount} / 8 opened</span>
+                <span className="tabular-nums text-emerald-300 font-semibold">{openedCount} / {ADVENT_DAYS.length} opened</span>
                 <span aria-hidden="true" className="text-slate-600">·</span>
                 <span className="tabular-nums">{getChristmasCountdownLabel(now)}</span>
               </div>
@@ -223,7 +231,7 @@ export function AdventCalendarModal({
               Duplicate fighters or cosmetics automatically convert into extra Coins.
             </span>
             {economy.ownerUnlocked && (
-              <span className="font-semibold text-amber-300">Owner Preview: All 8 doors unlocked</span>
+              <span className="font-semibold text-amber-300">Owner Preview: All {ADVENT_DAYS.length} doors unlocked</span>
             )}
           </div>
         </div>

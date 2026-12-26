@@ -1,5 +1,5 @@
 const CHRISTMAS_START_MS = new Date('2026-12-24T00:00:00-08:00').getTime();
-const CHRISTMAS_END_MS = new Date('2027-01-02T00:00:00-08:00').getTime();
+const CHRISTMAS_END_MS = new Date('2027-01-01T00:00:00-08:00').getTime();
 
 const GIFT_STORAGE_KEY = 'shibuya_xmas_gift_v1';
 const THEME_PREF_KEY = 'shibuya_xmas_theme_pref_v1';
@@ -154,18 +154,7 @@ export const ADVENT_DAYS: AdventDayReward[] = [
     day: 7,
     dateKey: '2026-12-31',
     dateLabel: 'Dec 31',
-    title: "New Year's Eve Blaze",
-    subtitle: '600 Coins + Solar Flare Domain',
-    coins: 600,
-    cosmeticId: 'dom-solar-flare',
-    cosmeticName: 'Solar Flare Domain',
-    accent: '#f97316',
-  },
-  {
-    day: 8,
-    dateKey: '2027-01-01',
-    dateLabel: 'Jan 1',
-    title: 'Grand Finale Bundle',
+    title: "New Year's Eve Finale",
     subtitle: '1,000 Coins + Golden Super Aura + Custom Voucher',
     coins: 1000,
     cosmeticId: 'aura-golden-saiyan',
@@ -177,6 +166,7 @@ export const ADVENT_DAYS: AdventDayReward[] = [
 ];
 
 export function isAdventDayUnlocked(reward: AdventDayReward, now: Date = new Date()): boolean {
+  if (!isChristmasWeekActive(now)) return false;
   return getTodayKey(now) >= reward.dateKey;
 }
 
@@ -204,6 +194,7 @@ export function markAdventDayClaimed(day: number): number[] {
 }
 
 export function getUnclaimedAdventCount(claimedDays: number[], now: Date = new Date()): number {
+  if (!isChristmasWeekActive(now)) return 0;
   const claimedSet = new Set(claimedDays);
   return ADVENT_DAYS.filter((d) => isAdventDayUnlocked(d, now) && !claimedSet.has(d.day)).length;
 }

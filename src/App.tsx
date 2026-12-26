@@ -70,7 +70,15 @@ import { BleachSoulView } from './components/BleachSoulView';
 import { GrandLineView } from './components/GrandLineView';
 import { MyHeroGauntletView } from './components/MyHeroGauntletView';
 import { AIAssistantModal } from './components/AIAssistantModal';
+import { StoryModeModal } from './components/StoryModeModal';
 import { WatchJjkModal } from './components/WatchJjkModal';
+import {
+  STORY_CHAPTERS,
+  StoryChapter,
+  StoryProgress,
+  loadStoryProgress,
+  saveStoryProgress,
+} from './game/storyData';
 import { MiniGamesView } from './components/MiniGamesView';
 import { MiniGameId } from './components/minigames/scores';
 import { GameWorldsModal } from './components/GameWorldsModal';
@@ -165,6 +173,15 @@ export default function App() {
   const [showMoveList, setShowMoveList] = useState(false);
   const [showWorlds, setShowWorlds] = useState(false);
   const [showWatchJjk, setShowWatchJjk] = useState(false);
+  const [showStory, setShowStory] = useState(false);
+  const [storyInitialChapterId, setStoryInitialChapterId] = useState<string | null>(null);
+  const [storyProgress, setStoryProgress] = useState<StoryProgress>(() => loadStoryProgress());
+  const [activeStoryChapter, setActiveStoryChapter] = useState<StoryChapter | null>(null);
+  const activeStoryChapterRef = useRef<StoryChapter | null>(null);
+  const storyProgressRef = useRef<StoryProgress>(storyProgress);
+  useEffect(() => {
+    storyProgressRef.current = storyProgress;
+  }, [storyProgress]);
   const [aiState, setAiState] = useState<{ open: boolean; mode: 'build' | 'coach' }>({ open: false, mode: 'build' });
   const [initialMiniGame, setInitialMiniGame] = useState<MiniGameId | null>(null);
   const [initialMiniRoom, setInitialMiniRoom] = useState<string | null>(null);
@@ -540,57 +557,89 @@ export default function App() {
       diff = difficulty,
       overrideCustomP1?: CustomCharacterDef | null,
       overrideCustomMap?: CustomMapDef | null,
-      waveOverride?: number
+      waveOverride?: number,
+      storyChapter?: StoryChapter | null
     ) => {
-      const targetWave = gMode === 'boss-rush' ? waveOverride ?? 1 : 1;
-      const rushStage = gMode === 'boss-rush' ? BOSS_RUSH_LADDER[Math.min(BOSS_RUSH_LADDER.length - 1, targetWave - 1)] : null;
-      if (gMode === 'boss-rush') {
+      activeStoryChapterRef.current = storyChapter ?? null;
+      setActiveStoryChapter(storyChapter ?? null);
+      const isStory = Boolean(storyChapter);
+      const targetWave = gMode === 'boss-rush' && !isStory ? waveOverride ?? 1 : 1;
+      const rushStage =
+        gMode === 'boss-rush' && !isStory
+          ? BOSS_RUSH_LADDER[Math.min(BOSS_RUSH_LADDER.length - 1, targetWave - 1)]
+          : null;
+      if (gMode === 'boss-rush' && !isStory) {
         setBossRushWave(targetWave);
       }
-      const customP1 =
-        overrideCustomP1 !== undefined
-          ? overrideCustomP1
-          : selectedCustomP1Id
-          ? customFighters.find((f) => f.id === selectedCustomP1Id) ?? null
-          : null;
-      const safeChar1: CharacterId = customP1
+      const customP1 = isStory
+        ? null
+        : overrideCustomP1 !== undefined
+        ? overrideCustomP1
+        : selectedCustomP1Id
+        ? customFighters.find((f) => f.id === selectedCustomP1Id) ?? null
+        : null;
+      const safeChar1: CharacterId = storyChapter
+        ? storyChapter.playerChar
+        : customP1
         ? customP1.baseTemplateId
         : isFighterUnlocked(economyRef.current, char1)
         ? char1
         : 'yuji';
-      if (!customP1 && safeChar1 !== char1) {
+      if (!isStory && !customP1 && safeChar1 !== char1) {
         setP1Char(safeChar1);
       }
-      const rankTier = gMode === 'ranked' ? getRankTier(economyRef.current.rankedElo2d) : null;
+      const rankTier = !isStory && gMode === 'ranked' ? getRankTier(economyRef.current.rankedElo2d) : null;
       const rankedOpponents: CharacterId[] = ['sukuna', 'gojo', 'toji', 'yuta', 'goku', 'naruto', 'ichigo', 'kashimo', 'mahito', 'megumi'];
       const rankedOpp = rankedOpponents[Math.floor(Math.random() * rankedOpponents.length)];
       const customP2 =
-        gMode === 'boss-rush' || gMode === 'ranked'
+        isStory || gMode === 'boss-rush' || gMode === 'ranked'
           ? null
           : selectedCustomP2Id
           ? customFighters.find((f) => f.id === selectedCustomP2Id) ?? null
           : null;
       const customMap =
-        overrideCustomMap !== undefined
+        isStory
+          ? null
+          : overrideCustomMap !== undefined
           ? overrideCustomMap
           : selectedMapId
           ? customMaps.find((m) => m.id === selectedMapId) ?? null
           : null;
       const effChar1 = safeChar1;
-      const effChar2 = rushStage ? rushStage.opponent : gMode === 'ranked' ? rankedOpp : customP2 ? customP2.baseTemplateId : char2;
-      const effDiff = rushStage ? rushStage.difficulty : rankTier ? rankTier.aiDiff : diff;
-      if (rushStage) {
+      const effChar2 = storyChapter
+        ? storyChapter.opponentChar
+        : rushStage
+        ? rushStage.opponent
+        : gMode === 'ranked'
+        ? rankedOpp
+        : customP2
+        ? customP2.baseTemplateId
+        : char2;
+      const effDiff = storyChapter
+        ? storyChapter.difficulty
+        : rushStage
+        ? rushStage.difficulty
+        : rankTier
+        ? rankTier.aiDiff
+        : diff;
+      if (storyChapter) {
+        setP1Char(storyChapter.playerChar);
+        setP2Char(storyChapter.opponentChar);
+        setSelectedCustomP1Id(null);
+        setSelectedCustomP2Id(null);
+        setMode('vs-ai');
+      } else if (rushStage) {
         setP2Char(rushStage.opponent);
         setSelectedCustomP2Id(null);
       } else if (gMode === 'ranked') {
         setP2Char(rankedOpp);
         setSelectedCustomP2Id(null);
       }
-      if (customP1) {
+      if (!isStory && customP1) {
         setSelectedCustomP1Id(customP1.id);
         setP1Char(customP1.baseTemplateId);
       }
-      if (customMap) {
+      if (!isStory && customMap) {
         setSelectedMapId(customMap.id);
       }
       // Initialize Tag-Team 2v2 squad slots
@@ -804,16 +853,36 @@ export default function App() {
           if (engine.winner && !winRecordedRef.current) {
             winRecordedRef.current = true;
             const p1Won = engine.winner === 'p1';
-            const isRush = mode === 'boss-rush';
-            const isRanked = mode === 'ranked';
+            const storyChap = activeStoryChapterRef.current;
+            const isRush = !storyChap && mode === 'boss-rush';
+            const isRanked = !storyChap && mode === 'ranked';
             const clearedAll = isRush && p1Won && bossRushWave >= BOSS_RUSH_LADDER.length;
             const nextStreak = p1Won ? stats.winStreak + 1 : 0;
 
             let coinsEarned = 0;
             let eloDelta: number | undefined;
             let unlockedChampionNow = false;
+            let storyFirstClear = false;
 
-            if (isRanked) {
+            if (storyChap) {
+              if (p1Won) {
+                const cur = storyProgressRef.current;
+                storyFirstClear = !cur.clearedIds.includes(storyChap.id);
+                if (storyFirstClear) {
+                  const nextStory: StoryProgress = {
+                    ...cur,
+                    clearedIds: [...cur.clearedIds, storyChap.id],
+                  };
+                  storyProgressRef.current = nextStory;
+                  setStoryProgress(nextStory);
+                  saveStoryProgress(nextStory);
+                }
+                coinsEarned = storyFirstClear ? storyChap.rewardCoins : Math.round(storyChap.rewardCoins * 0.35);
+              } else {
+                coinsEarned = 45;
+              }
+              awardCoins(coinsEarned);
+            } else if (isRanked) {
               const out = applyRankedOutcome(economyRef.current, '2d', p1Won, nextStreak);
               updateEconomy(out.next);
               coinsEarned = out.coinsEarned;
@@ -832,7 +901,15 @@ export default function App() {
               coins: coinsEarned,
               eloDelta,
               unlockedChampion: unlockedChampionNow,
-              reason: isRanked ? 'Ranked 2D' : isRush ? `Boss Rush W${bossRushWave}` : mode === 'tag-2v2' ? 'Tag 2v2' : 'Battle',
+              reason: storyChap
+                ? `Story CH ${storyChap.number}${storyFirstClear ? ' Cleared!' : ''}`
+                : isRanked
+                ? 'Ranked 2D'
+                : isRush
+                ? `Boss Rush W${bossRushWave}`
+                : mode === 'tag-2v2'
+                ? 'Tag 2v2'
+                : 'Battle',
             });
 
             const nextStats: PlayerProgressStats = {
@@ -848,6 +925,8 @@ export default function App() {
             saveStats(nextStats);
             const bannerText = unlockedChampionNow
               ? '#1 KING OF CURSES!'
+              : storyChap && p1Won
+              ? `CH ${storyChap.number} CLEARED!`
               : clearedAll
               ? 'CHAMPION!'
               : isRush && p1Won
@@ -1132,6 +1211,10 @@ export default function App() {
             setScreen('PLAYING_MINIGAMES');
           }}
           onOpenAI={(m = 'build') => setAiState({ open: true, mode: m })}
+          onOpenStoryMode={() => {
+            setStoryInitialChapterId(null);
+            setShowStory(true);
+          }}
           onOpenWatchJjk={() => setShowWatchJjk(true)}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onOpenSignIn={() => openSignInModal('account', isOwnerMode)}
@@ -1249,6 +1332,40 @@ export default function App() {
               handleSaveCustomFighter(def, true);
             }}
             onClose={() => setAiState({ open: false, mode: 'build' })}
+          />
+        )}
+        {showStory && (
+          <StoryModeModal
+            progress={storyProgress}
+            initialChapterId={storyInitialChapterId}
+            isOwnerMode={isOwnerMode}
+            onChoiceBonusCoins={(chapterId, choiceId, coins) => {
+              const cur = storyProgressRef.current;
+              if (cur.choicesMade[chapterId]) return;
+              const nextStory: StoryProgress = {
+                ...cur,
+                choicesMade: { ...cur.choicesMade, [chapterId]: choiceId },
+              };
+              storyProgressRef.current = nextStory;
+              setStoryProgress(nextStory);
+              saveStoryProgress(nextStory);
+              awardCoins(coins);
+            }}
+            onStartChapterFight={(chapter) => {
+              setShowStory(false);
+              setStoryInitialChapterId(chapter.id);
+              startMatch(
+                chapter.playerChar,
+                chapter.opponentChar,
+                'vs-ai',
+                chapter.difficulty,
+                null,
+                null,
+                1,
+                chapter
+              );
+            }}
+            onClose={() => setShowStory(false)}
           />
         )}
         {showWatchJjk && (
@@ -1854,7 +1971,13 @@ export default function App() {
 
       {screen === 'PAUSED' && (
         <PauseMenuModal
-          subtitle={mode === 'boss-rush' ? `Boss Rush Wave ${bossRushWave}/${BOSS_RUSH_LADDER.length} · ${char1Cfg.name} vs ${char2Cfg.name}` : `${char1Cfg.name} vs ${char2Cfg.name}`}
+          subtitle={
+            activeStoryChapter
+              ? `Story CH ${activeStoryChapter.number}: ${activeStoryChapter.title} · ${char1Cfg.name} vs ${char2Cfg.name}`
+              : mode === 'boss-rush'
+              ? `Boss Rush Wave ${bossRushWave}/${BOSS_RUSH_LADDER.length} · ${char1Cfg.name} vs ${char2Cfg.name}`
+              : `${char1Cfg.name} vs ${char2Cfg.name}`
+          }
           activeFighter={char1Cfg}
           activeTitle={activeTitle}
           winStreak={stats.winStreak}
@@ -1868,8 +1991,18 @@ export default function App() {
           musicTrack={musicTrack}
           onSelectTrack={setMusicTrack}
           onResume={() => setScreen('PLAYING')}
-          onRestart={() => startMatch(p1Char, p2Char, mode, difficulty, undefined, undefined, bossRushWave)}
-          onChangeFighter={() => setScreen('TITLE_MENU')}
+          onRestart={() =>
+            startMatch(p1Char, p2Char, mode, difficulty, undefined, undefined, bossRushWave, activeStoryChapter)
+          }
+          onChangeFighter={() => {
+            if (activeStoryChapter) {
+              setStoryInitialChapterId(activeStoryChapter.id);
+              setShowStory(true);
+            }
+            activeStoryChapterRef.current = null;
+            setActiveStoryChapter(null);
+            setScreen('TITLE_MENU');
+          }}
         />
       )}
 
@@ -1878,7 +2011,11 @@ export default function App() {
           <div className="flex w-full max-w-md flex-col gap-4 rounded-xl border border-slate-700 bg-slate-900 p-6 text-center shadow-2xl">
             <div>
               <div className="text-xs font-semibold uppercase tracking-widest text-slate-400">
-                {mode === 'boss-rush'
+                {activeStoryChapter
+                  ? hud.winner === 'p1'
+                    ? `Story CH ${activeStoryChapter.number} Cleared · ${activeStoryChapter.arcTitle}`
+                    : `Story CH ${activeStoryChapter.number}: ${activeStoryChapter.title}`
+                  : mode === 'boss-rush'
                   ? hud.winner === 'p1' && bossRushWave >= BOSS_RUSH_LADDER.length
                     ? 'Boss Rush Complete!'
                     : `Boss Rush · Wave ${bossRushWave}/${BOSS_RUSH_LADDER.length}`
@@ -1947,7 +2084,40 @@ export default function App() {
             )}
 
             <div className="flex gap-2">
-              {mode === 'boss-rush' && hud.winner === 'p1' && bossRushWave < BOSS_RUSH_LADDER.length ? (
+              {activeStoryChapter && hud.winner === 'p1' ? (() => {
+                const nextChap = STORY_CHAPTERS.find((c) => c.number === activeStoryChapter.number + 1);
+                return nextChap ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStoryInitialChapterId(nextChap.id);
+                      setShowStory(true);
+                      activeStoryChapterRef.current = null;
+                      setActiveStoryChapter(null);
+                      setScreen('TITLE_MENU');
+                    }}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 to-rose-500 py-2.5 text-sm font-black text-slate-950 hover:brightness-110 cursor-pointer"
+                  >
+                    <BookOpen className="h-4 w-4" />
+                    Next Chapter (CH {nextChap.number})
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStoryInitialChapterId(activeStoryChapter.id);
+                      setShowStory(true);
+                      activeStoryChapterRef.current = null;
+                      setActiveStoryChapter(null);
+                      setScreen('TITLE_MENU');
+                    }}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-amber-400 to-rose-500 py-2.5 text-sm font-black text-slate-950 hover:brightness-110 cursor-pointer"
+                  >
+                    <Crown className="h-4 w-4" />
+                    Story Complete!
+                  </button>
+                );
+              })() : mode === 'boss-rush' && hud.winner === 'p1' && bossRushWave < BOSS_RUSH_LADDER.length ? (
                 <button
                   type="button"
                   onClick={() => startMatch(p1Char, p2Char, 'boss-rush', difficulty, undefined, undefined, bossRushWave + 1)}
@@ -1959,20 +2129,39 @@ export default function App() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => startMatch(p1Char, p2Char, mode, difficulty, undefined, undefined, 1)}
+                  onClick={() =>
+                    startMatch(
+                      p1Char,
+                      p2Char,
+                      mode,
+                      difficulty,
+                      undefined,
+                      undefined,
+                      1,
+                      activeStoryChapter
+                    )
+                  }
                   className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-sky-500 py-2.5 text-sm font-bold text-slate-950 hover:bg-sky-400 cursor-pointer"
                 >
                   <RotateCcw className="h-4 w-4" />
-                  {mode === 'boss-rush' ? 'Restart Rush' : 'Play Again'}
+                  {activeStoryChapter ? 'Retry Chapter' : mode === 'boss-rush' ? 'Restart Rush' : 'Play Again'}
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setScreen('TITLE_MENU')}
+                onClick={() => {
+                  if (activeStoryChapter) {
+                    setStoryInitialChapterId(activeStoryChapter.id);
+                    setShowStory(true);
+                  }
+                  activeStoryChapterRef.current = null;
+                  setActiveStoryChapter(null);
+                  setScreen('TITLE_MENU');
+                }}
                 className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-700 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
               >
-                <Users className="h-4 w-4" />
-                Change Fighter
+                {activeStoryChapter ? <BookOpen className="h-4 w-4" /> : <Users className="h-4 w-4" />}
+                {activeStoryChapter ? 'Story Map' : 'Change Fighter'}
               </button>
             </div>
           </div>

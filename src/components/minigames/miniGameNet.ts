@@ -14,6 +14,15 @@ export interface MiniGamePeerState {
   rpm?: number;
   burst?: number;
   action?: string;
+  hasBall?: boolean;
+  bx?: number;
+  by?: number;
+  bz?: number;
+  shooting?: boolean;
+  dunking?: boolean;
+  stunned?: boolean;
+  flowActive?: boolean;
+  ballState?: string;
   ts: number;
 }
 

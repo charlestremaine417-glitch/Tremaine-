@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift, Snowflake, Check, LogIn, Tv } from 'lucide-react';
+import { Anchor, BookOpen, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift, Snowflake, Check, LogIn, Tv } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -16,6 +16,7 @@ import {
   isFighterUnlocked,
 } from '../game/economy';
 import {
+  ADVENT_DAYS,
   HOLIDAY_DAILY_GIFT_COINS,
   getChristmasCountdownLabel,
   getUnclaimedAdventCount,
@@ -71,6 +72,7 @@ interface CharacterSelectProps {
   onEnterWorld: (screen: GameScreenState) => void;
   onOpenMiniGames: () => void;
   onOpenAI: (mode?: 'build' | 'coach') => void;
+  onOpenStoryMode?: () => void;
   onOpenWatchJjk?: () => void;
   onOpenLeaderboard?: () => void;
   onOpenSignIn?: () => void;
@@ -186,6 +188,7 @@ export function CharacterSelect({
   onEnterWorld,
   onOpenMiniGames,
   onOpenAI,
+  onOpenStoryMode,
   onOpenWatchJjk,
   onOpenLeaderboard,
   onOpenSignIn,
@@ -238,7 +241,7 @@ export function CharacterSelect({
   };
 
   const handleClaimHolidayGift = () => {
-    if (giftClaimed) return;
+    if (!isChristmasWeekActive() || giftClaimed) return;
     markHolidayGiftClaimedToday();
     setGiftClaimed(true);
     setGiftJustClaimed(true);
@@ -383,7 +386,7 @@ export function CharacterSelect({
                 className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-red-600 to-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 whitespace-nowrap cursor-pointer"
               >
                 <Gift className="h-3.5 w-3.5" />
-                Advent ({claimedAdventDays.length}/8)
+                Advent ({claimedAdventDays.filter((d) => d >= 1 && d <= ADVENT_DAYS.length).length}/{ADVENT_DAYS.length})
                 {readyAdventCount > 0 ? ` · ${readyAdventCount} ready` : ''}
               </button>
               <button
@@ -557,6 +560,16 @@ export function CharacterSelect({
                 <Bot className="h-3.5 w-3.5" />
                 AI
               </button>
+              {onOpenStoryMode && (
+                <button
+                  type="button"
+                  onClick={onOpenStoryMode}
+                  className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-gradient-to-r from-amber-400 to-rose-500 px-3.5 py-2 text-xs font-black text-slate-950 shadow-md shadow-amber-500/25 transition-all hover:brightness-110 cursor-pointer"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  Story Mode
+                </button>
+              )}
               {onOpenWatchJjk && (
                 <button
                   type="button"
@@ -1464,11 +1477,15 @@ export function CharacterSelect({
           </div>
         </div>
       </div>
-      {showAdvent && (
+      {showAdvent && isChristmasWeek && (
         <AdventCalendarModal
           economy={economy}
           claimedDays={claimedAdventDays}
           onClaimDay={(reward, nextEconomy) => {
+            if (!isChristmasWeekActive()) {
+              setShowAdvent(false);
+              return;
+            }
             const nextDays = markAdventDayClaimed(reward.day);
             setClaimedAdventDays(nextDays);
             onUpdateEconomy?.(nextEconomy);
