@@ -62,13 +62,38 @@ export const SHUBUA_STYLES: BallSorcererStyle[] = [
   { id: 'admin_creator', name: 'ADMIN', title: 'Zero-Gravity Owner', rarity: 'mythic', primaryColor: '#facc15', accentColor: '#ef4444', jerseyColor: '#18181b', skinColor: '#f7d0c4', hairColor: '#0f172a', speed: 100, shooting: 100, dunk: 100, handles: 100, powerName: 'Creator Meteor', powerDesc: 'Drops ankles & slams a golden 4-pt meteor.', powerKind: 'admin-nova', powerCooldown: 8 },
 ];
 
+export interface BallZoneSpec {
+  id: string;
+  name: string;
+  rarity: BallRarity;
+  color: string;
+  accent: string;
+  bonusDesc: string;
+  greenBonus: number;
+  speedMult: number;
+  dunkBonus: number;
+  flowGainMult: number;
+}
+
+export const SHUBUA_ZONES: BallZoneSpec[] = [
+  { id: 'street_flow', name: 'Street Flow', rarity: 'common', color: '#38bdf8', accent: '#e0f2fe', bonusDesc: '+6% speed & +10% Flow gain', greenBonus: 2, speedMult: 1.06, dunkBonus: 1.0, flowGainMult: 1.1 },
+  { id: 'green_machine', name: 'Green Machine', rarity: 'rare', color: '#4ade80', accent: '#fef08a', bonusDesc: 'Wider green window (+8%) for easy swishes', greenBonus: 8, speedMult: 1.03, dunkBonus: 1.0, flowGainMult: 1.15 },
+  { id: 'poster_king', name: 'Rim Reaper', rarity: 'epic', color: '#f97316', accent: '#facc15', bonusDesc: 'Longer dunk range & explosive slam shake', greenBonus: 4, speedMult: 1.08, dunkBonus: 1.25, flowGainMult: 1.2 },
+  { id: 'ankle_phantom', name: 'Ankle Phantom', rarity: 'epic', color: '#a855f7', accent: '#38bdf8', bonusDesc: '+14% speed & faster crossover stun', greenBonus: 5, speedMult: 1.14, dunkBonus: 1.08, flowGainMult: 1.22 },
+  { id: 'limitless_zone', name: 'Limitless Aura', rarity: 'legendary', color: '#22d3ee', accent: '#f472b6', bonusDesc: 'Huge green window (+12%) & blazing speed', greenBonus: 12, speedMult: 1.15, dunkBonus: 1.18, flowGainMult: 1.3 },
+  { id: 'creator_overdrive', name: 'Creator Overdrive', rarity: 'mythic', color: '#facc15', accent: '#ef4444', bonusDesc: 'MAX green (+16%), speed (+18%) & Zone gain', greenBonus: 16, speedMult: 1.18, dunkBonus: 1.35, flowGainMult: 1.45 },
+];
+
 export const BALL_SPIN_COST_SINGLE = 150;
 export const BALL_SPIN_COST_FIVE = 650;
+export const ZONE_SPIN_COST = 120;
 
 export interface BallCollectionState {
   unlockedIds: string[];
   equippedId: string;
   totalRolls: number;
+  unlockedZoneIds?: string[];
+  equippedZoneId?: string;
 }
 
 const STORAGE_KEY = 'shubua_shooting_collection_v1';
@@ -76,20 +101,41 @@ const STORAGE_KEY = 'shubua_shooting_collection_v1';
 export function loadBallCollection(): BallCollectionState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { unlockedIds: ['rookie_striker'], equippedId: 'rookie_striker', totalRolls: 0 };
+    if (!raw) {
+      return {
+        unlockedIds: ['rookie_striker'],
+        equippedId: 'rookie_striker',
+        totalRolls: 0,
+        unlockedZoneIds: ['street_flow'],
+        equippedZoneId: 'street_flow',
+      };
+    }
     const p = JSON.parse(raw) as Partial<BallCollectionState>;
     const ids = Array.from(
       new Set<string>(['rookie_striker', ...(Array.isArray(p.unlockedIds) ? p.unlockedIds : [])])
     );
+    const zoneIds = Array.from(
+      new Set<string>(['street_flow', ...(Array.isArray(p.unlockedZoneIds) ? p.unlockedZoneIds : [])])
+    );
     const equipped =
       typeof p.equippedId === 'string' && ids.includes(p.equippedId) ? p.equippedId : 'rookie_striker';
+    const equippedZone =
+      typeof p.equippedZoneId === 'string' && zoneIds.includes(p.equippedZoneId) ? p.equippedZoneId : 'street_flow';
     return {
       unlockedIds: ids,
       equippedId: equipped,
       totalRolls: Math.max(0, Number(p.totalRolls) || 0),
+      unlockedZoneIds: zoneIds,
+      equippedZoneId: equippedZone,
     };
   } catch {
-    return { unlockedIds: ['rookie_striker'], equippedId: 'rookie_striker', totalRolls: 0 };
+    return {
+      unlockedIds: ['rookie_striker'],
+      equippedId: 'rookie_striker',
+      totalRolls: 0,
+      unlockedZoneIds: ['street_flow'],
+      equippedZoneId: 'street_flow',
+    };
   }
 }
 
@@ -105,6 +151,10 @@ export function getBallStyleById(id: string): BallSorcererStyle {
   return SHUBUA_STYLES.find((s) => s.id === id) ?? SHUBUA_STYLES[0];
 }
 
+export function getBallZoneById(id?: string): BallZoneSpec {
+  return SHUBUA_ZONES.find((z) => z.id === id) ?? SHUBUA_ZONES[0];
+}
+
 export function rollBallStyle(): BallSorcererStyle {
   const r = Math.random();
   let rarity: BallRarity = 'common';
@@ -114,5 +164,17 @@ export function rollBallStyle(): BallSorcererStyle {
   else if (r < 0.70) rarity = 'rare';
   const pool = SHUBUA_STYLES.filter((s) => s.rarity === rarity);
   const pickPool = pool.length > 0 ? pool : SHUBUA_STYLES;
+  return pickPool[Math.floor(Math.random() * pickPool.length)];
+}
+
+export function rollBallZone(): BallZoneSpec {
+  const r = Math.random();
+  let rarity: BallRarity = 'common';
+  if (r < 0.06) rarity = 'mythic';
+  else if (r < 0.20) rarity = 'legendary';
+  else if (r < 0.48) rarity = 'epic';
+  else if (r < 0.76) rarity = 'rare';
+  const pool = SHUBUA_ZONES.filter((z) => z.rarity === rarity);
+  const pickPool = pool.length > 0 ? pool : SHUBUA_ZONES;
   return pickPool[Math.floor(Math.random() * pickPool.length)];
 }

@@ -2,11 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  ChevronDown,
-  ChevronUp,
   Coins,
   Dices,
-  Flame,
   RotateCcw,
   Sparkles,
   Trophy,
@@ -14,7 +11,6 @@ import {
   Volume2,
   VolumeX,
   X,
-  Zap,
 } from 'lucide-react';
 import { loadEconomyState, saveEconomyState } from '../../game/economy';
 import { MiniGameInviteModal, TouchJoystickPad } from './MiniGameControls';
@@ -36,10 +32,15 @@ import {
   BALL_SPIN_COST_SINGLE,
   BallCollectionState,
   BallSorcererStyle,
+  BallZoneSpec,
   SHUBUA_STYLES,
+  SHUBUA_ZONES,
+  ZONE_SPIN_COST,
   getBallStyleById,
+  getBallZoneById,
   loadBallCollection,
   rollBallStyle,
+  rollBallZone,
   saveBallCollection,
 } from './shubuaShootingData';
 import { MiniGameScores, saveMiniGameScores } from './scores';
@@ -77,6 +78,8 @@ interface HudData {
   greens: number;
   lastReward: number;
   playerWon: boolean;
+  greenMin: number;
+  greenMax: number;
 }
 
 const _vecA = new THREE.Vector3();
@@ -441,13 +444,14 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
   const [phase, setPhase] = useState<MatchPhase>('LOBBY');
   const [difficulty, setDifficulty] = useState<Difficulty>('pro');
   const [muted, setMuted] = useState(false);
-  const [dockOpen, setDockOpen] = useState(true);
   const [rollOpen, setRollOpen] = useState(false);
+  const [rollTab, setRollTab] = useState<'styles' | 'zones'>('styles');
   const [inviteOpen, setInviteOpen] = useState(false);
   const [coins, setCoins] = useState<number>(() => loadEconomyState().coins);
   const [collection, setCollection] = useState<BallCollectionState>(() => loadBallCollection());
   const [rolling, setRolling] = useState(false);
   const [rollResults, setRollResults] = useState<Array<{ style: BallSorcererStyle; isDup: boolean; refund: number }>>([]);
+  const [zoneRollResult, setZoneRollResult] = useState<{ zone: BallZoneSpec; isDup: boolean; refund: number } | null>(null);
   const [rollError, setRollError] = useState('');
   const [webglError, setWebglError] = useState(false);
   const [cutIn, setCutIn] = useState<AnimeCutInData | null>(null);
@@ -458,7 +462,9 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
   }, []);
 
   const equippedStyle = getBallStyleById(collection.equippedId);
+  const equippedZone = getBallZoneById(collection.equippedZoneId);
   const equippedRef = useRef<BallSorcererStyle>(equippedStyle);
+  const zoneRef = useRef<BallZoneSpec>(equippedZone);
   const phaseRef = useRef<MatchPhase>(phase);
   const difficultyRef = useRef<Difficulty>(difficulty);
   const mutedRef = useRef(muted);
@@ -469,6 +475,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
   });
 
   useEffect(() => { equippedRef.current = equippedStyle; }, [equippedStyle]);
+  useEffect(() => { zoneRef.current = equippedZone; }, [equippedZone]);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
   useEffect(() => { difficultyRef.current = difficulty; }, [difficulty]);
   useEffect(() => { mutedRef.current = muted; }, [muted]);
@@ -533,6 +540,8 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     greens: 0,
     lastReward: 0,
     playerWon: false,
+    greenMin: 64,
+    greenMax: 88,
   });
 
   const inputRef = useRef({
@@ -567,7 +576,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     dFacing: 0,
     dJumpY: 0,
     hasBall: true,
-    ballState: 'dribble' as 'dribble' | 'shot' | 'dunk' | 'ai-hold' | 'ai-shot' | 'loose',
+    ballState: 'dribble' as 'dribble' | 'shot' | 'dunk' | 'ai-hold' | 'ai-shot' | 'ai-dunk' | 'loose',
     ballPos: new THREE.Vector3(0.45, 0.9, -0.6),
     ballVel: new THREE.Vector3(),
     shotTimer: 0,
@@ -588,6 +597,10 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     aiHoldTimer: 0,
     aiMoveDir: 1,
     aiStealCd: 1.5,
+    aiPlan: 'drive' as 'drive' | 'shoot',
+    aiDunkTimer: 0,
+    aiDunkStart: new THREE.Vector3(),
+    crossHandSide: 1,
     powerCd: 0,
     ankleCd: 0,
     stealCd: 0,
@@ -606,7 +619,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     hitstop: 0,
     rimBounce: 0,
     netRipple: 0,
-    callout: 'FIRST TO 15 · RELEASE INSIDE GREEN!',
+    callout: 'FIRST TO 15 · GREEN OR PAST GREEN GOES IN!',
     calloutColor: '#facc15',
     lastDribbleSign: 1,
     scoreResetDelay: 0,
@@ -659,6 +672,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         saveEconomyState({ ...econ, coins: workingCoins });
         setCoins(workingCoins);
         const nextCol: BallCollectionState = {
+          ...collection,
           unlockedIds: Array.from(unlocked),
           equippedId: bestNew.id,
           totalRolls: collection.totalRolls + count,
@@ -668,10 +682,46 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         setRollResults(pulls);
         setRolling(false);
         playHoopsSfx(bestNew.rarity === 'mythic' || bestNew.rarity === 'legendary' ? 'win' : 'swish', mutedRef.current);
-      }, 600);
+      }, 500);
     },
     [rolling, collection]
   );
+
+  const handleRollZone = useCallback(() => {
+    if (rolling) return;
+    const econ = loadEconomyState();
+    if (econ.coins < ZONE_SPIN_COST) {
+      setRollError(`Need ${ZONE_SPIN_COST - econ.coins} more Coins!`);
+      return;
+    }
+    setRollError('');
+    setRolling(true);
+    playHoopsSfx('roll', mutedRef.current);
+
+    let workingCoins = econ.coins - ZONE_SPIN_COST;
+    const unlockedZ = new Set<string>(collection.unlockedZoneIds ?? ['street_flow']);
+    const pulled = rollBallZone();
+    const isDup = unlockedZ.has(pulled.id);
+    const refund = isDup ? BALL_RARITY_META[pulled.rarity].refund : 0;
+    if (isDup) workingCoins += refund;
+    else unlockedZ.add(pulled.id);
+
+    window.setTimeout(() => {
+      saveEconomyState({ ...econ, coins: workingCoins });
+      setCoins(workingCoins);
+      const nextCol: BallCollectionState = {
+        ...collection,
+        unlockedZoneIds: Array.from(unlockedZ),
+        equippedZoneId: pulled.id,
+        totalRolls: collection.totalRolls + 1,
+      };
+      saveBallCollection(nextCol);
+      setCollection(nextCol);
+      setZoneRollResult({ zone: pulled, isDup, refund });
+      setRolling(false);
+      playHoopsSfx(pulled.rarity === 'mythic' || pulled.rarity === 'legendary' ? 'win' : 'swish', mutedRef.current);
+    }, 450);
+  }, [rolling, collection]);
 
   const equipStyle = useCallback(
     (id: string) => {
@@ -684,9 +734,19 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     [collection]
   );
 
+  const equipZone = useCallback(
+    (id: string) => {
+      if (!(collection.unlockedZoneIds ?? ['street_flow']).includes(id)) return;
+      const nextCol = { ...collection, equippedZoneId: id };
+      saveBallCollection(nextCol);
+      setCollection(nextCol);
+      playHoopsSfx('roll', mutedRef.current);
+    },
+    [collection]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'KeyH') setDockOpen((v) => !v);
       const inp = inputRef.current;
       if (e.code === 'KeyW' || e.code === 'ArrowUp') inp.up = true;
       if (e.code === 'KeyS' || e.code === 'ArrowDown') inp.down = true;
@@ -913,24 +973,33 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     netMesh.position.y = -0.33;
     rimGroup.add(rimMesh, netMesh);
 
-    // Rich PBR Leather Basketball!
+    // Rich PBR Pro Leather Basketball (bigger, brighter contrast, crisp depth shadow!)
     const ballTex = createLeatherBallTextures(maxAniso);
-    const ballMat = new THREE.MeshStandardMaterial({
+    const ballMat = new THREE.MeshPhysicalMaterial({
       map: ballTex.map,
       bumpMap: ballTex.bump,
-      bumpScale: 0.025,
-      roughness: 0.42,
-      metalness: 0.06,
-      emissive: 0x000000,
-      emissiveIntensity: 0,
+      bumpScale: 0.035,
+      roughness: 0.34,
+      metalness: 0.08,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.25,
+      emissive: 0x220a00,
+      emissiveIntensity: 0.25,
     });
-    const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.21, 28, 22), ballMat);
+    const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.255, 32, 24), ballMat);
     ballMesh.castShadow = true;
-    // Glowing outer trail halo when shot is Green or On Fire
+    // Glowing outer trail halo when shot is Green, Zone, or Dunking
     const ballHaloMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0, depthWrite: false });
-    const ballHalo = new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 12), ballHaloMat);
+    const ballHalo = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 14), ballHaloMat);
     ballMesh.add(ballHalo);
     scene.add(ballMesh);
+
+    // Dynamic ground drop-shadow under basketball so 3D shot/dribble height is crystal clear!
+    const ballShadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false });
+    const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.3, 20), ballShadowMat);
+    ballShadow.rotation.x = -Math.PI / 2;
+    ballShadow.position.y = 0.035;
+    scene.add(ballShadow);
 
     // Rigs
     const playerRig = createPlayerRig(equippedRef.current);
@@ -1014,6 +1083,8 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       gs.shooting = false;
       gs.shotMeter = 0;
       gs.aiHoldTimer = 0;
+      gs.aiPlan = Math.random() < 0.5 ? 'drive' : 'shoot';
+      gs.aiDunkTimer = 0;
     };
 
     const finishMatch = () => {
@@ -1079,12 +1150,13 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       const gs = gameStateRef.current;
       const inp = inputRef.current;
       const style = equippedRef.current;
+      const zone = zoneRef.current;
       const diffCfg =
         difficultyRef.current === 'demon'
-          ? { guardSpeed: 7.4, contestRange: 2.9, stealChance: 0.25, aiMake: 0.72 }
+          ? { guardSpeed: 7.8, contestRange: 3.0, stealChance: 0.22, aiMake: 0.72, aiDunkProb: 0.58 }
           : difficultyRef.current === 'pro'
-          ? { guardSpeed: 5.8, contestRange: 2.5, stealChance: 0.14, aiMake: 0.56 }
-          : { guardSpeed: 4.3, contestRange: 2.1, stealChance: 0.06, aiMake: 0.40 };
+          ? { guardSpeed: 6.1, contestRange: 2.5, stealChance: 0.13, aiMake: 0.56, aiDunkProb: 0.42 }
+          : { guardSpeed: 4.5, contestRange: 2.1, stealChance: 0.05, aiMake: 0.40, aiDunkProb: 0.25 };
 
       if (style.id !== lastEquippedId) {
         lastEquippedId = style.id;
@@ -1094,8 +1166,8 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         playerRig.hairMat.color.set(style.hairColor);
         playerRig.skinMat.color.set(style.skinColor);
         playerRig.soleMat.color.set(style.primaryColor);
-        playerRig.auraMat.color.set(style.primaryColor);
       }
+      playerRig.auraMat.color.set(gs.flowActive ? zone.color : style.primaryColor);
 
       if (gs.resetRequested) {
         gs.resetRequested = false;
@@ -1165,39 +1237,46 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
             moveX /= mag;
             moveZ /= mag;
           }
-          const maxSpd = (6.8 + (style.speed / 100) * 3.8) * (inp.sprint || mag > 0.85 ? 1.24 : 1) * (gs.flowActive || gs.feverTimer > 0 ? 1.2 : 1) * (gs.shooting ? 0.32 : 1);
-          const accel = mag > 0.05 ? 13.5 : 10.5;
+          const maxSpd =
+            (7.0 + (style.speed / 100) * 3.8) *
+            zone.speedMult *
+            (inp.sprint || mag > 0.85 ? 1.24 : 1) *
+            (gs.flowActive || gs.feverTimer > 0 ? 1.22 : 1) *
+            (gs.shooting ? 0.34 : 1);
+          const accel = mag > 0.05 ? 15.0 : 12.0;
           gs.pvx = THREE.MathUtils.damp(gs.pvx, moveX * maxSpd, accel, dt);
           gs.pvz = THREE.MathUtils.damp(gs.pvz, moveZ * maxSpd, accel, dt);
           gs.px = THREE.MathUtils.clamp(gs.px + gs.pvx * dt, -COURT_W / 2 + 1.1, COURT_W / 2 - 1.1);
           gs.pz = THREE.MathUtils.clamp(gs.pz + gs.pvz * dt, -COURT_L / 2 + 1.4, COURT_L / 2 - 2.2);
 
           const spdNow = Math.hypot(gs.pvx, gs.pvz);
-          const wantFacing = spdNow > 0.65 && !gs.shooting ? Math.atan2(gs.pvx, gs.pvz) : Math.atan2(RIM_X - gs.px, RIM_Z - gs.pz);
-          gs.pFacing = dampAngle(gs.pFacing, wantFacing, 12, dt);
+          const wantFacing = spdNow > 0.55 && !gs.shooting ? Math.atan2(gs.pvx, gs.pvz) : Math.atan2(RIM_X - gs.px, RIM_Z - gs.pz);
+          gs.pFacing = dampAngle(gs.pFacing, wantFacing, 14, dt);
         }
 
         const distRim = Math.hypot(gs.px - RIM_X, gs.pz - RIM_Z);
         const distDef = Math.hypot(gs.px - gs.dx, gs.pz - gs.dz);
-        const inDunkRange = distRim < 5.0;
+        const dunkRange = 5.0 * Math.min(1.25, zone.dunkBonus);
+        const inDunkRange = distRim < dunkRange;
         const isThree = distRim >= THREE_PT_R;
 
         // Crossover Ankle-Breaker [Q]
         if (inp.crossoverPressed && gs.hasBall && gs.ballState === 'dribble' && gs.ankleCd <= 0) {
           inp.crossoverPressed = false;
-          gs.ankleCd = Math.max(1.6, 3.0 - (style.handles / 100) * 1.1);
+          gs.ankleCd = Math.max(1.4, 2.8 - (style.handles / 100) * 1.1);
           const side = gs.px >= 0 ? -1 : 1;
-          gs.pvx += side * 14;
-          gs.pvz -= 6;
-          spawnBurst(gs.px, 0.8, gs.pz, style.accentColor, 18, 6.5);
-          if (distDef < 4.7 && gs.dStun <= 0) {
+          gs.crossHandSide *= -1;
+          gs.pvx += side * 15.5;
+          gs.pvz -= 6.5;
+          spawnBurst(gs.px, 0.8, gs.pz, style.accentColor, 20, 7);
+          if (distDef < 4.9 && gs.dStun <= 0) {
             gs.dStun = 2.6;
             gs.ankleBreaks += 1;
-            gs.flow = Math.min(100, gs.flow + 30);
-            gs.hitstop = 0.08;
-            gs.shake = 0.8;
+            gs.flow = Math.min(100, gs.flow + 30 * zone.flowGainMult);
+            gs.hitstop = 0.085;
+            gs.shake = 0.85;
             triggerShock(gs.dx, gs.dz, '#facc15', '#38bdf8');
-            spawnBurst(gs.dx, 0.9, gs.dz, '#facc15', 34, 10, true);
+            spawnBurst(gs.dx, 0.9, gs.dz, '#facc15', 38, 11, true);
             fireCutIn('ANKLE BREAKER', 'CROSSOVER STUN', '#facc15', true);
             setCallout('ANKLE BREAKER!!', '#facc15');
             playHoopsSfx('ankle', mutedRef.current);
@@ -1269,7 +1348,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         }
         inp.powerPressed = false;
 
-        // Shooting / Dunking [Space] — STRICT green sweet-spot (OVER-GREEN BRICKS!)
+        // Shooting / Dunking [Space] — Fixed Pump Fake (NO RAF freeze!) & Green OR Over-Green goes IN!
         if (gs.hasBall && gs.ballState === 'dribble' && gs.scoreResetDelay <= 0) {
           if (inp.shootHeld) {
             if (inDunkRange) {
@@ -1279,63 +1358,67 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
               gs.dunkTimer = 0;
               gs.dunkStart.set(gs.px, 0, gs.pz);
               gs.dunkPoints = 2;
-              gs.dunkLabel = gs.dStun > 0 ? 'POSTER SLAM! (+2)' : 'SHIBUYA DUNK! (+2)';
-              gs.dunkColor = style.primaryColor;
+              gs.dunkLabel = gs.dStun > 0 ? 'POSTER SLAM! (+2)' : 'TOMAHAWK DUNK! (+2)';
+              gs.dunkColor = gs.flowActive ? zone.color : style.primaryColor;
               gs.dunks += 1;
               playHoopsSfx('power', mutedRef.current);
             } else {
               gs.shooting = true;
-              const chargeSpd = gs.feverTimer > 0 ? 1.05 : 1.38;
+              const chargeSpd = gs.flowActive || gs.feverTimer > 0 ? 1.0 : 1.26;
               gs.shotMeter = Math.min(100, gs.shotMeter + dt * 100 * chargeSpd);
             }
           }
           if (inp.shootReleased && gs.shooting) {
             inp.shootReleased = false;
             gs.shooting = false;
-            // Real Basketball: Zero Pump Fake! Quick tap (<18%) baits defender sky-high!
+            // Real Basketball: Zero Pump Fake! Quick tap (<18%) baits defender sky-high WITHOUT freezing the loop!
             if (gs.shotMeter < 18) {
               gs.shotMeter = 0;
-              if (distDef < 4.5) {
-                gs.dJumpY = 1.65;
-                gs.dStun = Math.max(gs.dStun, 0.72);
-                gs.flow = Math.min(100, gs.flow + 12);
+              if (distDef < 4.8) {
+                gs.dJumpY = 1.75;
+                gs.dStun = Math.max(gs.dStun, 0.85);
+                gs.flow = Math.min(100, gs.flow + 15 * zone.flowGainMult);
+                spawnBurst(gs.dx, 1.5, gs.dz, '#38bdf8', 18, 6);
                 setCallout('PUMP FAKE! BAITED!', '#38bdf8');
                 playHoopsSfx('steal', mutedRef.current);
               } else {
                 setCallout('PUMP FAKE!', '#cbd5e1');
               }
-              inp.shootReleased = false;
-              return;
-            }
-            const greenMin = gs.flowActive || gs.feverTimer > 0 ? 60 : 68;
-            const greenMax = gs.flowActive || gs.feverTimer > 0 ? 90 : 86;
-            const isGreen = gs.shotMeter >= greenMin && gs.shotMeter <= greenMax;
-            const isOver = gs.shotMeter > greenMax;
-            const contested = distDef < diffCfg.contestRange && gs.dStun <= 0;
-
-            gs.shotIsGreen = isGreen;
-            gs.shotWasOver = isOver;
-            gs.shotPoints = isThree ? 3 : 2;
-            if (isOver) {
-              // Strictly miss when shooting over the green!
-              gs.shotWillMake = false;
-              setCallout('LATE · OVER GREEN!', '#fb7185');
-            } else if (isGreen) {
-              gs.shotWillMake = true;
-              gs.greens += 1;
-              setCallout(`PERFECT GREEN! +${gs.shotPoints}`, '#4ade80');
             } else {
-              const err = greenMin - gs.shotMeter;
-              const earlyChance = Math.max(0.08, (style.shooting / 100) * 0.52 - err * 0.015);
-              gs.shotWillMake = Math.random() < (contested ? earlyChance * 0.6 : earlyChance);
-              setCallout(contested ? 'EARLY & CONTESTED!' : 'EARLY RELEASE...', '#fbbf24');
-            }
+              const baseMin = gs.flowActive || gs.feverTimer > 0 ? 54 : 64;
+              const greenMin = Math.max(40, baseMin - zone.greenBonus);
+              const greenMax = Math.min(92, (gs.flowActive || gs.feverTimer > 0 ? 90 : 86) + Math.round(zone.greenBonus * 0.35));
+              const isGreen = gs.shotMeter >= greenMin && gs.shotMeter <= greenMax;
+              const isOver = gs.shotMeter > greenMax;
+              const contested = distDef < diffCfg.contestRange && gs.dStun <= 0;
 
-            gs.ballState = 'shot';
-            gs.shotTimer = 0;
-            gs.shotDuration = THREE.MathUtils.clamp(0.66 + distRim * 0.032, 0.72, 1.15);
-            gs.shotStart.set(gs.px, 2.45, gs.pz);
-            gs.shotTarget.set(RIM_X, RIM_Y, RIM_Z + (isOver ? -0.45 : 0));
+              gs.shotIsGreen = isGreen || isOver;
+              gs.shotWasOver = isOver;
+              gs.shotPoints = isThree ? 3 : 2;
+              if (isGreen) {
+                gs.shotWillMake = true;
+                gs.greens += 1;
+                gs.flow = Math.min(100, gs.flow + 12 * zone.flowGainMult);
+                setCallout(`PERFECT GREEN! +${gs.shotPoints}`, '#4ade80');
+              } else if (isOver) {
+                // Shooting past/over the green GOES IN as requested!
+                gs.shotWillMake = true;
+                gs.greens += 1;
+                setCallout(`OVER-GREEN ROLL! +${gs.shotPoints}`, '#a3e635');
+              } else {
+                const err = greenMin - gs.shotMeter;
+                const earlyChance = Math.max(0.14, (style.shooting / 100) * 0.56 - err * 0.012);
+                gs.shotWillMake = Math.random() < (contested ? earlyChance * 0.65 : earlyChance);
+                setCallout(contested ? 'EARLY & CONTESTED!' : 'EARLY RELEASE...', '#fbbf24');
+              }
+
+              gs.shotMeter = 0;
+              gs.ballState = 'shot';
+              gs.shotTimer = 0;
+              gs.shotDuration = THREE.MathUtils.clamp(0.64 + distRim * 0.032, 0.72, 1.12);
+              gs.shotStart.set(gs.px, 2.48, gs.pz);
+              gs.shotTarget.set(RIM_X, RIM_Y, RIM_Z);
+            }
           }
           inp.shootReleased = false;
         }
@@ -1357,98 +1440,154 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         }
         inp.stealPressed = false;
 
-        // Live friend avatar vs SMART AI Defender/Scorer
+        // Live friend avatar vs SMART AI Defender/Scorer (drives, dunks, stepbacks, contests!)
         if (roomActiveRef.current && Date.now() - remotePeerRef.current.lastTs < 3000) {
           gs.dx = THREE.MathUtils.damp(gs.dx, remotePeerRef.current.x, 10, dt);
           gs.dz = THREE.MathUtils.damp(gs.dz, remotePeerRef.current.z, 10, dt);
           gs.dFacing = dampAngle(gs.dFacing, remotePeerRef.current.facing, 12, dt);
         } else if (gs.dStun <= 0 && gs.scoreResetDelay <= 0) {
           if (gs.hasBall) {
-            // Smart closeout defense between player & rim + aggressive shot contest
-            const guardRatio = gs.shooting ? 0.18 : 0.34;
+            // Smart closeout defense between player & rim + aggressive shot/dunk contest
+            const guardRatio = gs.shooting ? 0.16 : gs.ballState === 'dunk' ? 0.12 : 0.32;
             const targetDx = THREE.MathUtils.lerp(gs.px, RIM_X, guardRatio);
             const targetDz = THREE.MathUtils.lerp(gs.pz, RIM_Z, guardRatio);
+            const prevDx = gs.dx;
+            const prevDz = gs.dz;
             gs.dx = THREE.MathUtils.damp(gs.dx, targetDx, diffCfg.guardSpeed, dt);
             gs.dz = THREE.MathUtils.damp(gs.dz, targetDz, diffCfg.guardSpeed, dt);
-            gs.dFacing = dampAngle(gs.dFacing, Math.atan2(gs.px - gs.dx, gs.pz - gs.dz), 10, dt);
-            gs.dJumpY = gs.shooting && distDef < 3.2 ? Math.abs(Math.sin(t * 9)) * 1.15 : THREE.MathUtils.damp(gs.dJumpY, 0, 8, dt);
+            gs.dvx = (gs.dx - prevDx) / Math.max(0.008, dt);
+            gs.dvz = (gs.dz - prevDz) / Math.max(0.008, dt);
+            gs.dFacing = dampAngle(gs.dFacing, Math.atan2(gs.px - gs.dx, gs.pz - gs.dz), 11, dt);
+            gs.dJumpY =
+              (gs.shooting || gs.ballState === 'dunk') && distDef < 3.5
+                ? THREE.MathUtils.damp(gs.dJumpY, Math.abs(Math.sin(t * 10)) * 1.28, 12, dt)
+                : THREE.MathUtils.damp(gs.dJumpY, 0, 9, dt);
 
             // Smart AI steal pressure if dribbling right in front of defender
-            if (distDef < 1.35 && gs.aiStealCd <= 0 && !gs.shooting && gs.ballState === 'dribble') {
-              gs.aiStealCd = 2.6;
+            if (distDef < 1.32 && gs.aiStealCd <= 0 && !gs.shooting && gs.ballState === 'dribble') {
+              gs.aiStealCd = 2.5;
               if (Math.random() < diffCfg.stealChance) {
                 gs.hasBall = false;
                 gs.ballState = 'ai-hold';
                 gs.aiHoldTimer = 0;
+                gs.aiPlan = Math.random() < diffCfg.aiDunkProb ? 'drive' : 'shoot';
                 setCallout('TURNOVER! STOLEN!', '#fb7185');
                 playHoopsSfx('block', mutedRef.current);
               }
             }
           } else if (gs.ballState === 'ai-hold') {
             gs.aiHoldTimer += dt;
-            if (Math.floor(gs.aiHoldTimer * 2) % 2 === 0 && Math.random() < 0.02) gs.aiMoveDir *= -1;
-            const targetX = THREE.MathUtils.clamp(gs.aiMoveDir * 3.8 + Math.sin(t * 3.1) * 1.6, -6.5, 6.5);
-            const targetZ = gs.aiHoldTimer > 1.0 ? -7.2 : -4.8;
-            gs.dx = THREE.MathUtils.damp(gs.dx, targetX, 4.8, dt);
-            gs.dz = THREE.MathUtils.damp(gs.dz, targetZ, 4.0, dt);
-            gs.dFacing = dampAngle(gs.dFacing, Math.atan2(RIM_X - gs.dx, RIM_Z - gs.dz), 9, dt);
-            if (gs.aiHoldTimer > 1.75) {
-              gs.ballState = 'ai-shot';
-              gs.shotTimer = 0;
-              gs.shotDuration = 0.88;
-              gs.shotStart.set(gs.dx, 2.35, gs.dz);
-              gs.shotTarget.set(RIM_X, RIM_Y, RIM_Z);
-              const playerContest = Math.hypot(gs.px - gs.dx, gs.pz - gs.dz) < 2.6;
-              gs.shotWillMake = Math.random() < (playerContest ? diffCfg.aiMake * 0.55 : diffCfg.aiMake);
-              gs.shotPoints = Math.hypot(gs.dx - RIM_X, gs.dz - RIM_Z) >= THREE_PT_R ? 3 : 2;
-              setCallout(playerContest ? 'GREAT CONTEST!' : 'RIVAL SHOOTS!', playerContest ? '#38bdf8' : '#f87171');
+            const prevDx = gs.dx;
+            const prevDz = gs.dz;
+            const aiDistRim = Math.hypot(gs.dx - RIM_X, gs.dz - RIM_Z);
+
+            if (gs.aiPlan === 'drive') {
+              // Drive around player straight to the rack and DUNK!
+              const laneShift = gs.px >= 0 ? -2.4 : 2.4;
+              const targetX = gs.aiHoldTimer < 0.75 ? laneShift : RIM_X;
+              const targetZ = gs.aiHoldTimer < 0.75 ? -6.2 : RIM_Z + 1.4;
+              gs.dx = THREE.MathUtils.damp(gs.dx, targetX, diffCfg.guardSpeed * 0.92, dt);
+              gs.dz = THREE.MathUtils.damp(gs.dz, targetZ, diffCfg.guardSpeed * 0.92, dt);
+              gs.dFacing = dampAngle(gs.dFacing, Math.atan2(RIM_X - gs.dx, RIM_Z - gs.dz), 11, dt);
+              if (aiDistRim < 4.2 && gs.aiHoldTimer > 0.7) {
+                gs.ballState = 'ai-dunk';
+                gs.aiDunkTimer = 0;
+                gs.aiDunkStart.set(gs.dx, 0, gs.dz);
+                setCallout('RIVAL DRIVES FOR A DUNK!', '#fb7185');
+                playHoopsSfx('power', mutedRef.current);
+              }
+            } else {
+              // Perimeter weave + stepback jumper
+              if (Math.floor(gs.aiHoldTimer * 2) % 2 === 0 && Math.random() < 0.03) gs.aiMoveDir *= -1;
+              const targetX = THREE.MathUtils.clamp(gs.aiMoveDir * 4.2 + Math.sin(t * 3.4) * 1.4, -6.8, 6.8);
+              const targetZ = gs.aiHoldTimer > 0.9 ? -6.8 : -4.2;
+              gs.dx = THREE.MathUtils.damp(gs.dx, targetX, diffCfg.guardSpeed * 0.85, dt);
+              gs.dz = THREE.MathUtils.damp(gs.dz, targetZ, diffCfg.guardSpeed * 0.75, dt);
+              gs.dFacing = dampAngle(gs.dFacing, Math.atan2(RIM_X - gs.dx, RIM_Z - gs.dz), 10, dt);
+              if (gs.aiHoldTimer > 1.55) {
+                gs.ballState = 'ai-shot';
+                gs.shotTimer = 0;
+                gs.shotDuration = 0.88;
+                gs.shotStart.set(gs.dx, 2.38, gs.dz);
+                gs.shotTarget.set(RIM_X, RIM_Y, RIM_Z);
+                const playerContest = Math.hypot(gs.px - gs.dx, gs.pz - gs.dz) < 2.8;
+                gs.shotWillMake = Math.random() < (playerContest ? diffCfg.aiMake * 0.52 : diffCfg.aiMake);
+                gs.shotPoints = Math.hypot(gs.dx - RIM_X, gs.dz - RIM_Z) >= THREE_PT_R ? 3 : 2;
+                setCallout(playerContest ? 'GREAT CONTEST!' : 'RIVAL PULL-UP!', playerContest ? '#38bdf8' : '#f87171');
+              }
             }
+            gs.dvx = (gs.dx - prevDx) / Math.max(0.008, dt);
+            gs.dvz = (gs.dz - prevDz) / Math.max(0.008, dt);
           }
+        } else {
+          gs.dvx = 0;
+          gs.dvz = 0;
         }
 
-        // Advance Ball Physics
+        // Advance Ball Physics (supports player dunk + AI dunk + crisp dribble hand swap!)
         if (gs.ballState === 'dribble') {
-          const bounce = Math.abs(Math.sin(t * 8.4));
-          const sign = Math.sin(t * 8.4) >= 0 ? 1 : -1;
+          const bounce = Math.abs(Math.sin(t * 8.6));
+          const sign = Math.sin(t * 8.6) >= 0 ? 1 : -1;
           if (sign === -1 && gs.lastDribbleSign === 1) playHoopsSfx('dribble', mutedRef.current);
           gs.lastDribbleSign = sign;
-          const handX = Math.cos(gs.pFacing) * 0.44;
-          const handZ = -Math.sin(gs.pFacing) * 0.44;
-          gs.ballPos.set(gs.px + handX, gs.shooting ? 2.25 : 0.22 + bounce * 0.9, gs.pz + handZ);
-          ballMesh.rotation.x += dt * 4.5;
-          ballMat.emissive.set(gs.flowActive || gs.feverTimer > 0 ? style.primaryColor : '#000000');
-          ballMat.emissiveIntensity = gs.flowActive || gs.feverTimer > 0 ? 0.55 : 0;
-          ballHaloMat.opacity = gs.flowActive || gs.feverTimer > 0 ? 0.35 : 0;
+          const handX = Math.cos(gs.pFacing) * 0.46 * gs.crossHandSide;
+          const handZ = -Math.sin(gs.pFacing) * 0.46 * gs.crossHandSide;
+          gs.ballPos.set(gs.px + handX, gs.shooting ? 2.32 : 0.25 + bounce * 0.88, gs.pz + handZ);
+          ballMesh.rotation.x += dt * 5.2;
+          ballMesh.rotation.z += dt * 1.4;
+          ballMat.emissive.set(gs.flowActive || gs.feverTimer > 0 ? zone.color : '#220a00');
+          ballMat.emissiveIntensity = gs.flowActive || gs.feverTimer > 0 ? 0.7 : 0.22;
+          ballHaloMat.color.set(zone.color);
+          ballHaloMat.opacity = gs.flowActive || gs.feverTimer > 0 ? 0.42 : 0;
         } else if (gs.ballState === 'dunk') {
           gs.dunkTimer += dt;
-          const p = Math.min(1, gs.dunkTimer / 0.54);
+          const p = Math.min(1, gs.dunkTimer / 0.58);
+          const eased = 1 - Math.pow(1 - p, 2);
           const arc = Math.sin(p * Math.PI);
-          gs.px = THREE.MathUtils.lerp(gs.dunkStart.x, RIM_X, p);
-          gs.pz = THREE.MathUtils.lerp(gs.dunkStart.z, RIM_Z + 0.58, p);
-          gs.py = arc * 2.65;
+          gs.px = THREE.MathUtils.lerp(gs.dunkStart.x, RIM_X, eased);
+          gs.pz = THREE.MathUtils.lerp(gs.dunkStart.z, RIM_Z + 0.58, eased);
+          gs.py = arc * 2.75;
           gs.pFacing = Math.PI;
-          gs.ballPos.set(gs.px, gs.py + 2.15 - (p > 0.72 ? (p - 0.72) * 3.8 : 0), gs.pz - 0.32);
+          gs.ballPos.set(gs.px, gs.py + 2.2 - (p > 0.72 ? (p - 0.72) * 4.4 : 0), gs.pz - 0.34);
           ballMat.emissive.set(gs.dunkColor);
-          ballMat.emissiveIntensity = 1.1;
+          ballMat.emissiveIntensity = 1.25;
           ballHaloMat.color.set(gs.dunkColor);
-          ballHaloMat.opacity = 0.55;
+          ballHaloMat.opacity = 0.62;
           if (p >= 1) {
             gs.py = 0;
-            gs.hitstop = 0.085;
-            gs.shake = 1.0;
+            gs.hitstop = 0.09;
+            gs.shake = 1.1;
             gs.ballState = 'loose';
-            gs.ballVel.set(0, -2.2, 1.5);
+            gs.ballVel.set(0, -2.5, 1.4);
             awardScore(true, gs.dunkPoints, gs.dunkLabel, gs.dunkColor);
+          }
+        } else if ((gs.ballState as string) === 'ai-dunk') {
+          gs.aiDunkTimer += dt;
+          const p = Math.min(1, gs.aiDunkTimer / 0.56);
+          const arc = Math.sin(p * Math.PI);
+          gs.dx = THREE.MathUtils.lerp(gs.aiDunkStart.x, RIM_X, p);
+          gs.dz = THREE.MathUtils.lerp(gs.aiDunkStart.z, RIM_Z + 0.6, p);
+          gs.dJumpY = arc * 2.55;
+          gs.dFacing = Math.PI;
+          gs.ballPos.set(gs.dx, gs.dJumpY + 2.15 - (p > 0.74 ? (p - 0.74) * 4.0 : 0), gs.dz - 0.32);
+          ballHaloMat.color.set('#fb7185');
+          ballHaloMat.opacity = 0.45;
+          if (p >= 1) {
+            gs.dJumpY = 0;
+            gs.ballState = 'loose';
+            gs.hasBall = true;
+            gs.ballVel.set(0, -2.4, 1.2);
+            awardScore(false, 2, 'RIVAL SLAM DUNK! (+2)', '#fb7185');
           }
         } else if (gs.ballState === 'shot' || gs.ballState === 'ai-shot') {
           gs.shotTimer += dt;
           const p = Math.min(1, gs.shotTimer / gs.shotDuration);
-          const arcH = gs.shotWasOver ? 4.3 : gs.shotIsGreen ? 3.55 : 2.9;
+          const arcH = gs.shotWasOver ? 4.0 : gs.shotIsGreen ? 3.55 : 2.95;
           gs.ballPos.lerpVectors(gs.shotStart, gs.shotTarget, p);
           gs.ballPos.y += Math.sin(p * Math.PI) * arcH;
-          ballMesh.rotation.x -= dt * 13;
-          ballHaloMat.color.set(gs.shotIsGreen ? '#4ade80' : gs.shotWasOver ? '#fb7185' : '#facc15');
-          ballHaloMat.opacity = gs.shotIsGreen ? 0.55 : gs.shotWasOver ? 0.3 : 0;
+          ballMesh.rotation.x -= dt * 15;
+          ballHaloMat.color.set(gs.shotIsGreen ? '#4ade80' : '#facc15');
+          ballHaloMat.opacity = gs.shotIsGreen ? 0.58 : 0.2;
           if (p >= 1) {
             const byPlayer = gs.ballState === 'shot';
             if (gs.shotWillMake) {
@@ -1458,7 +1597,13 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
               awardScore(
                 byPlayer,
                 gs.shotPoints,
-                byPlayer ? (gs.shotIsGreen ? `GREEN SWISH! +${gs.shotPoints}` : `BUCKET! +${gs.shotPoints}`) : `RIVAL SCORES +${gs.shotPoints}`,
+                byPlayer
+                  ? gs.shotWasOver
+                    ? `OVER-GREEN IN! +${gs.shotPoints}`
+                    : gs.shotIsGreen
+                    ? `GREEN SWISH! +${gs.shotPoints}`
+                    : `BUCKET! +${gs.shotPoints}`
+                  : `RIVAL SCORES +${gs.shotPoints}`,
                 byPlayer ? '#4ade80' : '#f87171'
               );
             } else {
@@ -1498,24 +1643,47 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         ballMesh.rotation.x += dt * 4;
       }
 
-      // Sync 3D meshes with silky running animation
+      // Sync 3D meshes with silky running/dribbling animation + ball ground drop-shadow!
       ballMesh.position.copy(gs.ballPos);
+      ballShadow.position.set(gs.ballPos.x, 0.035, gs.ballPos.z);
+      const sScale = THREE.MathUtils.clamp(1.25 - gs.ballPos.y * 0.14, 0.38, 1.25);
+      ballShadow.scale.setScalar(sScale);
+      ballShadowMat.opacity = THREE.MathUtils.clamp(0.48 - gs.ballPos.y * 0.06, 0.1, 0.48);
+
       playerRig.group.position.set(gs.px, gs.py, gs.pz);
       playerRig.group.rotation.y = gs.pFacing + Math.PI;
       const runSpd = Math.hypot(gs.pvx, gs.pvz);
-      const stride = runSpd > 0.35 ? Math.sin(t * 15) * Math.min(0.92, runSpd * 0.1) : 0;
-      playerRig.body.rotation.x = THREE.MathUtils.damp(playerRig.body.rotation.x, runSpd > 2 ? 0.14 : 0, 10, dt);
-      playerRig.leftLeg.rotation.x = stride;
-      playerRig.rightLeg.rotation.x = -stride;
-      playerRig.leftArm.rotation.x = gs.ballState === 'dunk' ? -2.8 : gs.shooting ? -2.35 : -stride * 0.7;
-      playerRig.rightArm.rotation.x = gs.ballState === 'dunk' ? -2.9 : gs.shooting ? -2.45 : gs.hasBall ? -0.9 : stride * 0.7;
-      playerRig.auraRing.scale.setScalar(gs.flowActive || gs.feverTimer > 0 ? 1.38 + Math.sin(t * 8) * 0.1 : 1.0);
-      playerRig.auraMat.opacity = gs.flowActive || gs.feverTimer > 0 ? 0.92 : 0.45;
+      const stride = runSpd > 0.35 ? Math.sin(t * 15) * Math.min(0.95, runSpd * 0.11) : 0;
+      playerRig.body.position.y = runSpd > 0.6 && gs.ballState !== 'dunk' ? Math.abs(Math.sin(t * 15)) * 0.09 : 0;
+      playerRig.body.rotation.x = THREE.MathUtils.damp(playerRig.body.rotation.x, runSpd > 2 ? 0.15 : 0, 10, dt);
+      playerRig.leftLeg.rotation.x = gs.ballState === 'dunk' ? -0.45 : stride;
+      playerRig.rightLeg.rotation.x = gs.ballState === 'dunk' ? 0.35 : -stride;
+      playerRig.leftArm.rotation.x = gs.ballState === 'dunk' ? -2.9 : gs.shooting ? -2.35 : -stride * 0.72;
+      playerRig.rightArm.rotation.x = gs.ballState === 'dunk' ? -3.0 : gs.shooting ? -2.45 : gs.hasBall ? -0.95 + Math.sin(t * 8.6) * 0.25 : stride * 0.72;
+      playerRig.auraRing.scale.setScalar(gs.flowActive || gs.feverTimer > 0 ? 1.42 + Math.sin(t * 8) * 0.12 : 1.0);
+      playerRig.auraMat.opacity = gs.flowActive || gs.feverTimer > 0 ? 0.94 : 0.48;
 
+      // Full animated AI defender/attacker limbs + dramatic tumbling Ankle-Breaker!
       aiRig.group.position.set(gs.dx, gs.dJumpY, gs.dz);
       aiRig.group.rotation.y = gs.dFacing + Math.PI;
-      aiRig.body.rotation.x = gs.dStun > 0 ? -Math.PI / 2 + 0.12 : 0;
-      aiRig.body.position.y = gs.dStun > 0 ? 0.28 : 0;
+      const aiSpd = Math.hypot(gs.dvx, gs.dvz);
+      const aiStride = aiSpd > 0.35 ? Math.sin(t * 14) * Math.min(0.88, aiSpd * 0.1) : 0;
+      if (gs.dStun > 0) {
+        aiRig.body.rotation.x = -Math.PI / 2 + 0.15;
+        aiRig.body.rotation.z = Math.sin(t * 12) * 0.25;
+        aiRig.body.position.y = 0.28;
+        aiRig.leftArm.rotation.x = -1.9;
+        aiRig.rightArm.rotation.x = -1.2;
+      } else {
+        aiRig.body.rotation.x = THREE.MathUtils.damp(aiRig.body.rotation.x, aiSpd > 2 ? 0.12 : 0, 10, dt);
+        aiRig.body.rotation.z = THREE.MathUtils.damp(aiRig.body.rotation.z, 0, 10, dt);
+        aiRig.body.position.y = aiSpd > 0.5 ? Math.abs(Math.sin(t * 14)) * 0.08 : 0;
+        aiRig.leftLeg.rotation.x = aiStride;
+        aiRig.rightLeg.rotation.x = -aiStride;
+        const aiDunking = (gs.ballState as string) === 'ai-dunk';
+        aiRig.leftArm.rotation.x = aiDunking || gs.dJumpY > 0.3 ? -2.7 : -aiStride * 0.7;
+        aiRig.rightArm.rotation.x = aiDunking || gs.dJumpY > 0.3 ? -2.8 : gs.ballState === 'ai-hold' ? -0.9 : aiStride * 0.7;
+      }
 
       // Rim rattle & net whip
       if (gs.rimBounce > 0) {
@@ -1585,12 +1753,15 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       if (gs.hudTimer >= 0.05) {
         gs.hudTimer = 0;
         const dr = Math.hypot(gs.px - RIM_X, gs.pz - RIM_Z);
+        const baseMin = gs.flowActive || gs.feverTimer > 0 ? 54 : 64;
+        const gMin = Math.max(40, baseMin - zone.greenBonus);
+        const gMax = Math.min(92, (gs.flowActive || gs.feverTimer > 0 ? 90 : 86) + Math.round(zone.greenBonus * 0.35));
         setHud({
           playerScore: gs.playerScore,
           aiScore: gs.aiScore,
           clockSec: Math.ceil(gs.clockSec),
           hasBall: gs.hasBall,
-          inDunkRange: dr < 5.0,
+          inDunkRange: dr < 5.0 * Math.min(1.25, zone.dunkBonus),
           isThreeZone: dr >= THREE_PT_R,
           shooting: gs.shooting,
           shotMeter: Math.round(gs.shotMeter),
@@ -1608,6 +1779,8 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
           greens: gs.greens,
           lastReward: gs.lastReward,
           playerWon: gs.playerScore >= gs.aiScore,
+          greenMin: gMin,
+          greenMax: gMax,
         });
       }
 
@@ -1676,7 +1849,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
           <div className="text-xs font-black text-white">
             <span style={{ color: equippedStyle.primaryColor }}>{equippedStyle.name}</span>
             <span className="mx-1.5 text-slate-500">·</span>
-            <span style={{ color: rm.color }}>{rm.label}</span>
+            <span style={{ color: equippedZone.color }}>{equippedZone.name}</span>
           </div>
         </div>
 
@@ -1742,24 +1915,24 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         </div>
       )}
 
-      {/* Strict Green-Release Shot Bar (OVER-GREEN = MISS!) */}
+      {/* Green & Over-Green Release Shot Bar (GREEN OR PAST GREEN = GOES IN!) */}
       {phase === 'PLAYING' && hud.shooting && (
         <div className="pointer-events-none absolute inset-x-0 bottom-36 z-20 flex flex-col items-center gap-1 px-4">
           <div className="text-[11px] font-black uppercase tracking-wider text-emerald-300">
-            Release inside GREEN! Past green = brick · {hud.isThreeZone ? '3PT' : '2PT'}
+            Green or Past Green = IN! · Quick Tap = Pump Fake · {hud.isThreeZone ? '3PT' : '2PT'}
           </div>
-          <div className="relative h-5 w-72 overflow-hidden rounded-full border-2 border-white/80 bg-slate-950">
+          <div className="relative h-5 w-72 overflow-hidden rounded-full border-2 border-white/85 bg-slate-950">
             <div
               className="absolute inset-y-0 bg-emerald-400"
               style={{
-                left: hud.flowActive || hud.feverSec > 0 ? '60%' : '68%',
-                width: hud.flowActive || hud.feverSec > 0 ? '30%' : '18%',
+                left: `${hud.greenMin}%`,
+                width: `${Math.max(12, hud.greenMax - hud.greenMin)}%`,
               }}
             />
             <div
-              className="absolute inset-y-0 bg-rose-500/80"
+              className="absolute inset-y-0 bg-lime-400/85"
               style={{
-                left: hud.flowActive || hud.feverSec > 0 ? '90%' : '86%',
+                left: `${hud.greenMax}%`,
                 right: 0,
               }}
             />
@@ -1768,15 +1941,28 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         </div>
       )}
 
-      {/* 3D Main Lobby Overlay */}
+      {/* 3D Main Lobby Overlay with Style + Zone Showcase */}
       {phase === 'LOBBY' && !rollOpen && !inviteOpen && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-end bg-gradient-to-t from-[#060911]/92 via-[#060911]/35 to-transparent px-4 pb-8 text-center">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-end bg-gradient-to-t from-[#060911]/95 via-[#060911]/35 to-transparent px-4 pb-6 text-center">
           <div className="text-xs font-black uppercase tracking-[0.22em] text-amber-300">
-            Basketball Zero · 16 Sorcerer Styles · Live Invites
+            Basketball Zero · 16 Styles + 6 Zones · Live Invites
           </div>
           <h2 className="mt-1 text-4xl font-black tracking-tight text-white sm:text-5xl">
             SHUBUA SHOOTING
           </h2>
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-slate-700/80 bg-[#0b1224]/90 px-4 py-2 text-xs">
+            <span className="font-black text-white">
+              Style: <span style={{ color: equippedStyle.primaryColor }}>{equippedStyle.name}</span> ({rm.label})
+            </span>
+            <span className="text-slate-600">|</span>
+            <span className="font-black text-white">
+              Zone: <span style={{ color: equippedZone.color }}>{equippedZone.name}</span>
+            </span>
+            <span className="text-slate-600">|</span>
+            <span className="font-bold text-slate-300">
+              SPD {equippedStyle.speed} · 3PT {equippedStyle.shooting} · DNK {equippedStyle.dunk} · HDL {equippedStyle.handles}
+            </span>
+          </div>
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
             {(['rookie', 'pro', 'demon'] as Difficulty[]).map((d) => (
               <button
@@ -1793,7 +1979,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
               </button>
             ))}
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={startMatch}
@@ -1811,11 +1997,11 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
             </button>
             <button
               type="button"
-              onClick={() => setRollOpen(true)}
+              onClick={() => { setRollTab('styles'); setRollOpen(true); }}
               className="flex items-center gap-1.5 rounded-xl border border-sky-400/70 bg-[#0b1224]/92 px-5 py-3 text-sm font-black text-sky-300 hover:bg-slate-900 cursor-pointer"
             >
               <Dices className="h-4 w-4" />
-              Roll Styles (16)
+              Roll Styles &amp; Zones
             </button>
           </div>
         </div>
@@ -1927,14 +2113,14 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         />
       )}
 
-      {/* 16-Style Gacha Roll Modal */}
+      {/* 16-Style + 6-Zone Gacha Roll Modal */}
       {rollOpen && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#060911]/92 p-4">
           <div className="flex max-h-[92%] w-full max-w-3xl flex-col gap-4 overflow-y-auto rounded-2xl border border-slate-700 bg-[#0d1322] p-5 text-slate-100">
             <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
               <div>
-                <div className="text-lg font-black text-white">Sorcerer Hoops Roll (16 Styles)</div>
-                <div className="text-xs text-slate-400">Common 30% · Rare 30% · Epic 22% · Legendary 13% · Mythic 5%</div>
+                <div className="text-lg font-black text-white">Sorcerer Styles (16) &amp; Zones (6)</div>
+                <div className="text-xs text-slate-400">Pair your Style with a Zone aura for bigger greens, faster speed &amp; wilder dunks!</div>
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-950/50 px-3 py-1.5 text-xs font-black text-amber-300 tabular-nums">
@@ -1947,56 +2133,122 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="button" disabled={rolling} onClick={() => handleRoll(1)} className="flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50 cursor-pointer">
-                <Dices className="h-4 w-4" />{rolling ? 'Spinning...' : `Roll ×1 (${BALL_SPIN_COST_SINGLE} Coins)`}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { setRollTab('styles'); setRollError(''); }}
+                className={`rounded-lg px-4 py-2 text-xs font-black uppercase cursor-pointer ${rollTab === 'styles' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+              >
+                Styles ({collection.unlockedIds.length}/{SHUBUA_STYLES.length})
               </button>
-              <button type="button" disabled={rolling} onClick={() => handleRoll(5)} className="flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50 cursor-pointer">
-                <Sparkles className="h-4 w-4" />{rolling ? 'Spinning...' : `Roll ×5 (${BALL_SPIN_COST_FIVE} Coins)`}
+              <button
+                type="button"
+                onClick={() => { setRollTab('zones'); setRollError(''); }}
+                className={`rounded-lg px-4 py-2 text-xs font-black uppercase cursor-pointer ${rollTab === 'zones' ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
+              >
+                Zones ({(collection.unlockedZoneIds ?? ['street_flow']).length}/{SHUBUA_ZONES.length})
               </button>
-              {rollError && <span className="text-xs font-bold text-rose-400">{rollError}</span>}
             </div>
 
-            {rollResults.length > 0 && (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
-                {rollResults.map((r, i) => {
-                  const rmeta = BALL_RARITY_META[r.style.rarity];
-                  return (
-                    <div key={`${r.style.id}-${i}`} className="rounded-xl border p-3" style={{ borderColor: rmeta.color, backgroundColor: rmeta.bg }}>
-                      <div className="text-[10px] font-black uppercase" style={{ color: rmeta.color }}>{rmeta.label} {r.isDup ? `· Dup +${r.refund}` : '· NEW!'}</div>
-                      <div className="text-sm font-black text-white">{r.style.name}</div>
-                      <div className="text-[11px] text-slate-300">{r.style.powerName}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {SHUBUA_STYLES.map((st) => {
-                const owned = collection.unlockedIds.includes(st.id);
-                const equipped = collection.equippedId === st.id;
-                const sm = BALL_RARITY_META[st.rarity];
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    disabled={!owned}
-                    onClick={() => equipStyle(st.id)}
-                    className={`flex flex-col gap-1 rounded-xl border p-3 text-left ${
-                      equipped ? 'border-amber-400 bg-slate-800/90' : owned ? 'border-slate-700 bg-slate-900 hover:border-slate-500 cursor-pointer' : 'border-slate-800 bg-slate-950/70 opacity-60 cursor-default'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[10px] font-black uppercase">
-                      <span style={{ color: sm.color }}>{sm.label}</span>
-                      <span className="text-slate-400">{equipped ? 'Equipped' : owned ? 'Equip' : 'Locked'}</span>
-                    </div>
-                    <div className="text-sm font-black text-white">{st.name}</div>
-                    <div className="text-[11px] text-slate-300">{st.powerName} — {st.powerDesc}</div>
+            {rollTab === 'styles' ? (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" disabled={rolling} onClick={() => handleRoll(1)} className="flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50 cursor-pointer">
+                    <Dices className="h-4 w-4" />{rolling ? 'Spinning...' : `Roll ×1 (${BALL_SPIN_COST_SINGLE} Coins)`}
                   </button>
-                );
-              })}
-            </div>
+                  <button type="button" disabled={rolling} onClick={() => handleRoll(5)} className="flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50 cursor-pointer">
+                    <Sparkles className="h-4 w-4" />{rolling ? 'Spinning...' : `Roll ×5 (${BALL_SPIN_COST_FIVE} Coins)`}
+                  </button>
+                  {rollError && <span className="text-xs font-bold text-rose-400">{rollError}</span>}
+                </div>
+
+                {rollResults.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+                    {rollResults.map((r, i) => {
+                      const rmeta = BALL_RARITY_META[r.style.rarity];
+                      return (
+                        <div key={`${r.style.id}-${i}`} className="rounded-xl border p-3" style={{ borderColor: rmeta.color, backgroundColor: rmeta.bg }}>
+                          <div className="text-[10px] font-black uppercase" style={{ color: rmeta.color }}>{rmeta.label} {r.isDup ? `· Dup +${r.refund}` : '· NEW!'}</div>
+                          <div className="text-sm font-black text-white">{r.style.name}</div>
+                          <div className="text-[11px] text-slate-300">{r.style.powerName}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {SHUBUA_STYLES.map((st) => {
+                    const owned = collection.unlockedIds.includes(st.id);
+                    const equipped = collection.equippedId === st.id;
+                    const sm = BALL_RARITY_META[st.rarity];
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        disabled={!owned}
+                        onClick={() => equipStyle(st.id)}
+                        className={`flex flex-col gap-1 rounded-xl border p-3 text-left ${
+                          equipped ? 'border-amber-400 bg-slate-800/90' : owned ? 'border-slate-700 bg-slate-900 hover:border-slate-500 cursor-pointer' : 'border-slate-800 bg-slate-950/70 opacity-60 cursor-default'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-black uppercase">
+                          <span style={{ color: sm.color }}>{sm.label}</span>
+                          <span className="text-slate-400">{equipped ? 'Equipped' : owned ? 'Equip' : 'Locked'}</span>
+                        </div>
+                        <div className="text-sm font-black text-white">{st.name}</div>
+                        <div className="text-[11px] text-slate-300">{st.powerName} — {st.powerDesc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" disabled={rolling} onClick={handleRollZone} className="flex items-center gap-2 rounded-xl bg-emerald-400 px-5 py-2.5 text-xs font-black text-slate-950 disabled:opacity-50 cursor-pointer">
+                    <Sparkles className="h-4 w-4" />{rolling ? 'Rolling Zone...' : `Roll Zone (${ZONE_SPIN_COST} Coins)`}
+                  </button>
+                  {rollError && <span className="text-xs font-bold text-rose-400">{rollError}</span>}
+                </div>
+
+                {zoneRollResult && (
+                  <div className="rounded-xl border p-3 text-center" style={{ borderColor: zoneRollResult.zone.color, backgroundColor: BALL_RARITY_META[zoneRollResult.zone.rarity].bg }}>
+                    <div className="text-[10px] font-black uppercase" style={{ color: zoneRollResult.zone.color }}>
+                      {BALL_RARITY_META[zoneRollResult.zone.rarity].label} {zoneRollResult.isDup ? `· Dup +${zoneRollResult.refund}` : '· NEW ZONE!'}
+                    </div>
+                    <div className="text-base font-black text-white">{zoneRollResult.zone.name}</div>
+                    <div className="text-xs text-slate-200">{zoneRollResult.zone.bonusDesc}</div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {SHUBUA_ZONES.map((z) => {
+                    const owned = (collection.unlockedZoneIds ?? ['street_flow']).includes(z.id);
+                    const equipped = equippedZone.id === z.id;
+                    const zm = BALL_RARITY_META[z.rarity];
+                    return (
+                      <button
+                        key={z.id}
+                        type="button"
+                        disabled={!owned}
+                        onClick={() => equipZone(z.id)}
+                        className={`flex flex-col gap-1 rounded-xl border p-3 text-left ${
+                          equipped ? 'border-emerald-400 bg-slate-800/90' : owned ? 'border-slate-700 bg-slate-900 hover:border-slate-500 cursor-pointer' : 'border-slate-800 bg-slate-950/70 opacity-60 cursor-default'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[10px] font-black uppercase">
+                          <span style={{ color: zm.color }}>{zm.label}</span>
+                          <span className="text-slate-400">{equipped ? 'Equipped' : owned ? 'Equip' : 'Locked'}</span>
+                        </div>
+                        <div className="text-sm font-black text-white">{z.name}</div>
+                        <div className="text-[11px] text-slate-300">{z.bonusDesc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

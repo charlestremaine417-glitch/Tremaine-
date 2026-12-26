@@ -68,9 +68,14 @@ interface PlayerRecord {
   botStrafeTimer?: number;
   botNextAttackAt?: number;
   botNextSkillAt?: number;
+  botNextDashAt?: number;
   botBlockUntil?: number;
   botComboStep?: number;
   botActionClearAt?: number;
+  botMoveIndex?: number;
+  botLastX?: number;
+  botLastZ?: number;
+  botStuckTicks?: number;
 }
 
 interface DomainRecord {
@@ -248,24 +253,135 @@ const DESTRUCTIBLE_PROPS: DestructiblePropSpec[] = [
 
 const BOT_ROSTER = ['gojo', 'sukuna', 'yuji', 'megumi', 'toji', 'yuta', 'hakari', 'kashimo', 'mahito', 'choso', 'maki', 'jogo', 'yuki', 'geto', 'yorozu', 'kusakabe'];
 
-const BOT_SIGNATURE_MOVES: Record<string, { moveId: string; name: string; color: string; accent: string; range: number; radius: number; damage: number; isBeam?: boolean; moveKind: string }> = {
-  gojo: { moveId: 'reversal-red', name: 'Reversal: Red', color: '#EF4444', accent: '#BAE6FD', range: 15, radius: 2.8, damage: 22, isBeam: true, moveKind: 'repel-blast' },
-  sukuna: { moveId: 'dismantle', name: 'Dismantle', color: '#DC2626', accent: '#FECACA', range: 14, radius: 2.5, damage: 20, moveKind: 'slash-wave' },
-  yuji: { moveId: 'divergent-fist', name: 'Divergent Fist', color: '#F43F5E', accent: '#FFFFFF', range: 6.2, radius: 2.4, damage: 19, moveKind: 'melee-rush' },
-  megumi: { moveId: 'nue', name: 'Nue Strike', color: '#38BDF8', accent: '#FEF08A', range: 12, radius: 2.8, damage: 18, moveKind: 'target-slash' },
-  toji: { moveId: 'split-soul-slash', name: 'Split Soul Slash', color: '#A855F7', accent: '#F8FAFC', range: 7.5, radius: 2.4, damage: 21, moveKind: 'slash-wave' },
-  yuta: { moveId: 'pure-love-beam', name: 'Cursed Surge', color: '#EC4899', accent: '#FBCFE8', range: 14, radius: 2.6, damage: 20, isBeam: true, moveKind: 'beam' },
-  hakari: { moveId: 'fever-breaker', name: 'Fever Breaker', color: '#10B981', accent: '#FDE047', range: 6.5, radius: 2.5, damage: 18, moveKind: 'melee-rush' },
-  kashimo: { moveId: 'lightning-bolt', name: 'Discharge', color: '#22D3EE', accent: '#C084FC', range: 13, radius: 2.5, damage: 21, isBeam: true, moveKind: 'beam' },
-  mahito: { moveId: 'soul-fire', name: 'Soul Touch', color: '#818CF8', accent: '#E879F9', range: 7, radius: 2.4, damage: 18, moveKind: 'melee-rush' },
-  choso: { moveId: 'choso-piercing-blood', name: 'Piercing Blood', color: '#DC2626', accent: '#FCA5A5', range: 15, radius: 2.0, damage: 20, isBeam: true, moveKind: 'beam' },
-  jogo: { moveId: 'ember-blast', name: 'Disaster Flame', color: '#F97316', accent: '#FEF08A', range: 13, radius: 3.0, damage: 21, isBeam: true, moveKind: 'beam' },
-  yuki: { moveId: 'star-rage', name: 'Garuda Whip', color: '#EC4899', accent: '#F59E0B', range: 9, radius: 2.6, damage: 21, moveKind: 'slash-wave' },
+interface BotMoveSpec {
+  moveId: string;
+  name: string;
+  color: string;
+  accent: string;
+  range: number;
+  radius: number;
+  damage: number;
+  isBeam?: boolean;
+  guardBreak?: boolean;
+  pull?: boolean;
+  moveKind: string;
+}
+
+const BOT_SIGNATURE_MOVES: Record<string, BotMoveSpec> = {
+  gojo: { moveId: 'reversal-red', name: 'Reversal: Red', color: '#EF4444', accent: '#BAE6FD', range: 16, radius: 2.8, damage: 22, isBeam: true, guardBreak: true, moveKind: 'repel-blast' },
+  sukuna: { moveId: 'dismantle', name: 'Dismantle', color: '#DC2626', accent: '#FECACA', range: 15, radius: 2.6, damage: 21, moveKind: 'slash-wave' },
+  heian_sukuna: { moveId: 'world-slash', name: 'World-Cutting Slash', color: '#991B1B', accent: '#FACC15', range: 18, radius: 3.2, damage: 26, guardBreak: true, moveKind: 'world-slash' },
+  meguna: { moveId: 'nue', name: 'Ten Shadows: Nue', color: '#A855F7', accent: '#FEF08A', range: 14, radius: 2.8, damage: 22, guardBreak: true, moveKind: 'slash-wave' },
+  yuji: { moveId: 'divergent-fist', name: 'Divergent Fist', color: '#F43F5E', accent: '#FFFFFF', range: 7.5, radius: 2.5, damage: 20, moveKind: 'melee-rush' },
+  megumi: { moveId: 'nue', name: 'Nue Strike', color: '#38BDF8', accent: '#FEF08A', range: 13, radius: 2.8, damage: 19, moveKind: 'target-slash' },
+  toji: { moveId: 'split-soul-slash', name: 'Split Soul Slash', color: '#A855F7', accent: '#F8FAFC', range: 8.5, radius: 2.5, damage: 22, guardBreak: true, moveKind: 'slash-wave' },
+  yuta: { moveId: 'pure-love-beam', name: 'Pure Love Beam', color: '#EC4899', accent: '#FBCFE8', range: 15, radius: 2.8, damage: 22, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  hakari: { moveId: 'fever-breaker', name: 'Fever Breaker', color: '#10B981', accent: '#FDE047', range: 7.5, radius: 2.6, damage: 19, moveKind: 'melee-rush' },
+  kashimo: { moveId: 'lightning-bolt', name: 'Discharge', color: '#22D3EE', accent: '#C084FC', range: 14, radius: 2.5, damage: 22, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  mahito: { moveId: 'soul-fire', name: 'Idle Transfiguration', color: '#818CF8', accent: '#E879F9', range: 7.8, radius: 2.5, damage: 20, moveKind: 'melee-rush' },
+  choso: { moveId: 'choso-piercing-blood', name: 'Piercing Blood', color: '#DC2626', accent: '#FCA5A5', range: 16, radius: 2.2, damage: 21, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  todo: { moveId: 'boogie-woogie', name: 'Boogie Woogie', color: '#F59E0B', accent: '#FFFFFF', range: 13, radius: 2.6, damage: 18, pull: true, moveKind: 'melee-rush' },
+  nanami: { moveId: 'ratio-strike', name: '7:3 Ratio Collapse', color: '#EAB308', accent: '#1E293B', range: 8.0, radius: 2.5, damage: 22, guardBreak: true, moveKind: 'ground-slam' },
+  naoya: { moveId: 'projection-rush', name: '24 FPS Rush', color: '#38BDF8', accent: '#E0F2FE', range: 11, radius: 2.3, damage: 19, moveKind: 'melee-rush' },
+  higuruma: { moveId: 'gavel-slam', name: 'Deadly Sentencing', color: '#64748B', accent: '#FACC15', range: 9.5, radius: 2.8, damage: 21, guardBreak: true, moveKind: 'ground-slam' },
+  maki: { moveId: 'dragon-bone', name: 'Split Soul Cleave', color: '#14B8A6', accent: '#F8FAFC', range: 8.5, radius: 2.6, damage: 21, guardBreak: true, moveKind: 'slash-wave' },
+  jogo: { moveId: 'ember-blast', name: 'Disaster Flame', color: '#F97316', accent: '#FEF08A', range: 14, radius: 3.0, damage: 22, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  dagon: { moveId: 'tidal-wave', name: 'Death Swarm', color: '#0EA5E9', accent: '#F43F5E', range: 13, radius: 3.0, damage: 20, moveKind: 'slash-wave' },
+  uraume: { moveId: 'frost-calm', name: 'Frost Calm', color: '#7DD3FC', accent: '#FFFFFF', range: 14, radius: 3.0, damage: 20, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  yuki: { moveId: 'star-rage', name: 'Garuda Whip', color: '#EC4899', accent: '#F59E0B', range: 10, radius: 2.7, damage: 22, guardBreak: true, moveKind: 'slash-wave' },
+  geto: { moveId: 'uzumaki', name: 'Maximum: Uzumaki', color: '#6366F1', accent: '#F43F5E', range: 15, radius: 3.0, damage: 23, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  kenjaku: { moveId: 'anti-gravity', name: 'Gravity Crush', color: '#7C3AED', accent: '#F59E0B', range: 12, radius: 3.2, damage: 22, guardBreak: true, moveKind: 'ground-slam' },
+  yorozu: { moveId: 'liquid-metal', name: 'Liquid Metal Spear', color: '#94A3B8', accent: '#F472B6', range: 14, radius: 2.5, damage: 21, moveKind: 'slash-wave' },
+  kusakabe: { moveId: 'evening-moon', name: 'Batto Sword Drawing', color: '#38BDF8', accent: '#FFFFFF', range: 9.0, radius: 3.0, damage: 21, moveKind: 'radial-slashes' },
+};
+
+const BOT_MOVE_KITS: Record<string, BotMoveSpec[]> = {
+  gojo: [
+    { moveId: 'lapse-blue', name: 'Lapse: Blue', color: '#38BDF8', accent: '#FFFFFF', range: 16, radius: 3.2, damage: 18, pull: true, moveKind: 'pull-orb' },
+    BOT_SIGNATURE_MOVES.gojo,
+    { moveId: 'hollow-purple', name: 'Hollow Purple', color: '#A855F7', accent: '#38BDF8', range: 19, radius: 3.4, damage: 28, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  ],
+  sukuna: [
+    BOT_SIGNATURE_MOVES.sukuna,
+    { moveId: 'cleave', name: 'Cleave', color: '#991B1B', accent: '#FCA5A5', range: 8, radius: 2.7, damage: 23, guardBreak: true, moveKind: 'radial-slashes' },
+    { moveId: 'fuga', name: 'Divine Flame: Fuga', color: '#F97316', accent: '#FDE047', range: 18, radius: 3.3, damage: 27, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  ],
+  heian_sukuna: [
+    BOT_SIGNATURE_MOVES.heian_sukuna,
+    { moveId: 'heian-cleave', name: 'Spiderweb Cleave', color: '#DC2626', accent: '#FFFFFF', range: 12, radius: 3.2, damage: 25, guardBreak: true, moveKind: 'radial-slashes' },
+    { moveId: 'kamutoke', name: 'Kamutoke Bolt', color: '#FACC15', accent: '#EF4444', range: 17, radius: 3.0, damage: 26, isBeam: true, guardBreak: true, moveKind: 'beam' },
+  ],
+  meguna: [
+    BOT_SIGNATURE_MOVES.meguna,
+    { moveId: 'piercing-ox', name: 'Piercing Ox', color: '#9333EA', accent: '#F8FAFC', range: 13, radius: 2.6, damage: 23, guardBreak: true, moveKind: 'melee-rush' },
+    { moveId: 'world-slash', name: 'World-Cutting Slash', color: '#DC2626', accent: '#A855F7', range: 18, radius: 3.2, damage: 27, guardBreak: true, moveKind: 'world-slash' },
+  ],
+  yuji: [
+    BOT_SIGNATURE_MOVES.yuji,
+    { moveId: 'black-flash', name: 'BLACK FLASH', color: '#09090B', accent: '#EF4444', range: 8.5, radius: 2.8, damage: 26, guardBreak: true, moveKind: 'melee-rush' },
+    { moveId: 'manji-kick', name: 'Manji Counter', color: '#F43F5E', accent: '#FDE047', range: 7.5, radius: 2.5, damage: 19, moveKind: 'ground-slam' },
+  ],
+  megumi: [
+    BOT_SIGNATURE_MOVES.megumi,
+    { moveId: 'divine-dog', name: 'Divine Dog: Totality', color: '#0F172A', accent: '#38BDF8', range: 10.5, radius: 2.6, damage: 22, moveKind: 'melee-rush' },
+    { moveId: 'toad-pull', name: 'Toad Tongue Snare', color: '#14B8A6', accent: '#38BDF8', range: 15, radius: 2.5, damage: 16, pull: true, moveKind: 'pull-orb' },
+  ],
+  toji: [
+    BOT_SIGNATURE_MOVES.toji,
+    { moveId: 'inverted-spear', name: 'Inverted Spear Dash', color: '#E2E8F0', accent: '#A855F7', range: 12, radius: 2.4, damage: 23, guardBreak: true, moveKind: 'melee-rush' },
+  ],
+  yuta: [
+    BOT_SIGNATURE_MOVES.yuta,
+    { moveId: 'cursed-speech', name: 'Cursed Speech: Stop!', color: '#F472B6', accent: '#FFFFFF', range: 11, radius: 3.0, damage: 17, pull: true, moveKind: 'pull-orb' },
+    { moveId: 'rika-slam', name: 'Rika Crushing Slam', color: '#1E1B4B', accent: '#EC4899', range: 9, radius: 3.0, damage: 24, guardBreak: true, moveKind: 'ground-slam' },
+  ],
+  hakari: [
+    BOT_SIGNATURE_MOVES.hakari,
+    { moveId: 'reserve-balls', name: 'Shutter Doors', color: '#10B981', accent: '#FFFFFF', range: 11, radius: 2.8, damage: 21, guardBreak: true, moveKind: 'ground-slam' },
+  ],
+  kashimo: [
+    BOT_SIGNATURE_MOVES.kashimo,
+    { moveId: 'amber-rush', name: 'Mythical Beast Blitz', color: '#06B6D4', accent: '#FACC15', range: 11, radius: 2.5, damage: 23, moveKind: 'melee-rush' },
+  ],
+  mahito: [
+    BOT_SIGNATURE_MOVES.mahito,
+    { moveId: 'soul-repel', name: 'Body Repel', color: '#818CF8', accent: '#C084FC', range: 13, radius: 2.9, damage: 21, guardBreak: true, moveKind: 'repel-blast' },
+  ],
+  choso: [
+    BOT_SIGNATURE_MOVES.choso,
+    { moveId: 'supernova', name: 'Supernova Burst', color: '#B91C1C', accent: '#FEF08A', range: 10, radius: 3.2, damage: 22, guardBreak: true, moveKind: 'radial-slashes' },
+  ],
+  jogo: [
+    BOT_SIGNATURE_MOVES.jogo,
+    { moveId: 'max-meteor', name: 'Maximum: Meteor', color: '#EA580C', accent: '#FACC15', range: 15, radius: 3.6, damage: 27, guardBreak: true, moveKind: 'meteor-drop' },
+  ],
+  yuki: [
+    BOT_SIGNATURE_MOVES.yuki,
+    { moveId: 'star-kick', name: 'Star Rage Bomb', color: '#DB2777', accent: '#FDE047', range: 9, radius: 3.0, damage: 25, guardBreak: true, moveKind: 'ground-slam' },
+  ],
+  geto: [
+    BOT_SIGNATURE_MOVES.geto,
+    { moveId: 'curse-swarm', name: 'Cursed Spirit Surge', color: '#4F46E5', accent: '#E879F9', range: 13, radius: 2.9, damage: 20, moveKind: 'radial-slashes' },
+  ],
+  yorozu: [
+    BOT_SIGNATURE_MOVES.yorozu,
+    { moveId: 'perfect-sphere', name: 'True Sphere', color: '#1E293B', accent: '#F472B6', range: 14, radius: 3.0, damage: 26, guardBreak: true, moveKind: 'pull-orb' },
+  ],
+  maki: [
+    BOT_SIGNATURE_MOVES.maki,
+    { moveId: 'maki-blitz', name: 'Zero Energy Blitz', color: '#0D9488', accent: '#FFFFFF', range: 10.5, radius: 2.4, damage: 21, moveKind: 'melee-rush' },
+  ],
+  kusakabe: [
+    BOT_SIGNATURE_MOVES.kusakabe,
+    { moveId: 'hazy-moon', name: 'Evening Moon', color: '#38BDF8', accent: '#E2E8F0', range: 10, radius: 3.0, damage: 22, guardBreak: true, moveKind: 'slash-wave' },
+  ],
 };
 
 const BOT_DISPLAY_NAMES: Record<string, string> = {
   gojo: 'Gojo',
   sukuna: 'Sukuna',
+  heian_sukuna: 'Heian Sukuna',
+  meguna: 'Meguna',
   yuji: 'Yuji',
   megumi: 'Megumi',
   toji: 'Toji',
@@ -274,10 +390,17 @@ const BOT_DISPLAY_NAMES: Record<string, string> = {
   kashimo: 'Kashimo',
   mahito: 'Mahito',
   choso: 'Choso',
+  todo: 'Todo',
+  nanami: 'Nanami',
+  naoya: 'Naoya',
+  higuruma: 'Higuruma',
   maki: 'Maki',
   jogo: 'Jogo',
+  dagon: 'Dagon',
+  uraume: 'Uraume',
   yuki: 'Yuki',
   geto: 'Geto',
+  kenjaku: 'Kenjaku',
   yorozu: 'Yorozu',
   kusakabe: 'Kusakabe',
 };
@@ -418,11 +541,16 @@ function createDummy(index: number, charId?: string): PlayerRecord {
     lastMoveAt: {},
     botStrafeDir: index % 2 === 0 ? 1 : -1,
     botStrafeTimer: 1.5 + Math.random() * 2,
-    botNextAttackAt: now + 900 + index * 450,
-    botNextSkillAt: now + 3200 + index * 900,
+    botNextAttackAt: now + 700 + index * 350,
+    botNextSkillAt: now + 2100 + index * 650,
+    botNextDashAt: now + 1800 + index * 400,
     botBlockUntil: 0,
     botComboStep: 0,
     botActionClearAt: 0,
+    botMoveIndex: index,
+    botLastX: Math.cos(angle) * dist,
+    botLastZ: Math.sin(angle) * dist,
+    botStuckTicks: 0,
   };
 }
 
@@ -836,49 +964,100 @@ setInterval(() => {
           }
 
           if (!d.blocking && !d.actionType) {
-            const desiredSpeed = dist > 5.0 ? 11.2 : dist > 3.1 ? 6.4 : 3.2;
+            const desiredSpeed = dist > 5.0 ? 12.6 : dist > 3.1 ? 7.2 : 3.5;
             const forwardWeight = dist > 3.2 ? 1.0 : dist < 1.9 ? -0.45 : 0.05;
             const strafeWeight = dist < 6.5 ? 0.65 * strafeDir : 0.25 * strafeDir;
             const moveX = dirX * forwardWeight - dirZ * strafeWeight + sepX * 0.55;
             const moveZ = dirZ * forwardWeight + dirX * strafeWeight + sepZ * 0.55;
             const mLen = Math.hypot(moveX, moveZ) || 1;
-            d.vx = d.vx * 0.55 + (moveX / mLen) * desiredSpeed * 0.45;
-            d.vz = d.vz * 0.55 + (moveZ / mLen) * desiredSpeed * 0.45;
+            d.vx = d.vx * 0.52 + (moveX / mLen) * desiredSpeed * 0.48;
+            d.vz = d.vz * 0.52 + (moveZ / mLen) * desiredSpeed * 0.48;
+
+            // Dash-burst gap closer so JJK bots stay agile & threatening at mid/long range
+            if (dist > 7.5 && dist < 24 && now >= (d.botNextDashAt ?? 0)) {
+              d.botNextDashAt = now + 2600 + Math.random() * 1800;
+              d.vx += dirX * 19;
+              d.vz += dirZ * 19;
+              d.vy = Math.max(d.vy, 3.2);
+            }
+
+            // Unstuck jump/sidestep if a bot gets caught on a building corner
+            const moved = Math.hypot(d.x - (d.botLastX ?? d.x), d.z - (d.botLastZ ?? d.z));
+            if (moved < 0.04 && dist > 3.5) {
+              d.botStuckTicks = (d.botStuckTicks ?? 0) + 1;
+              if (d.botStuckTicks >= 8) {
+                d.botStuckTicks = 0;
+                d.botStrafeDir = -strafeDir;
+                if (d.y <= 0.1) d.vy = 9.5;
+                d.vx += -dirZ * strafeDir * 10;
+                d.vz += dirX * strafeDir * 10;
+              }
+            } else {
+              d.botStuckTicks = 0;
+            }
+            d.botLastX = d.x;
+            d.botLastZ = d.z;
           }
 
-          // Slow bot ult build & awaken flash
+          // Ult buildup & Awakening announcement with aura burst
           if (!d.awakened) {
-            d.ult = Math.min(100, d.ult + dt * 2.2);
+            d.ult = Math.min(100, d.ult + dt * 3.0);
             if (d.ult >= 100 && !target.invulnerable) {
               d.awakened = true;
               d.actionType = 'awakening';
               d.actionMoveId = `${d.characterId}-awaken`;
               d.actionElapsed = 0;
-              d.botActionClearAt = now + 700;
+              d.botActionClearAt = now + 750;
+              if (room.sockets.size > 0) {
+                const baseSig = BOT_SIGNATURE_MOVES[d.characterId];
+                broadcastRoom(room, {
+                  type: 'vfx_event',
+                  actorId: d.id,
+                  actorName: d.name,
+                  characterId: d.characterId,
+                  moveId: `${d.characterId}-awaken`,
+                  moveKind: 'radial-slashes',
+                  moveName: `${BOT_DISPLAY_NAMES[d.characterId] || d.name} AWAKENED!`,
+                  color: baseSig?.color || '#F43F5E',
+                  accentColor: '#FFFFFF',
+                  origin: [d.x, d.y + 1.4, d.z],
+                  dir: [dirX, 0, dirZ],
+                  targetPos: [target.x, target.y + 1.3, target.z],
+                  radius: 5.5,
+                  range: 5.5,
+                  duration: 0.75,
+                  hits: [],
+                });
+              }
             }
           }
 
-          // Fire real character signature technique!
-          const sig = BOT_SIGNATURE_MOVES[d.characterId] || {
-            moveId: 'cursed-strike',
-            name: 'Cursed Strike',
-            color: '#38BDF8',
-            accent: '#FFFFFF',
-            range: 9,
-            radius: 2.4,
-            damage: 18,
-            moveKind: 'slash-wave',
-          };
+          // Rotate through each fighter's canon JJK multi-move kit!
+          const kit = BOT_MOVE_KITS[d.characterId] || [
+            BOT_SIGNATURE_MOVES[d.characterId] || {
+              moveId: 'cursed-strike',
+              name: 'Cursed Strike',
+              color: '#38BDF8',
+              accent: '#FFFFFF',
+              range: 10,
+              radius: 2.5,
+              damage: 19,
+              moveKind: 'slash-wave',
+            },
+          ];
+          const sig = kit[(d.botMoveIndex ?? 0) % kit.length];
           if (
             !d.blocking &&
             !d.actionType &&
             !target.invulnerable &&
             now >= (d.botNextSkillAt ?? 0) &&
             dist <= sig.range &&
-            dist >= 2.2
+            dist >= 0.5
           ) {
-            d.botNextSkillAt = now + 3800 + Math.random() * 2600;
-            d.botNextAttackAt = now + 850;
+            d.botMoveIndex = (d.botMoveIndex ?? 0) + 1;
+            const awakenCdScale = d.awakened ? 0.72 : 1.0;
+            d.botNextSkillAt = now + (2300 + Math.random() * 1800) * awakenCdScale;
+            d.botNextAttackAt = now + 700;
             d.actionType = 'move';
             d.actionMoveId = sig.moveId;
             d.actionElapsed = 0;
@@ -899,12 +1078,19 @@ setInterval(() => {
               const pz = p.z - d.z;
               const pd = Math.hypot(px, pz);
               const dot = pd > 0.01 ? (px * dirX + pz * dirZ) / pd : 1;
-              if (pd <= sig.range + 1.2 && dot >= 0.45) {
-                let dmg = sig.damage;
+              if (pd <= sig.range + 1.4 && (pd <= 3.2 || dot >= 0.42)) {
+                let dmg = sig.damage * (d.awakened ? 1.18 : 1.0);
                 let label: string | undefined;
-                if (p.blocking) {
+                let guardBroken = false;
+                if (p.blocking && !sig.guardBreak) {
                   dmg *= 0.2;
                   label = 'BLOCKED';
+                } else if (p.blocking && sig.guardBreak) {
+                  dmg *= 0.75;
+                  guardBroken = true;
+                  p.guardBrokenTimer = Math.max(p.guardBrokenTimer, 0.9);
+                  p.hitstunTimer = Math.max(p.hitstunTimer, 0.55);
+                  label = 'GUARD BREAK';
                 } else {
                   p.hitstunTimer = Math.max(p.hitstunTimer, 0.36);
                 }
@@ -914,14 +1100,15 @@ setInterval(() => {
                   p.respawnTimer = 2.6;
                   d.kills += 1;
                 }
+                const kbSign = sig.pull ? -0.55 : 1;
                 hits.push({
                   targetId: p.id,
                   damage: Math.round(dmg),
-                  guardBroken: false,
+                  guardBroken,
                   label,
                   newHp: Number(p.hp.toFixed(1)),
                   maxHp: p.maxHp,
-                  kb: [dirX * 10, 4.5, dirZ * 10],
+                  kb: [dirX * 10.5 * kbSign, 4.5, dirZ * 10.5 * kbSign],
                 });
               }
             }
@@ -1424,6 +1611,23 @@ async function start() {
     });
   });
 
+  const parseAiJson = (rawText?: string): Record<string, unknown> => {
+    const trimmed = (rawText || '').trim();
+    const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const cleaned = (fenceMatch ? fenceMatch[1] : trimmed).trim();
+    if (!cleaned) return {};
+    try {
+      return JSON.parse(cleaned) as Record<string, unknown>;
+    } catch {
+      const start = cleaned.indexOf('{');
+      const end = cleaned.lastIndexOf('}');
+      if (start !== -1 && end > start) {
+        return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+      }
+      throw new Error('Malformed JSON from AI response');
+    }
+  };
+
   app.post('/api/ai-assistant', async (req, res) => {
     try {
       const geminiClient = getGeminiClient();
@@ -1436,7 +1640,7 @@ async function start() {
 
       const mode = req.body?.mode === 'coach' ? 'coach' : 'build';
       const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 600) : '';
-      const fighterName = typeof req.body?.fighterName === 'string' ? req.body.fighterName.trim().slice(0, 48) : 'Gojo';
+      const fighterName = typeof req.body?.fighterName === 'string' ? req.body.fighterName.trim().slice(0, 48) : 'Yuji';
       const fighterSummary = typeof req.body?.fighterSummary === 'string' ? req.body.fighterSummary.trim().slice(0, 320) : '';
 
       if (!prompt) {
@@ -1444,12 +1648,53 @@ async function start() {
         return;
       }
 
+      const jjkLore =
+        'Deep Jujutsu Kaisen canon knowledge: Satoru Gojo (Limitless, Infinity, Lapse Blue, Reversal Red, Hollow Purple, Domain: Unlimited Void), Ryomen Sukuna (Shrine, Dismantle, Cleave, Divine Flame Fuga, World-Cutting Slash, Domain: Malevolent Shrine; Meguna Ten Shadows + Beast Agito + Mahoraga; Heian 4-arm True Form + Kamutoke), Yuji Itadori (Divergent Fist, Black Flash chain, Manji Kick, Shrine slashes), Megumi Fushiguro (Ten Shadows, Divine Dogs, Nue, Toad, Piercing Ox, Mahoraga, Domain: Chimera Shadow Garden), Yuta Okkotsu (Rika, Copy, Cursed Speech, Pure Love Beam, Domain: Authentic Mutual Love), Toji Fushiguro / Maki Zenin (Heavenly Restriction, Inverted Spear of Heaven, Split Soul Katana, Playful Cloud), Kinji Hakari (Idle Death Gamble Jackpot, Rough Energy, Shutter Doors), Hajime Kashimo (Lightning Discharge, Mythical Beast Amber), Mahito (Idle Transfiguration, Body Repel, Domain: Self-Embodiment of Perfection), Choso (Blood Manipulation, Piercing Blood, Supernova, Flowing Red Scale), Aoi Todo (Boogie Woogie swap), Kento Nanami (7:3 Ratio Collapse), Naoya Zenin (24 FPS Projection Sorcery), Hiromi Higuruma (Deadly Sentencing, Executioner Sword), Jogo (Disaster Flames, Ember Insects, Maximum Meteor, Coffin of the Iron Mountain), Dagon (Death Swarm, Horizon of the Captivating Skandha), Uraume (Ice Formation, Frost Calm), Yuki Tsukumo (Star Rage, Garuda, Black Hole), Suguru Geto / Kenjaku (Cursed Spirit Manipulation, Uzumaki, Anti-Gravity), Yorozu (Liquid Metal, Bug Armor, True Sphere, Threefold Affliction), Atsuya Kusakabe (New Shadow Style Simple Domain, Batto Sword Drawing).';
+
+      const callWithRetry = async <T,>(fn: () => Promise<T>): Promise<T> => {
+        try {
+          return await fn();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (/403|API_KEY|INVALID_ARGUMENT|400/i.test(msg)) throw err;
+          return await fn();
+        }
+      };
+
       if (mode === 'coach') {
+        const parsed = await callWithRetry(async () => {
+          const interaction = await geminiClient.interactions.create({
+            model: 'gemini-helium',
+            system_instruction: `You are a sharp, accurate Jujutsu Kaisen & Shibuya Shenanigans combat coach. ${jjkLore} Game mechanics: 1000 HP for every fighter, 3 rechargeable dash charges [Q], 3 rechargeable combo-escape evasive charges, block [F], M1 4-hit combos, 4 skills [1-4], R Special, G Awakening / Domain Expansion, and Stage-2 Super Ultimates. Keep advice punchy, lore-accurate, and practical.`,
+            input: `Active fighter: ${fighterName}. ${fighterSummary}\nPlayer question: ${prompt}`,
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  reply: { type: 'string' },
+                  tips: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['reply', 'tips'],
+              },
+            },
+          });
+          return parseAiJson(interaction.output_text);
+        });
+        res.json({
+          reply: String(parsed.reply || 'Here are my top tips for your matchup.'),
+          tips: Array.isArray(parsed.tips) ? parsed.tips.slice(0, 5).map(String) : [],
+        });
+        return;
+      }
+
+      const parsed = await callWithRetry(async () => {
         const interaction = await geminiClient.interactions.create({
           model: 'gemini-helium',
-          system_instruction:
-            'You are a sharp, fun combat coach for Shibuya Shenanigans, an anime fighting game with 1000 HP for every fighter, 3 rechargeable dash charges [Q], 3 rechargeable combo-escape evasive charges, block [F], M1 4-hit combos, 4 skills [1-4], R Special, G Awakening / Domain Expansion, and Stage-2 Super Ultimates. Keep advice punchy, practical, and easy to read.',
-          input: `Active fighter: ${fighterName}. ${fighterSummary}\nPlayer question: ${prompt}`,
+          system_instruction: `You are the Shibuya Shenanigans AI Fighter & Domain Architect. ${jjkLore} Turn the player idea into an accurate, balanced, hype, playable custom fighter blueprint with 4 base moves, 4 awakened moves, a Domain Expansion, and a Super Ultimate. Use valid 6-digit hex colors (like #38bdf8). For baseTemplateId pick one of: gojo, yuji, sukuna, heian_sukuna, meguna, yuta, megumi, kashimo, hakari, toji, mahito, choso, todo, nanami, naoya, higuruma, jogo, dagon, uraume, yuki, geto, kenjaku, yorozu, maki, kusakabe, goku, naruto, luffy, ichigo, tanjiro, deku, sonic. For move kind pick from: pull-orb, repel-blast, rapid-rush, launcher-kick, combo-rush, ground-slam, divergent-hit, counter, volley, crush-doors, uppercut-surge, dive-kick, slash-wave, cleave-grab, beam, hold-beam, domain-cast, world-slash, radial-slashes, meteor-drop.`,
+          input: `Player request: ${prompt}`,
           store: false,
           response_format: {
             type: 'text',
@@ -1458,101 +1703,73 @@ async function start() {
               type: 'object',
               properties: {
                 reply: { type: 'string' },
-                tips: { type: 'array', items: { type: 'string' } },
-              },
-              required: ['reply', 'tips'],
-            },
-          },
-        });
-        const rawText = interaction.output_text?.trim() || '{}';
-        const parsed = JSON.parse(rawText);
-        res.json({
-          reply: String(parsed.reply || 'Here are my top tips for your matchup.'),
-          tips: Array.isArray(parsed.tips) ? parsed.tips.slice(0, 5).map(String) : [],
-        });
-        return;
-      }
-
-      const interaction = await geminiClient.interactions.create({
-        model: 'gemini-helium',
-        system_instruction:
-          'You are the Shibuya Shenanigans AI Fighter & Domain Architect. Turn the player idea into a balanced, hype, playable custom fighter blueprint with 4 base moves, 4 awakened moves, a Domain Expansion, and a Super Ultimate. Use valid 6-digit hex colors (like #38bdf8). For baseTemplateId pick one of: gojo, yuji, sukuna, yuta, megumi, kashimo, hakari, toji, goku, naruto, luffy, ichigo, tanjiro, deku, sonic. For move kind pick from: pull-orb, repel-blast, rapid-rush, launcher-kick, combo-rush, ground-slam, divergent-hit, counter, volley, crush-doors, uppercut-surge, dive-kick, slash-wave, cleave-grab, beam, hold-beam, domain-cast, world-slash, radial-slashes, meteor-drop.',
-        input: `Player request: ${prompt}`,
-        store: false,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              reply: { type: 'string' },
-              blueprint: {
-                type: 'object',
-                properties: {
-                  name: { type: 'string' },
-                  title: { type: 'string' },
-                  baseTemplateId: { type: 'string' },
-                  primaryColor: { type: 'string' },
-                  secondaryColor: { type: 'string' },
-                  glowColor: { type: 'string' },
-                  hairColor: { type: 'string' },
-                  outfitColor: { type: 'string' },
-                  accentOutfitColor: { type: 'string' },
-                  specialName: { type: 'string' },
-                  specialSummary: { type: 'string' },
-                  awakeningName: { type: 'string' },
-                  awakeningTitle: { type: 'string' },
-                  domainEnabled: { type: 'boolean' },
-                  domainName: { type: 'string' },
-                  domainDescription: { type: 'string' },
-                  baseMoves: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        name: { type: 'string' },
-                        kind: { type: 'string' },
-                        damage: { type: 'number' },
-                        cooldown: { type: 'number' },
-                        color: { type: 'string' },
-                        summary: { type: 'string' },
+                blueprint: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' },
+                    title: { type: 'string' },
+                    baseTemplateId: { type: 'string' },
+                    primaryColor: { type: 'string' },
+                    secondaryColor: { type: 'string' },
+                    glowColor: { type: 'string' },
+                    hairColor: { type: 'string' },
+                    outfitColor: { type: 'string' },
+                    accentOutfitColor: { type: 'string' },
+                    specialName: { type: 'string' },
+                    specialSummary: { type: 'string' },
+                    awakeningName: { type: 'string' },
+                    awakeningTitle: { type: 'string' },
+                    domainEnabled: { type: 'boolean' },
+                    domainName: { type: 'string' },
+                    domainDescription: { type: 'string' },
+                    baseMoves: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          name: { type: 'string' },
+                          kind: { type: 'string' },
+                          damage: { type: 'number' },
+                          cooldown: { type: 'number' },
+                          color: { type: 'string' },
+                          summary: { type: 'string' },
+                        },
+                        required: ['name', 'kind', 'damage', 'cooldown', 'color', 'summary'],
                       },
-                      required: ['name', 'kind', 'damage', 'cooldown', 'color', 'summary'],
                     },
-                  },
-                  awakenedMoves: {
-                    type: 'array',
-                    items: {
-                      type: 'object',
-                      properties: {
-                        name: { type: 'string' },
-                        kind: { type: 'string' },
-                        damage: { type: 'number' },
-                        cooldown: { type: 'number' },
-                        color: { type: 'string' },
-                        summary: { type: 'string' },
+                    awakenedMoves: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          name: { type: 'string' },
+                          kind: { type: 'string' },
+                          damage: { type: 'number' },
+                          cooldown: { type: 'number' },
+                          color: { type: 'string' },
+                          summary: { type: 'string' },
+                        },
+                        required: ['name', 'kind', 'damage', 'cooldown', 'color', 'summary'],
                       },
-                      required: ['name', 'kind', 'damage', 'cooldown', 'color', 'summary'],
                     },
+                    superUltTitle: { type: 'string' },
+                    superUltCastName: { type: 'string' },
+                    superUltDamage: { type: 'number' },
                   },
-                  superUltTitle: { type: 'string' },
-                  superUltCastName: { type: 'string' },
-                  superUltDamage: { type: 'number' },
+                  required: [
+                    'name', 'title', 'baseTemplateId', 'primaryColor', 'secondaryColor',
+                    'specialName', 'awakeningName', 'domainEnabled', 'domainName',
+                    'domainDescription', 'baseMoves', 'awakenedMoves',
+                    'superUltTitle', 'superUltCastName', 'superUltDamage',
+                  ],
                 },
-                required: [
-                  'name', 'title', 'baseTemplateId', 'primaryColor', 'secondaryColor',
-                  'specialName', 'awakeningName', 'domainEnabled', 'domainName',
-                  'domainDescription', 'baseMoves', 'awakenedMoves',
-                  'superUltTitle', 'superUltCastName', 'superUltDamage',
-                ],
               },
+              required: ['reply', 'blueprint'],
             },
-            required: ['reply', 'blueprint'],
           },
-        },
+        });
+        return parseAiJson(interaction.output_text);
       });
-      const rawText = interaction.output_text?.trim() || '{}';
-      const parsed = JSON.parse(rawText);
       res.json({
         reply: String(parsed.reply || 'I forged your custom fighter and Domain! Click Save & Equip to test it.'),
         blueprint: parsed.blueprint,

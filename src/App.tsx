@@ -70,6 +70,7 @@ import { BleachSoulView } from './components/BleachSoulView';
 import { GrandLineView } from './components/GrandLineView';
 import { MyHeroGauntletView } from './components/MyHeroGauntletView';
 import { AIAssistantModal } from './components/AIAssistantModal';
+import { WatchJjkModal } from './components/WatchJjkModal';
 import { MiniGamesView } from './components/MiniGamesView';
 import { MiniGameId } from './components/minigames/scores';
 import { GameWorldsModal } from './components/GameWorldsModal';
@@ -121,7 +122,7 @@ function emptyInput(): InputFlags {
 
 export default function App() {
   const [screen, setScreen] = useState<GameScreenState>('TITLE_MENU');
-  const [p1Char, setP1Char] = useState<CharacterId>('gojo');
+  const [p1Char, setP1Char] = useState<CharacterId>('yuji');
   const [p2Char, setP2Char] = useState<CharacterId>('sukuna');
   const [mode, setMode] = useState<GameMode>('vs-ai');
   const [difficulty, setDifficulty] = useState<AIDifficulty>('casual');
@@ -163,6 +164,7 @@ export default function App() {
   const lastSuperUltIdRef = useRef(0);
   const [showMoveList, setShowMoveList] = useState(false);
   const [showWorlds, setShowWorlds] = useState(false);
+  const [showWatchJjk, setShowWatchJjk] = useState(false);
   const [aiState, setAiState] = useState<{ open: boolean; mode: 'build' | 'coach' }>({ open: false, mode: 'build' });
   const [initialMiniGame, setInitialMiniGame] = useState<MiniGameId | null>(null);
   const [initialMiniRoom, setInitialMiniRoom] = useState<string | null>(null);
@@ -245,7 +247,7 @@ export default function App() {
   const p1JoystickRef = useRef<JoystickVector>({ x: 0, y: 0 });
   const p1JoyJumpLatchedRef = useRef(false);
   const winRecordedRef = useRef(false);
-  const tagLeadCharRef = useRef<CharacterId>('gojo');
+  const tagLeadCharRef = useRef<CharacterId>('yuji');
   const tagPartnerCharRef = useRef<CharacterId>('yuji');
   const tagSlotRef = useRef<'lead' | 'partner'>('lead');
   const partnerHpRef = useRef(1000);
@@ -555,7 +557,7 @@ export default function App() {
         ? customP1.baseTemplateId
         : isFighterUnlocked(economyRef.current, char1)
         ? char1
-        : 'gojo';
+        : 'yuji';
       if (!customP1 && safeChar1 !== char1) {
         setP1Char(safeChar1);
       }
@@ -595,9 +597,7 @@ export default function App() {
       const safePartner: CharacterId =
         partnerChar !== effChar1 && isFighterUnlocked(economyRef.current, partnerChar)
           ? partnerChar
-          : effChar1 === 'gojo'
-          ? 'yuji'
-          : 'gojo';
+          : 'yuji';
       tagLeadCharRef.current = effChar1;
       tagPartnerCharRef.current = safePartner;
       tagSlotRef.current = 'lead';
@@ -986,7 +986,7 @@ export default function App() {
   if (screen === 'PLAYING_3D' && server3D) {
     return (
       <Arena3DView
-        initialCharacter={p1Char}
+        initialCharacter={isFighterUnlocked(economy, p1Char) ? p1Char : 'yuji'}
         initialCustomId={selectedCustomP1Id}
         customFighters={customFighters}
         playerName={playerName.trim() || 'Sorcerer'}
@@ -994,6 +994,9 @@ export default function App() {
         roomCode={server3D.roomCode}
         createPrivate={server3D.createPrivate}
         isRanked3D={isRanked3D}
+        economy={economy}
+        onChangeEconomy={updateEconomy}
+        isOwnerMode={isOwnerMode}
         onAwardCoins={(amount) => awardCoins(amount)}
         onRanked3DResult={(won) => {
           const out = applyRankedOutcome(economyRef.current, '3d', won, stats.winStreak);
@@ -1129,6 +1132,7 @@ export default function App() {
             setScreen('PLAYING_MINIGAMES');
           }}
           onOpenAI={(m = 'build') => setAiState({ open: true, mode: m })}
+          onOpenWatchJjk={() => setShowWatchJjk(true)}
           onOpenLeaderboard={() => setShowLeaderboard(true)}
           onOpenSignIn={() => openSignInModal('account', isOwnerMode)}
           onOpenGiftRedeem={() => openSignInModal('gift', false)}
@@ -1245,6 +1249,12 @@ export default function App() {
               handleSaveCustomFighter(def, true);
             }}
             onClose={() => setAiState({ open: false, mode: 'build' })}
+          />
+        )}
+        {showWatchJjk && (
+          <WatchJjkModal
+            onOpenAIBuilder={() => setAiState({ open: true, mode: 'build' })}
+            onClose={() => setShowWatchJjk(false)}
           />
         )}
         {showWorlds && (

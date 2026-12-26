@@ -720,28 +720,37 @@ export class GameEngine {
     const isExtreme = this.aiDifficulty === 'extreme';
     const reactionScale = isCasual ? 0.16 : isSorcerer ? 0.5 : isExtreme ? 1.45 : 0.88;
 
-    // Extreme AI automatically chains Yuji's 4x Black Flash and Yuta's Black Flash follow-ups
-    if (isExtreme && ai.pendingDivergent?.canBlackFlash && Math.random() < 0.22) {
-      const bfSlot = ai.pendingDivergent.slotIndex ?? 2;
-      inp.movePressed[bfSlot] = true;
-      return inp;
+    // AI chains Yuji's 4x Black Flash and Yuta's Black Flash follow-ups based on difficulty
+    if (!isCasual && ai.pendingDivergent?.canBlackFlash) {
+      const bfChance = isExtreme ? 0.28 : isSorcerer ? 0.08 : 0.16;
+      if (Math.random() < bfChance) {
+        const bfSlot = ai.pendingDivergent.slotIndex ?? 2;
+        inp.movePressed[bfSlot] = true;
+        return inp;
+      }
     }
+
+    const rushdownIds = new Set(['yuji', 'toji', 'hakari', 'maki', 'todo', 'nanami', 'naoya', 'mahito', 'kashimo']);
+    const isRushdown = rushdownIds.has(ai.characterId);
+    const preferredFar = isCasual ? 210 : isRushdown ? (isExtreme ? 95 : 130) : isExtreme ? 175 : 225;
+    const preferredClose = isRushdown ? (isExtreme ? 46 : 58) : isExtreme ? 85 : 105;
 
     this.aiThinkTimer -= dt;
     if (this.aiThinkTimer <= 0) {
-      this.aiThinkTimer = isCasual ? 0.95 : isSorcerer ? 0.52 : isExtreme ? 0.09 : 0.25;
+      this.aiThinkTimer = isCasual ? 0.95 : isSorcerer ? 0.48 : isExtreme ? 0.09 : 0.24;
 
-      if (absDx > (isCasual ? 210 : isExtreme ? 120 : 165)) {
+      if (absDx > preferredFar) {
         this.aiMoveDir = isCasual && Math.random() < 0.28 ? 0 : dx > 0 ? 1 : -1;
-      } else if (absDx < (isExtreme ? 54 : 66)) {
-        this.aiMoveDir = Math.random() < (isCasual ? 0.6 : isExtreme ? 0.16 : 0.35) ? (dx > 0 ? -1 : 1) : 0;
+      } else if (absDx < preferredClose) {
+        const backChance = isCasual ? 0.55 : isRushdown ? (isExtreme ? 0.12 : 0.25) : 0.48;
+        this.aiMoveDir = Math.random() < backChance ? (dx > 0 ? -1 : 1) : 0;
       } else {
-        this.aiMoveDir = isCasual && Math.random() < 0.58 ? 0 : isExtreme ? (dx > 0 ? 1 : -1) : this.aiMoveDir;
+        this.aiMoveDir = isCasual && Math.random() < 0.55 ? 0 : isExtreme ? (dx > 0 ? 1 : -1) : this.aiMoveDir;
       }
 
-      const blockChance = isCasual ? 0.025 : isSorcerer ? 0.14 : isExtreme ? 0.64 : 0.32;
+      const blockChance = isCasual ? 0.025 : isSorcerer ? 0.16 : isExtreme ? 0.64 : 0.34;
       this.aiWantBlock =
-        absDx < (isExtreme ? 185 : 145) && target.activeAction !== null && Math.random() < blockChance;
+        absDx < (isExtreme ? 185 : 150) && target.activeAction !== null && Math.random() < blockChance;
     }
 
     if (this.aiMoveDir === -1) inp.left = true;

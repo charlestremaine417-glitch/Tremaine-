@@ -52,7 +52,9 @@ interface ChatEntry {
 }
 
 const VALID_TEMPLATES = new Set<CharacterId>([
-  'gojo', 'yuji', 'sukuna', 'yuta', 'megumi', 'kashimo', 'hakari', 'toji',
+  'gojo', 'yuji', 'sukuna', 'heian_sukuna', 'meguna', 'yuta', 'megumi', 'kashimo', 'hakari', 'toji',
+  'mahito', 'choso', 'todo', 'nanami', 'naoya', 'higuruma', 'jogo', 'dagon', 'uraume', 'yuki',
+  'geto', 'kenjaku', 'yorozu', 'maki', 'kusakabe',
   'goku', 'naruto', 'luffy', 'ichigo', 'tanjiro', 'deku', 'sonic',
 ]);
 
@@ -348,6 +350,11 @@ export function AIAssistantModal({
                       {m.saved ? 'Saved & Equipped!' : 'Save & Equip Fighter'}
                     </button>
                   </div>
+                  {m.saved && (
+                    <div className="mt-2 rounded-lg border border-emerald-500/35 bg-emerald-950/40 px-3 py-1.5 text-[11px] font-bold text-emerald-300">
+                      Equipped! Close this window to test your new moveset in 2D or 3D Shibuya right now.
+                    </div>
+                  )}
 
                   {m.blueprint.domainEnabled && (
                     <div className="mt-2.5 rounded-lg bg-slate-900 px-3 py-2 text-xs">

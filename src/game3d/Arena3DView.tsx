@@ -6,10 +6,12 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import {
+  Coins,
   Copy,
   Check,
   Crosshair,
   Crown,
+  Dices,
   Gamepad2,
   Lock,
   LogOut,
@@ -29,6 +31,7 @@ import {
 import { HotbarHUD } from '../components/HotbarHUD';
 import { DynamicJoystick, JoystickVector } from '../components/DynamicJoystick';
 import { FighterPortrait } from '../components/FighterPortrait';
+import { GachaSpinModal } from '../components/GachaSpinModal';
 import { PauseMenuModal } from '../components/PauseMenuModal';
 import { SuperUltCinematic, SuperUltCinematicData } from '../components/SuperUltCinematic';
 import { BeatReactiveOverlay } from '../components/BeatReactiveOverlay';
@@ -55,6 +58,14 @@ import {
   ServerKind,
 } from './netTypes';
 import { buildShibuyaMap3D, PlatformBox, ShibuyaMapResult, SolidBox } from './shibuyaMap3d';
+import {
+  EconomyState,
+  RARITY_META,
+  getFighterPrice,
+  getFighterRarity,
+  isFighterUnlocked,
+  loadEconomyState,
+} from '../game/economy';
 import { VfxManager3D } from './vfx3d';
 
 interface Arena3DViewProps {
@@ -70,6 +81,9 @@ interface Arena3DViewProps {
   isRanked3D?: boolean;
   onAwardCoins?: (amount: number, reason: string) => void;
   onRanked3DResult?: (won: boolean) => void;
+  economy?: EconomyState;
+  onChangeEconomy?: (next: EconomyState) => void;
+  isOwnerMode?: boolean;
 }
 
 function getOrCreateClientId(): string {
@@ -288,7 +302,24 @@ export function Arena3DView({
   isRanked3D = false,
   onAwardCoins,
   onRanked3DResult,
+  economy: economyProp,
+  onChangeEconomy,
+  isOwnerMode = false,
 }: Arena3DViewProps) {
+  const [localEconomy, setLocalEconomy] = useState<EconomyState>(() => loadEconomyState());
+  const activeEconomy = economyProp ?? localEconomy;
+  const activeEconomyRef = useRef<EconomyState>(activeEconomy);
+  activeEconomyRef.current = activeEconomy;
+  const handleEconomyChange = useCallback(
+    (next: EconomyState) => {
+      setLocalEconomy(next);
+      onChangeEconomy?.(next);
+    },
+    [onChangeEconomy]
+  );
+  const [showGacha, setShowGacha] = useState(false);
+  const [gachaTab, setGachaTab] = useState<'spin' | 'shop' | 'locker'>('spin');
+
   const prevKillsRef = useRef(0);
   const onAwardCoinsRef = useRef(onAwardCoins);
   onAwardCoinsRef.current = onAwardCoins;
@@ -307,7 +338,9 @@ export function Arena3DView({
   customListRef.current = customList;
 
   const validInitialCustom = initialCustomId ? customList.find((c) => c.id === initialCustomId) ?? null : null;
-  const resolvedInitialCharId: CharacterId = validInitialCustom ? validInitialCustom.baseTemplateId : initialCharacter;
+  const rawInitialCharId: CharacterId = validInitialCustom ? validInitialCustom.baseTemplateId : initialCharacter;
+  const resolvedInitialCharId: CharacterId =
+    validInitialCustom || isFighterUnlocked(activeEconomy, rawInitialCharId) ? rawInitialCharId : 'yuji';
 
   const [charId, setCharId] = useState<CharacterId>(resolvedInitialCharId);
   const charIdRef = useRef<CharacterId>(resolvedInitialCharId);
@@ -3134,6 +3167,12 @@ export function Arena3DView({
   }, [playerName, toggleLockOn, triggerM1]);
 
   const handleSwitchCharacter = (nextId: CharacterId) => {
+    if (!isFighterUnlocked(activeEconomyRef.current, nextId)) {
+      setGachaTab('spin');
+      setShowGacha(true);
+      showBanner(`ROLL TO UNLOCK ${CHARACTERS[nextId].name.toUpperCase()}`, '#facc15', 1.4);
+      return;
+    }
     setActiveCustomId(null);
     activeCustomIdRef.current = null;
     setCharId(nextId);
@@ -3712,17 +3751,39 @@ export function Arena3DView({
       {showCharSwitch && (
         <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-3xl rounded-xl border border-slate-700 bg-slate-950 p-4 shadow-2xl max-h-[85vh] overflow-y-auto">
-            <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2">
-              <h2 className="font-display text-xl font-extrabold text-white">
-                SWITCH SORCERER ({CHARACTER_LIST.length + customList.length})
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowCharSwitch(false)}
-                className="rounded bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
-              >
-                Close
-              </button>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+              <div>
+                <h2 className="font-display text-xl font-extrabold text-white">
+                  SWITCH SORCERER ({CHARACTER_LIST.filter((c) => isFighterUnlocked(activeEconomy, c.id)).length}/{CHARACTER_LIST.length} Unlocked)
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Only Yuji starts unlocked — roll Coins to unlock Gojo, Sukuna, Meguna, Heian Sukuna &amp; more.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-black text-amber-300 font-mono-tabular">
+                  <Coins className="h-3.5 w-3.5" />
+                  {activeEconomy.coins.toLocaleString()}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGachaTab('spin');
+                    setShowGacha(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-rose-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:brightness-110 cursor-pointer"
+                >
+                  <Dices className="h-3.5 w-3.5" />
+                  Roll Characters
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCharSwitch(false)}
+                  className="rounded bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
             </div>
 
             {/* Custom Movesets Section */}
@@ -3790,27 +3851,70 @@ export function Arena3DView({
             </div>
 
             <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
-              {CHARACTER_LIST.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => handleSwitchCharacter(c.id)}
-                  className={`flex flex-col overflow-hidden rounded-lg border text-left cursor-pointer ${
-                    !activeCustomId && c.id === charId
-                      ? 'border-white bg-slate-800'
-                      : 'border-slate-800 bg-slate-900 hover:border-slate-600'
-                  }`}
-                >
-                  <div className="aspect-[4/3] w-full overflow-hidden bg-slate-950">
-                    <FighterPortrait character={c} />
-                  </div>
-                  <div className="px-1.5 py-1">
-                    <div className="font-display text-xs font-extrabold text-white truncate">{c.name}</div>
-                  </div>
-                </button>
-              ))}
+              {CHARACTER_LIST.filter((c) => c.id !== 'admin' || isFighterUnlocked(activeEconomy, 'admin') || isOwnerMode).map((c) => {
+                const unlocked = isFighterUnlocked(activeEconomy, c.id);
+                const price = getFighterPrice(c.id);
+                const rarity = RARITY_META[getFighterRarity(c.id)];
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleSwitchCharacter(c.id)}
+                    className={`group relative flex flex-col overflow-hidden rounded-lg border text-left transition-colors cursor-pointer ${
+                      !unlocked
+                        ? 'border-slate-800/90 bg-slate-950/90 hover:border-amber-400/70'
+                        : !activeCustomId && c.id === charId
+                        ? 'border-white bg-slate-800'
+                        : 'border-slate-800 bg-slate-900 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                      <FighterPortrait
+                        character={c}
+                        className={unlocked ? '' : 'brightness-50 grayscale-[55%] transition-all group-hover:brightness-75'}
+                      />
+                      <span
+                        className="absolute left-1 top-1 rounded px-1 py-0.5 text-[8px] font-black uppercase text-slate-950"
+                        style={{ backgroundColor: rarity.color }}
+                      >
+                        {c.id === 'yuji' ? 'Starter' : rarity.label}
+                      </span>
+                      {!unlocked && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-center">
+                          <Lock className="h-4 w-4 text-amber-300" />
+                          <span className="mt-1 rounded bg-amber-400 px-1.5 py-0.5 text-[8px] font-black uppercase text-slate-950">
+                            {price === 'owner-exclusive'
+                              ? 'Owner'
+                              : price === 'ranked-exclusive'
+                              ? 'Roll · #1'
+                              : `Roll · ${price}c`}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="px-1.5 py-1">
+                      <div className="font-display text-xs font-extrabold text-white truncate">{c.name}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
+        </div>
+      )}
+
+      {showGacha && (
+        <div className="pointer-events-auto">
+          <GachaSpinModal
+            economy={activeEconomy}
+            initialTab={gachaTab}
+            onChangeEconomy={handleEconomyChange}
+            onSelectFighter={(id) => {
+              setShowGacha(false);
+              handleSwitchCharacter(id);
+            }}
+            onClose={() => setShowGacha(false)}
+          />
         </div>
       )}
 

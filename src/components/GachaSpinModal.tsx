@@ -263,11 +263,11 @@ export function GachaSpinModal({
                       SPIN FOR FIGHTERS, SKINS, AURAS & DOMAIN COLORS
                     </div>
                     <div className="flex flex-wrap justify-center gap-2 text-[10px] font-black uppercase">
-                      <span className="text-slate-400">Common 40%</span>
-                      <span className="text-sky-300">Rare 30%</span>
-                      <span className="text-purple-300">Epic 18%</span>
-                      <span className="text-amber-300">Legendary 9%</span>
-                      <span className="text-rose-400">Mythic 3%</span>
+                      <span className="text-slate-400">Common 28%</span>
+                      <span className="text-sky-300">Rare 32%</span>
+                      <span className="text-purple-300">Epic 23%</span>
+                      <span className="text-amber-300">Legendary 12%</span>
+                      <span className="text-rose-400">Mythic 5%</span>
                     </div>
                   </div>
                 )}
@@ -363,9 +363,13 @@ export function GachaSpinModal({
                             <Crown className="h-3 w-3" /> Owner Only
                           </div>
                         ) : price === 'ranked-exclusive' ? (
-                          <div className="flex w-full items-center justify-center gap-1 rounded-lg border border-rose-500/40 bg-rose-950/60 py-1.5 text-[10px] font-black text-rose-300">
-                            <Crown className="h-3 w-3" /> #1 Ranked Only
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setTab('spin')}
+                            className="flex w-full items-center justify-center gap-1 rounded-lg border border-rose-500/50 bg-rose-950/60 py-1.5 text-[10px] font-black text-rose-200 hover:bg-rose-900/70 cursor-pointer"
+                          >
+                            <Crown className="h-3 w-3" /> Roll or #1 Ranked
+                          </button>
                         ) : (
                           <button
                             type="button"

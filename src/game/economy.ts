@@ -50,7 +50,7 @@ export const RANK_TIERS: RankTier[] = [
 export const TOP_RANK_ELO = 2000;
 export const OWNER_ELO = 9999;
 export const OWNER_EMAIL = 'charlestremaine417@gmail.com';
-export const STARTER_FIGHTERS: CharacterId[] = ['gojo', 'yuji'];
+export const STARTER_FIGHTERS: CharacterId[] = ['yuji'];
 export const SPIN_COST_SINGLE = 150;
 export const SPIN_COST_FIVE = 650;
 
@@ -120,8 +120,8 @@ export interface EconomyState {
 const STORAGE_KEY = 'shibuya_economy_v1';
 
 export const DEFAULT_ECONOMY: EconomyState = {
-  coins: 250,
-  unlockedFighters: ['gojo', 'yuji', 'meguna'],
+  coins: 300,
+  unlockedFighters: ['yuji'],
   unlockedCosmetics: [],
   equippedAura: null,
   equippedDomain: null,
@@ -141,11 +141,10 @@ export const DEFAULT_ECONOMY: EconomyState = {
 export function loadEconomyState(): EconomyState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_ECONOMY, unlockedFighters: [...STARTER_FIGHTERS, 'meguna'] };
+    if (!raw) return { ...DEFAULT_ECONOMY, unlockedFighters: [...STARTER_FIGHTERS] };
     const p = JSON.parse(raw) as Partial<EconomyState>;
     const unlockedSet = new Set<CharacterId>([
       ...STARTER_FIGHTERS,
-      'meguna',
       ...(Array.isArray(p.unlockedFighters) ? p.unlockedFighters : []),
     ]);
     if (p.rankedChampionClaimed) {
@@ -154,7 +153,7 @@ export function loadEconomyState(): EconomyState {
     }
     if (p.ownerUnlocked || p.adminGifted) unlockedSet.add('admin');
     return {
-      coins: typeof p.coins === 'number' && Number.isFinite(p.coins) ? Math.max(0, Math.round(p.coins)) : 250,
+      coins: typeof p.coins === 'number' && Number.isFinite(p.coins) ? Math.max(0, Math.round(p.coins)) : 300,
       unlockedFighters: Array.from(unlockedSet),
       unlockedCosmetics: Array.isArray(p.unlockedCosmetics) ? p.unlockedCosmetics : [],
       equippedAura: typeof p.equippedAura === 'string' ? p.equippedAura : null,
@@ -174,7 +173,7 @@ export function loadEconomyState(): EconomyState {
       totalSpins: Math.max(0, Number(p.totalSpins) || 0),
     };
   } catch {
-    return { ...DEFAULT_ECONOMY, unlockedFighters: [...STARTER_FIGHTERS, 'meguna'] };
+    return { ...DEFAULT_ECONOMY, unlockedFighters: [...STARTER_FIGHTERS] };
   }
 }
 
@@ -186,17 +185,35 @@ export function saveEconomyState(next: EconomyState): void {
   }
 }
 
-/** Price table for shop fighters — Gojo & Yuji are free starters, Heian Sukuna & Meguna are #1 Ranked Exclusive, ADMIN is Owner Exclusive. */
+const MYTHIC_FIGHTERS: CharacterId[] = [
+  'heian_sukuna', 'meguna', 'sukuna', 'gojo',
+  'goku', 'naruto', 'luffy', 'ichigo', 'aizen', 'madara', 'broly', 'jinwoo', 'saitama',
+];
+const LEGENDARY_FIGHTERS: CharacterId[] = [
+  'yuta', 'toji', 'kashimo', 'kenjaku', 'hakari', 'mahito',
+  'vegeta', 'sasuke', 'itachi', 'frieza', 'zoro', 'deku', 'tanjiro', 'meliodas',
+];
+const EPIC_FIGHTERS: CharacterId[] = [
+  'megumi', 'geto', 'yuki', 'yorozu', 'jogo', 'uraume', 'choso', 'higuruma', 'dagon',
+  'bakugo', 'todoroki', 'rengoku', 'killua', 'gon', 'levi', 'shadow', 'asta', 'denji', 'sonic',
+];
+
+export function getFighterRarity(id: CharacterId): GachaRarity {
+  if (id === 'yuji') return 'common';
+  if (id === 'admin' || MYTHIC_FIGHTERS.includes(id)) return 'mythic';
+  if (LEGENDARY_FIGHTERS.includes(id)) return 'legendary';
+  if (EPIC_FIGHTERS.includes(id)) return 'epic';
+  return 'rare';
+}
+
+/** Price table for shop fighters — Yuji is the free starter, Heian Sukuna & Meguna are rollable Mythics OR #1 Ranked Exclusive, ADMIN is Owner Exclusive. */
 export function getFighterPrice(id: CharacterId): number | 'ranked-exclusive' | 'owner-exclusive' | 0 {
-  if (id === 'gojo' || id === 'yuji') return 0;
+  if (id === 'yuji') return 0;
   if (id === 'admin') return 'owner-exclusive';
   if (id === 'meguna' || id === 'heian_sukuna') return 'ranked-exclusive';
-  const mythicTier: CharacterId[] = ['sukuna', 'goku', 'naruto', 'luffy', 'ichigo', 'aizen', 'madara', 'broly', 'jinwoo', 'saitama'];
-  const highTier: CharacterId[] = ['yuta', 'toji', 'kashimo', 'kenjaku', 'hakari', 'megumi', 'mahito', 'vegeta', 'sasuke', 'itachi', 'frieza', 'zoro', 'deku', 'tanjiro', 'meliodas'];
-  const midTier: CharacterId[] = ['choso', 'todo', 'naoya', 'nanami', 'higuruma', 'jogo', 'dagon', 'uraume', 'yuki', 'geto', 'yorozu', 'bakugo', 'todoroki', 'rengoku', 'killua', 'gon', 'levi', 'shadow', 'asta', 'denji', 'sonic'];
-  if (mythicTier.includes(id)) return 750;
-  if (highTier.includes(id)) return 500;
-  if (midTier.includes(id)) return 350;
+  if (MYTHIC_FIGHTERS.includes(id)) return 750;
+  if (LEGENDARY_FIGHTERS.includes(id)) return 500;
+  if (EPIC_FIGHTERS.includes(id)) return 350;
   return 220;
 }
 
@@ -216,11 +233,11 @@ export function getNextRankTier(elo: number): RankTier | null {
 }
 
 export function isFighterUnlocked(econ: EconomyState, id: CharacterId): boolean {
-  if (id === 'gojo' || id === 'yuji' || id === 'meguna') return true;
-  if (id === 'heian_sukuna') {
-    return Boolean(econ.ownerUnlocked || econ.rankedChampionClaimed || econ.unlockedFighters.includes('heian_sukuna'));
-  }
+  if (id === 'yuji') return true;
   if (id === 'admin') return Boolean(econ.ownerUnlocked || econ.adminGifted);
+  if (id === 'heian_sukuna' || id === 'meguna') {
+    return Boolean(econ.ownerUnlocked || econ.rankedChampionClaimed || econ.unlockedFighters.includes(id));
+  }
   return Boolean(econ.ownerUnlocked) || econ.unlockedFighters.includes(id);
 }
 
@@ -333,37 +350,58 @@ export function performGachaSpins(
   const unlockedCosmetics = new Set<string>(econ.unlockedCosmetics);
   const results: GachaPullResult[] = [];
 
-  // Rollable fighters exclude Heian Sukuna & Meguna (#1 Ranked exclusive), ADMIN (Owner exclusive), and starters
-  const rollableFighters = allFighterPool.filter(
-    (f) => f.id !== 'admin' && f.id !== 'meguna' && f.id !== 'heian_sukuna' && f.id !== 'gojo' && f.id !== 'yuji'
-  );
+  // Every non-starter fighter except ADMIN (Owner/Gift exclusive) is rollable by rarity!
+  const rollableFighters = allFighterPool.filter((f) => f.id !== 'admin' && f.id !== 'yuji');
 
   for (let i = 0; i < count; i++) {
     const roll = Math.random();
     let rarity: GachaRarity = 'common';
-    if (roll < 0.03) rarity = 'mythic';
-    else if (roll < 0.12) rarity = 'legendary';
-    else if (roll < 0.30) rarity = 'epic';
-    else if (roll < 0.60) rarity = 'rare';
+    if (roll < 0.05) rarity = 'mythic';
+    else if (roll < 0.17) rarity = 'legendary';
+    else if (roll < 0.40) rarity = 'epic';
+    else if (roll < 0.72) rarity = 'rare';
     // Guarantee at least Rare on final pull of 5x multi-spin
     if (count === 5 && i === count - 1 && rarity === 'common') {
       rarity = 'rare';
     }
 
     const lockedFighters = rollableFighters.filter((f) => !unlockedFighters.has(f.id));
-    const wantFighter = lockedFighters.length > 0 && (rarity === 'mythic' || rarity === 'legendary' || Math.random() < 0.42);
+    const wantFighter = lockedFighters.length > 0 && (rarity === 'mythic' || rarity === 'legendary' || Math.random() < 0.58);
 
     if (wantFighter) {
-      const pick = lockedFighters[Math.floor(Math.random() * lockedFighters.length)];
+      const targetTier: GachaRarity = rarity === 'common' ? 'rare' : rarity;
+      const tierMatches = lockedFighters.filter((f) => getFighterRarity(f.id) === targetTier);
+      const fallbackOrder: GachaRarity[] =
+        targetTier === 'mythic'
+          ? ['mythic', 'legendary', 'epic', 'rare']
+          : targetTier === 'legendary'
+            ? ['legendary', 'epic', 'rare', 'mythic']
+            : targetTier === 'epic'
+              ? ['epic', 'rare', 'legendary']
+              : ['rare', 'epic', 'legendary'];
+      let pool = tierMatches;
+      if (pool.length === 0) {
+        for (const r of fallbackOrder) {
+          const found = lockedFighters.filter((f) => getFighterRarity(f.id) === r);
+          if (found.length > 0) {
+            pool = found;
+            break;
+          }
+        }
+      }
+      const pick = (pool.length > 0 ? pool : lockedFighters)[
+        Math.floor(Math.random() * (pool.length > 0 ? pool.length : lockedFighters.length))
+      ];
+      const pickRarity = getFighterRarity(pick.id);
       unlockedFighters.add(pick.id);
       results.push({
         kind: 'fighter',
-        rarity: rarity === 'common' ? 'rare' : rarity,
+        rarity: pickRarity === 'common' ? 'rare' : pickRarity,
         id: pick.id,
         name: pick.name,
         color: pick.color,
         accent: pick.accent,
-        subtitle: 'NEW FIGHTER UNLOCKED!',
+        subtitle: pickRarity === 'mythic' ? 'MYTHIC SORCERER PULLED!' : 'NEW FIGHTER UNLOCKED!',
         isDuplicate: false,
         refundCoins: 0,
         fighterId: pick.id,

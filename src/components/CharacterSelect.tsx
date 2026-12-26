@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift, Snowflake, Check, LogIn } from 'lucide-react';
+import { Anchor, Swords, Flame, Sparkles, Trophy, Box, Globe, Lock, Plus, ArrowRight, Zap, Wrench, Pencil, MapPin, Shield, Skull, Gamepad2, Bot, Search, Crown, X, Cloud, Coins, Users, Gift, Snowflake, Check, LogIn, Tv } from 'lucide-react';
 import { ARENA_BG_PATH, CHARACTER_LIST, CHARACTERS } from '../game/characters';
 import {
   CustomCharacterDef,
@@ -71,6 +71,7 @@ interface CharacterSelectProps {
   onEnterWorld: (screen: GameScreenState) => void;
   onOpenMiniGames: () => void;
   onOpenAI: (mode?: 'build' | 'coach') => void;
+  onOpenWatchJjk?: () => void;
   onOpenLeaderboard?: () => void;
   onOpenSignIn?: () => void;
   onOpenGiftRedeem?: () => void;
@@ -185,6 +186,7 @@ export function CharacterSelect({
   onEnterWorld,
   onOpenMiniGames,
   onOpenAI,
+  onOpenWatchJjk,
   onOpenLeaderboard,
   onOpenSignIn,
   onOpenGiftRedeem,
@@ -555,6 +557,16 @@ export function CharacterSelect({
                 <Bot className="h-3.5 w-3.5" />
                 AI
               </button>
+              {onOpenWatchJjk && (
+                <button
+                  type="button"
+                  onClick={onOpenWatchJjk}
+                  className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-rose-600/25 transition-colors hover:bg-rose-500 cursor-pointer"
+                >
+                  <Tv className="h-3.5 w-3.5" />
+                  Watch JJK
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onOpenCreator('character', null)}
@@ -759,10 +771,8 @@ export function CharacterSelect({
                         if (!unlocked) {
                           if (price === 'owner-exclusive') {
                             onOpenGiftRedeem?.();
-                          } else if (price === 'ranked-exclusive') {
-                            onOpenRanked?.();
                           } else {
-                            onOpenGacha?.('shop');
+                            onOpenGacha?.('spin');
                           }
                           return;
                         }
@@ -836,8 +846,8 @@ export function CharacterSelect({
                               {price === 'owner-exclusive'
                                 ? 'Owner Only'
                                 : price === 'ranked-exclusive'
-                                ? '#1 Ranked'
-                                : `${price}c`}
+                                ? 'Roll · #1'
+                                : `Roll · ${price}c`}
                             </span>
                           </div>
                         )}
