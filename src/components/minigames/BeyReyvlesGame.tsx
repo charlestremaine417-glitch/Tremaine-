@@ -3,23 +3,26 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   Camera,
-  ChevronDown,
-  ChevronUp,
   Coins,
   Dices,
   Flame,
   RotateCcw,
-  Shield,
   Sparkles,
   Users,
   Volume2,
   VolumeX,
   X,
-  Zap,
 } from 'lucide-react';
 import { loadEconomyState, saveEconomyState } from '../../game/economy';
 import { MiniGameInviteModal, TouchJoystickPad } from './MiniGameControls';
 import { useMiniGameRoom } from './miniGameNet';
+import {
+  TrailRibbon,
+  createFloorLogoMatTexture,
+  createGradientSkyDome,
+  createOverheadLightRig,
+  createStadiumCrowdRing,
+} from './arenaVisuals';
 import {
   BEY_CATALOG,
   BEY_RARITY_META,
@@ -34,6 +37,7 @@ import {
   saveBeyCollection,
 } from './beyReyvlesData';
 import { MiniGameScores, saveMiniGameScores } from './scores';
+import { AnimeCutInData, AnimeCutInOverlay, JjsCooldownDock } from './AnimeJuiceOverlay';
 
 interface Props {
   scores: MiniGameScores;
@@ -72,10 +76,14 @@ interface BeyBody {
   rampCooldown: number;
   // Cooldowns & buffs
   dashCd: number;
+  blockCd: number;
+  blockTimer: number;
+  perfectBlockTimer: number;
   styleCd: number;
   specialCd: number;
   shieldTimer: number;
   surgeTimer: number;
+  isShiny: boolean;
   clashes: number;
   dropsHit: number;
 }
@@ -114,8 +122,13 @@ interface HudState {
   round: number;
   countdownText: string;
   dashCd: number;
+  blockCd: number;
+  blockActive: boolean;
   styleCd: number;
   specialCd: number;
+  roundElapsed: number;
+  overtime: boolean;
+  powerLaunchReady: boolean;
   clashes: number;
   dropsHit: number;
   banner: string;
@@ -223,35 +236,67 @@ function buildBeyMesh(spec: BeyBladeSpec): { group: THREE.Group; ring: THREE.Mes
   core.castShadow = true;
   group.add(core);
 
-  // Sculpted wings
+  // Sculpted swept anime metal blades lying perfectly flat in the XZ plane!
   const wings = Math.max(3, spec.wingCount);
-  const wingGeo = new THREE.BoxGeometry(0.42, 0.13, 0.22);
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(0.18, -0.06);
+  bladeShape.quadraticCurveTo(0.45, -0.14, 0.72, 0.02);
+  bladeShape.lineTo(0.62, 0.24);
+  bladeShape.quadraticCurveTo(0.36, 0.18, 0.18, 0.08);
+  bladeShape.closePath();
+  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+    depth: 0.11,
+    bevelEnabled: true,
+    bevelThickness: 0.02,
+    bevelSize: 0.018,
+    bevelSegments: 2,
+  });
+  bladeGeo.rotateX(Math.PI / 2);
   for (let i = 0; i < wings; i++) {
     const a = (i / wings) * Math.PI * 2;
-    const w = new THREE.Mesh(wingGeo, i % 2 === 0 ? primaryMat : metalMat);
-    w.position.set(Math.cos(a) * 0.56, 0.45, Math.sin(a) * 0.56);
-    w.rotation.y = -a + 0.42;
+    const w = new THREE.Mesh(bladeGeo, i % 2 === 0 ? primaryMat : metalMat);
+    w.position.y = 0.51;
+    w.rotation.y = a;
     w.castShadow = true;
     group.add(w);
   }
 
-  // Colored Energy Layer cap
-  const layer = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.56, 0.12, wings * 2), primaryMat);
-  layer.position.y = 0.52;
-  group.add(layer);
-
-  // Center Gear Chip emblem
-  const chip = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.08, 16), accentMat);
-  chip.position.y = 0.6;
-  group.add(chip);
-
-  // Ground aura ring
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.68, 0.92, 32),
+  // Spinning translucent motion-blur ring disc for authentic high-RPM anime look
+  const blurDisc = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 0.94, 32),
     new THREE.MeshBasicMaterial({
       color: spec.accentColor,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  blurDisc.rotation.x = -Math.PI / 2;
+  blurDisc.position.y = 0.48;
+  group.add(blurDisc);
+
+  // Colored Energy Layer cap
+  const layer = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.62, 0.14, wings * 2), primaryMat);
+  layer.position.y = 0.54;
+  group.add(layer);
+
+  // Center Gear Chip emblem + star bolt
+  const chip = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.1, 16), accentMat);
+  chip.position.y = 0.63;
+  group.add(chip);
+  const bolt = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), metalMat);
+  bolt.position.y = 0.7;
+  group.add(bolt);
+
+  // Ground aura ring
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.76, 1.06, 32),
+    new THREE.MeshBasicMaterial({
+      color: spec.accentColor,
+      transparent: true,
+      opacity: 0.52,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
@@ -262,7 +307,7 @@ function buildBeyMesh(spec: BeyBladeSpec): { group: THREE.Group; ring: THREE.Mes
 
   // Speed/drop energy halo trail
   const trail = new THREE.Mesh(
-    new THREE.TorusGeometry(0.76, 0.07, 8, 28),
+    new THREE.TorusGeometry(0.88, 0.085, 8, 32),
     new THREE.MeshBasicMaterial({
       color: spec.primaryColor,
       transparent: true,
@@ -271,8 +316,9 @@ function buildBeyMesh(spec: BeyBladeSpec): { group: THREE.Group; ring: THREE.Mes
     })
   );
   trail.rotation.x = Math.PI / 2;
-  trail.position.y = 0.42;
+  trail.position.y = 0.46;
   group.add(trail);
+  group.scale.setScalar(1.18);
 
   return { group, ring, trail };
 }
@@ -686,11 +732,16 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
   const [muted, setMuted] = useState(false);
   const [showRollModal, setShowRollModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(false);
   const [collection, setCollection] = useState<BeyCollectionState>(() => loadBeyCollection());
   const [coins, setCoins] = useState<number>(() => loadEconomyState().coins);
-  const [rolledBeys, setRolledBeys] = useState<BeyBladeSpec[] | null>(null);
+  const [rolledBeys, setRolledBeys] = useState<Array<{ spec: BeyBladeSpec; shiny: boolean }> | null>(null);
   const [rollToast, setRollToast] = useState('');
+  const [cutIn, setCutIn] = useState<AnimeCutInData | null>(null);
+  const cutInSeqRef = useRef(0);
+  const fireCutIn = useCallback((title: string, subtitle: string, color: string, impact = true) => {
+    cutInSeqRef.current += 1;
+    setCutIn({ id: cutInSeqRef.current, title, subtitle, color, impact });
+  }, []);
 
   const [hud, setHud] = useState<HudState>({
     playerRpm: 100,
@@ -706,8 +757,13 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
     round: 1,
     countdownText: '',
     dashCd: 0,
+    blockCd: 0,
+    blockActive: false,
     styleCd: 0,
     specialCd: 0,
+    roundElapsed: 0,
+    overtime: false,
+    powerLaunchReady: false,
     clashes: 0,
     dropsHit: 0,
     banner: '',
@@ -739,16 +795,22 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
 
   // Action triggers callable from React buttons / keyboard
   const triggerDashRef = useRef<() => void>(() => {});
+  const triggerBlockRef = useRef<() => void>(() => {});
+  const triggerPowerLaunchRef = useRef<() => void>(() => {});
   const triggerStyleRef = useRef<() => void>(() => {});
   const triggerSpecialRef = useRef<() => void>(() => {});
   const startMatchRef = useRef<() => void>(() => {});
   const nextRoundRef = useRef<() => void>(() => {});
+  const equippedShinyRef = useRef<boolean>((collection.shinyIds ?? []).includes(collection.equippedId));
+  const fireCutInRef = useRef(fireCutIn);
+  fireCutInRef.current = fireCutIn;
 
   phaseRef.current = phase;
   diffRef.current = difficulty;
   camModeRef.current = cameraMode;
   mutedRef.current = muted;
   equippedRef.current = getBeyById(collection.equippedId);
+  equippedShinyRef.current = (collection.shinyIds ?? []).includes(collection.equippedId);
   scoresRef.current = scores;
   onUpdateScoresRef.current = onUpdateScores;
 
@@ -792,17 +854,24 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
       return;
     }
     let nextCoins = eco.coins - cost;
-    const pulled: BeyBladeSpec[] = [];
+    const pulled: Array<{ spec: BeyBladeSpec; shiny: boolean }> = [];
     const unlocked = new Set(collection.unlockedIds);
+    const shinySet = new Set(collection.shinyIds ?? []);
     let refundTotal = 0;
+    let newShinies = 0;
 
     for (let i = 0; i < count; i++) {
       const b = rollBeyBlade();
-      pulled.push(b);
+      const isShiny = Math.random() < 1 / 12;
+      pulled.push({ spec: b, shiny: isShiny });
       if (unlocked.has(b.id)) {
         refundTotal += BEY_RARITY_META[b.rarity].refund;
       } else {
         unlocked.add(b.id);
+      }
+      if (isShiny && !shinySet.has(b.id)) {
+        shinySet.add(b.id);
+        newShinies += 1;
       }
     }
     nextCoins += refundTotal;
@@ -811,18 +880,24 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
 
     const bestPull = [...pulled].sort((a, b) => {
       const order = { common: 0, rare: 1, epic: 2, legendary: 3, mythic: 4 };
-      return order[b.rarity] - order[a.rarity];
+      return order[b.spec.rarity] - order[a.spec.rarity] || Number(b.shiny) - Number(a.shiny);
     })[0];
 
     const nextCol: BeyCollectionState = {
       unlockedIds: Array.from(unlocked),
-      equippedId: bestPull ? bestPull.id : collection.equippedId,
+      equippedId: bestPull ? bestPull.spec.id : collection.equippedId,
       totalRolls: collection.totalRolls + count,
+      shinyIds: Array.from(shinySet),
     };
     saveBeyCollection(nextCol);
     setCollection(nextCol);
     setRolledBeys(pulled);
-    setRollToast(refundTotal > 0 ? `Duplicate refund: +${refundTotal} coins!` : `Equipped ${bestPull.name}!`);
+    if (newShinies > 0) {
+      setRollToast(`SHINY UNLOCKED (+12% POWER)! ${refundTotal > 0 ? `+${refundTotal} refund` : ''}`);
+      fireCutIn('SHINY VARIANT!', bestPull.spec.name.toUpperCase(), '#facc15', true);
+    } else {
+      setRollToast(refundTotal > 0 ? `Duplicate refund: +${refundTotal} coins!` : `Equipped ${bestPull.spec.name}!`);
+    }
     playBeySfx('win', muted);
   };
 
@@ -842,8 +917,11 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
         if (phaseRef.current === 'PLAYING' || phaseRef.current === 'COUNTDOWN') e.preventDefault();
       }
       keysRef.current.add(k);
-      if (phaseRef.current === 'PLAYING') {
+      if (phaseRef.current === 'COUNTDOWN' && k === ' ') {
+        triggerPowerLaunchRef.current();
+      } else if (phaseRef.current === 'PLAYING') {
         if (k === 'shift') triggerDashRef.current();
+        if (k === 'f') triggerBlockRef.current();
         if (k === 'q' || k === 'e') triggerStyleRef.current();
         if (k === ' ') triggerSpecialRef.current();
       } else if (phaseRef.current === 'ROUND_END' && k === ' ') {
@@ -882,8 +960,9 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
     renderer.domElement.style.display = 'block';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0c121d');
-    scene.fog = new THREE.Fog('#0c121d', 22, 48);
+    scene.background = new THREE.Color('#09131c');
+    scene.fog = new THREE.Fog('#09131c', 26, 62);
+    scene.add(createGradientSkyDome('#050a14', '#0b2220', '#2b5e18', 68));
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -894,8 +973,8 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
     camera.lookAt(0, 0.8, -0.4);
 
     // Lighting — crisp glossy showcase for the green Drop Attack stadium
-    scene.add(new THREE.HemisphereLight('#d9f99d', '#1e293b', 0.95));
-    const keyLight = new THREE.DirectionalLight('#fffef2', 1.85);
+    scene.add(new THREE.HemisphereLight('#d9f99d', '#1e293b', 1.1));
+    const keyLight = new THREE.DirectionalLight('#fffef2', 2.1);
     keyLight.position.set(6, 16, 10);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -908,31 +987,51 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
     keyLight.shadow.camera.bottom = -d;
     scene.add(keyLight);
 
-    const rimLime = new THREE.DirectionalLight('#84cc16', 0.85);
-    rimLime.position.set(-10, 7, -11);
+    const rimLime = new THREE.DirectionalLight('#a3e635', 1.05);
+    rimLime.position.set(-10, 8, -11);
     scene.add(rimLime);
 
-    const rimCyan = new THREE.PointLight('#38bdf8', 12, 26);
-    rimCyan.position.set(8, 6, -6);
+    const rimCyan = new THREE.PointLight('#38bdf8', 14, 28);
+    rimCyan.position.set(8, 7, -6);
     scene.add(rimCyan);
 
-    // Arena tabletop floor under the stadium
+    // Branded X-Treme Arena Tabletop Floor Mat
+    const matTex = createFloorLogoMatTexture('BEY REYVLES', 'DROP ATTACK X ARENA', '#84cc16', '#a3e635');
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(30, 64),
-      new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85, metalness: 0.08 })
+      new THREE.CircleGeometry(13.5, 64),
+      new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.58, metalness: 0.16 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.8;
+    floor.position.y = -0.82;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const ringDecal = new THREE.Mesh(
-      new THREE.RingGeometry(9.2, 9.55, 64),
-      new THREE.MeshBasicMaterial({ color: '#84cc16', transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+    const outerFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(42, 64),
+      new THREE.MeshStandardMaterial({ color: '#0b1220', roughness: 0.85, metalness: 0.08 })
     );
-    ringDecal.rotation.x = -Math.PI / 2;
-    ringDecal.position.y = -0.78;
-    scene.add(ringDecal);
+    outerFloor.rotation.x = -Math.PI / 2;
+    outerFloor.position.y = -0.86;
+    scene.add(outerFloor);
+
+    // 3-Tier Clean Architectural Grandstands + Overhead LED Softbox Ring
+    scene.add(createStadiumCrowdRing(15.2, 3, 1.4, 0, '#84cc16', -0.82));
+    scene.add(createOverheadLightRig(13.5, 11.8, '#a3e635'));
+
+    // Sleek metallic under-stadium tournament pedestal glow ring
+    const underGlow = new THREE.Mesh(
+      new THREE.TorusGeometry(8.55, 0.14, 10, 64),
+      new THREE.MeshBasicMaterial({ color: '#a3e635', transparent: true, opacity: 0.78 })
+    );
+    underGlow.rotation.x = Math.PI / 2;
+    underGlow.position.y = -0.78;
+    scene.add(underGlow);
+
+    // Dual Glowing Volumetric Speed Ribbon Trails for both Beyblades!
+    const pTrail = new TrailRibbon(14, equippedRef.current.accentColor, 0.34);
+    const aTrail = new TrailRibbon(14, '#fb7185', 0.34);
+    scene.add(pTrail.mesh);
+    scene.add(aTrail.mesh);
 
     // Build exact Drop Attack Green Stadium
     const stadium = buildDropAttackStadium();
@@ -1004,6 +1103,9 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
     let countdownTimer = 0;
     let lastCountInt = 4;
     let roundEndTimer = 0;
+    let roundElapsed = 0;
+    let overtime = false;
+    let powerLaunched = false;
     let shake = 0;
     let hitstop = 0;
     let banner = '';
@@ -1032,10 +1134,10 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
       return pool[Math.floor(Math.random() * pool.length)] ?? BEY_CATALOG[2];
     };
 
-    const createBody = (spec: BeyBladeSpec, x: number, z: number): BeyBody => {
+    const createBody = (spec: BeyBladeSpec, x: number, z: number, isShiny = false): BeyBody => {
       const { group, ring, trail } = buildBeyMesh(spec);
-      const maxRpm = 88 + spec.stamina * 0.62;
-      const maxArmor = 84 + spec.defense * 0.68;
+      const maxRpm = (88 + spec.stamina * 0.62) * (isShiny ? 1.08 : 1);
+      const maxArmor = (84 + spec.defense * 0.68) * (isShiny ? 1.08 : 1);
       group.position.set(x, bowlHeightAt(Math.hypot(x, z)), z);
       scene.add(group);
       return {
@@ -1062,10 +1164,14 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
         airTargetZ: 0,
         rampCooldown: 0,
         dashCd: 0,
+        blockCd: 0,
+        blockTimer: 0,
+        perfectBlockTimer: 0,
         styleCd: 0,
         specialCd: 0,
         shieldTimer: 0,
         surgeTimer: 0,
+        isShiny,
         clashes: 0,
         dropsHit: 0,
       };
@@ -1074,8 +1180,8 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
     const rebuildBodies = (pSpec: BeyBladeSpec, aSpec: BeyBladeSpec) => {
       if (pBody) scene.remove(pBody.mesh);
       if (aiBody) scene.remove(aiBody.mesh);
-      pBody = createBody(pSpec, -2.15, 2.35);
-      aiBody = createBody(aSpec, 2.15, -1.65);
+      pBody = createBody(pSpec, -2.15, 2.35, equippedShinyRef.current);
+      aiBody = createBody(aSpec, 2.15, -1.65, false);
     };
 
     rebuildBodies(equippedRef.current, pickAiSpec());
@@ -1090,6 +1196,11 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
       aiBody.vz = 1.2;
       countdownTimer = 2.6;
       lastCountInt = 4;
+      roundElapsed = 0;
+      overtime = false;
+      powerLaunched = false;
+      rimLime.color.set('#a3e635');
+      (underGlow.material as THREE.MeshBasicMaterial).color.set('#a3e635');
       banner = '';
       bannerTimer = 0;
       phaseRef.current = 'COUNTDOWN';
@@ -1130,6 +1241,14 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
 
       lastFinish = `${winner === 'player' ? 'YOU' : aiBody.spec.name} · ${reason} (+${pts})`;
       showBanner(lastFinish, winner === 'player' ? '#a3e635' : '#fb7185', 2.2);
+      if (reason.includes('BURST') || reason.includes('DROP') || reason.includes('OVER')) {
+        fireCutInRef.current(
+          reason.replace(/!+$/, ''),
+          winner === 'player' ? 'PLAYER FINISH' : `${aiBody.spec.name.toUpperCase()} FINISH`,
+          winner === 'player' ? '#a3e635' : '#fb7185',
+          true
+        );
+      }
 
       // Update best records
       const curScores = scoresRef.current;
@@ -1264,7 +1383,10 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
         spawnBurst(body.x, body.y + 0.4, body.z, [body.spec.primaryColor, body.spec.accentColor], 48, 10);
       }
       playBeySfx('special', mutedRef.current);
-      if (body === pBody) showBanner(`${body.spec.specialName.toUpperCase()}!!`, body.spec.accentColor, 1.3);
+      if (body === pBody) {
+        showBanner(`${body.spec.specialName.toUpperCase()}!!`, body.spec.accentColor, 1.3);
+        fireCutInRef.current(body.spec.specialName.toUpperCase(), `${body.spec.name.toUpperCase()} SPECIAL`, body.spec.accentColor, true);
+      }
     };
 
     triggerDashRef.current = () => {
@@ -1293,6 +1415,32 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
       pBody.surgeTimer = 0.85;
       spawnBurst(pBody.x, pBody.y + 0.35, pBody.z, [pBody.spec.accentColor, '#ffffff'], 20, 6);
       playBeySfx('clash', mutedRef.current);
+    };
+    triggerBlockRef.current = () => {
+      if (phaseRef.current !== 'PLAYING' || pBody.blockCd > 0 || pBody.airState !== 'ground') return;
+      pBody.blockCd = 3.8;
+      pBody.blockTimer = 1.4;
+      pBody.perfectBlockTimer = 0.45;
+      spawnShockwave(pBody.x, pBody.y + 0.3, pBody.z, '#38bdf8', 3.1);
+      playBeySfx('tick', mutedRef.current);
+      showBanner('GUARD UP!', '#38bdf8', 0.65);
+    };
+    triggerPowerLaunchRef.current = () => {
+      if (phaseRef.current !== 'COUNTDOWN' || powerLaunched) return;
+      powerLaunched = true;
+      if (countdownTimer <= 0.85) {
+        pBody.maxRpm *= 1.15;
+        pBody.rpm = pBody.maxRpm;
+        pBody.vx = 4.8;
+        pBody.vz = -3.8;
+        pBody.surgeTimer = 1.8;
+        spawnBurst(pBody.x, pBody.y + 0.5, pBody.z, ['#facc15', '#a3e635', '#ffffff'], 42, 9);
+        spawnShockwave(pBody.x, pBody.y + 0.25, pBody.z, '#facc15', 4.5);
+        playBeySfx('rip', mutedRef.current);
+        fireCutInRef.current('POWER LAUNCH!', '+20% RPM & SPEED BOOST', '#facc15', true);
+      } else {
+        showBanner('TOO EARLY!', '#fb7185', 0.65);
+      }
     };
     triggerStyleRef.current = () => {
       if (phaseRef.current === 'PLAYING') activateStyleMove(pBody, aiBody);
@@ -1330,7 +1478,7 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
 
         // Animate lobby preview
         if (phaseRef.current === 'LOBBY') {
-          if (pBody.spec.id !== equippedRef.current.id) {
+          if (pBody.spec.id !== equippedRef.current.id || pBody.isShiny !== equippedShinyRef.current) {
             rebuildBodies(equippedRef.current, aiBody.spec);
           }
           const a1 = elapsed * 0.9;
@@ -1382,6 +1530,16 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
         }
 
         if (phaseRef.current === 'PLAYING') {
+          roundElapsed += dt;
+          if (!overtime && roundElapsed >= 45) {
+            overtime = true;
+            rimLime.color.set('#fb7185');
+            (underGlow.material as THREE.MeshBasicMaterial).color.set('#fb7185');
+            spawnShockwave(0, 0.3, 0, '#fb7185', 7.2);
+            fireCutInRef.current('OVERTIME!', 'CRIMSON INTENSITY · 1.6x RPM DRAIN', '#fb7185', true);
+            showBanner('OVERTIME!!', '#fb7185', 1.6);
+            playBeySfx('burst', mutedRef.current);
+          }
           // Player input
           let mx = joyRef.current.dx;
           let mz = joyRef.current.dz;
@@ -1438,6 +1596,9 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
           ];
           for (const [b, rival] of bodies) {
             b.dashCd = Math.max(0, b.dashCd - dt);
+            b.blockCd = Math.max(0, b.blockCd - dt);
+            b.blockTimer = Math.max(0, b.blockTimer - dt);
+            b.perfectBlockTimer = Math.max(0, b.perfectBlockTimer - dt);
             b.styleCd = Math.max(0, b.styleCd - dt);
             b.specialCd = Math.max(0, b.specialCd - dt);
             b.shieldTimer = Math.max(0, b.shieldTimer - dt);
@@ -1485,6 +1646,7 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
                   b.dropsHit += 1;
                   b.clashes += 1;
                   showBanner('DROP ATTACK SLAM!!', '#facc15', 1.45);
+                  fireCutInRef.current('DROP ATTACK SLAM!', `${b.spec.name.toUpperCase()} METEOR HIT`, '#facc15', true);
                   if (rival.armor <= 0) {
                     finishRound(b === pBody ? 'player' : 'ai', 'DROP BURST KO!', 3);
                   }
@@ -1549,8 +1711,8 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
               b.y = bowlHeightAt(Math.hypot(b.x, b.z));
             }
 
-            // Passive RPM spin drain scaled by Bey Type
-            const rpmMult = BEY_TYPE_ABILITY[b.spec.beyType].rpmDrainMult;
+            // Passive RPM spin drain scaled by Bey Type + Overtime intensity
+            const rpmMult = BEY_TYPE_ABILITY[b.spec.beyType].rpmDrainMult * (overtime ? 1.6 : 1);
             b.rpm = Math.max(0, b.rpm - (1.45 * rpmMult) * dt);
             if (b.rpm <= 0) {
               finishRound(b === pBody ? 'ai' : 'player', 'SPIN FINISH!', 1);
@@ -1585,13 +1747,36 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
               aiBody.vx += nx * impulse * aKb;
               aiBody.vz += nz * impulse * aKb;
 
-              // Calculate burst armor & RPM damage
-              const pPow = pBody.spec.attack * (pBody.surgeTimer > 0 ? 1.45 : 1) * (aiBody.shieldTimer > 0 ? 0.55 : 1);
-              const aPow = aiBody.spec.attack * (aiBody.surgeTimer > 0 ? 1.45 : 1) * (pBody.shieldTimer > 0 ? 0.55 : 1);
+              // Calculate burst armor & RPM damage (with Shiny +12%, Block/Force Field & Perfect Counterattack!)
+              const otMult = overtime ? 1.35 : 1;
+              const pShiny = pBody.isShiny ? 1.12 : 1;
+              const aShiny = aiBody.isShiny ? 1.12 : 1;
+              const pGuard = pBody.blockTimer > 0 ? 0.25 : pBody.shieldTimer > 0 ? 0.55 : 1;
+              const aGuard = aiBody.blockTimer > 0 ? 0.25 : aiBody.shieldTimer > 0 ? 0.55 : 1;
+
+              const pPow = pBody.spec.attack * pShiny * otMult * (pBody.surgeTimer > 0 ? 1.45 : 1) * aGuard;
+              const aPow = aiBody.spec.attack * aShiny * otMult * (aiBody.surgeTimer > 0 ? 1.45 : 1) * pGuard;
               aiBody.armor = Math.max(0, aiBody.armor - (pPow * relSpd) / 145);
               pBody.armor = Math.max(0, pBody.armor - (aPow * relSpd) / 145);
               aiBody.rpm = Math.max(0, aiBody.rpm - (pPow * 0.045));
               pBody.rpm = Math.max(0, pBody.rpm - (aPow * 0.045));
+
+              // Perfect Counterattack window on Force Field Block!
+              if (pBody.perfectBlockTimer > 0) {
+                pBody.perfectBlockTimer = 0;
+                pBody.blockTimer = 0;
+                pBody.rpm = Math.min(pBody.maxRpm, pBody.rpm + 16);
+                aiBody.rpm = Math.max(0, aiBody.rpm - 18);
+                aiBody.armor = Math.max(0, aiBody.armor - 24);
+                aiBody.vx += nx * 16.5;
+                aiBody.vz += nz * 16.5;
+                hitstop = 0.095;
+                shake = Math.max(shake, 0.72);
+                spawnShockwave(pBody.x, pBody.y + 0.35, pBody.z, '#38bdf8', 5.2);
+                spawnBurst((pBody.x + aiBody.x) * 0.5, pBody.y + 0.5, (pBody.z + aiBody.z) * 0.5, ['#38bdf8', '#facc15', '#ffffff'], 46, 11);
+                fireCutInRef.current('PERFECT COUNTER!', 'ARMOR SHRED · +16 RPM SIPHON', '#38bdf8', true);
+                playBeySfx('drop', mutedRef.current);
+              }
 
               // Stamina passive siphon
               if (pBody.spec.beyType === 'Stamina') pBody.rpm = Math.min(pBody.maxRpm, pBody.rpm + 2.2);
@@ -1638,8 +1823,16 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
             const tMat = b.trailMesh.material as THREE.MeshBasicMaterial;
             tMat.opacity = b.airState !== 'ground' || b.surgeTimer > 0 ? 0.85 : Math.min(0.35, Math.hypot(b.vx, b.vz) * 0.02);
             const rMat = b.ringMesh.material as THREE.MeshBasicMaterial;
-            rMat.color.set(b.shieldTimer > 0 ? '#10b981' : b.surgeTimer > 0 ? '#facc15' : b.spec.accentColor);
-            rMat.opacity = b.shieldTimer > 0 || b.surgeTimer > 0 ? 0.88 : 0.4;
+            rMat.color.set(
+              b.blockTimer > 0
+                ? '#38bdf8'
+                : b.shieldTimer > 0
+                ? '#10b981'
+                : b.surgeTimer > 0 || b.isShiny
+                ? '#facc15'
+                : b.spec.accentColor
+            );
+            rMat.opacity = b.blockTimer > 0 || b.shieldTimer > 0 || b.surgeTimer > 0 || b.isShiny ? 0.92 : 0.4;
           }
 
           // Smooth camera modes
@@ -1733,6 +1926,15 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
         }
       }
 
+      // Push blazing speed ribbon trails behind both Beys!
+      if (phaseRef.current === 'PLAYING' || phaseRef.current === 'LOBBY') {
+        pTrail.push(pBody.x, pBody.y + 0.45, pBody.z, pBody.airState !== 'ground' ? '#a3e635' : pBody.spec.accentColor, 0.88);
+        aTrail.push(aiBody.x, aiBody.y + 0.45, aiBody.z, aiBody.airState !== 'ground' ? '#facc15' : aiBody.spec.accentColor, 0.82);
+      } else {
+        pTrail.clear();
+        aTrail.clear();
+      }
+
       renderer.render(scene, camera);
 
       // Throttled HUD updates (~15Hz)
@@ -1754,8 +1956,13 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
           round: roundNum,
           countdownText: phaseRef.current === 'COUNTDOWN' ? (cInt >= 1 ? String(cInt) : 'RIP!') : '',
           dashCd: pBody.dashCd,
+          blockCd: pBody.blockCd,
+          blockActive: pBody.blockTimer > 0,
           styleCd: pBody.styleCd,
           specialCd: pBody.specialCd,
+          roundElapsed,
+          overtime,
+          powerLaunchReady: phaseRef.current === 'COUNTDOWN' && countdownTimer <= 0.85 && !powerLaunched,
           clashes: pBody.clashes,
           dropsHit: pBody.dropsHit,
           banner,
@@ -1785,6 +1992,9 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
       window.removeEventListener('resize', handleResize);
       pmrem.dispose();
       envTex.dispose();
+      matTex.dispose();
+      pTrail.dispose();
+      aTrail.dispose();
       pGeo.dispose();
       pMat.dispose();
       renderer.dispose();
@@ -1793,12 +2003,14 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
   }, [awardCoins, roomStatus.peerName]);
 
   const equipped = getBeyById(collection.equippedId);
+  const equippedIsShiny = (collection.shinyIds ?? []).includes(equipped.id);
   const typeInfo = BEY_TYPE_ABILITY[equipped.beyType];
 
   return (
     <div className="relative h-[calc(100vh-145px)] min-h-[520px] w-full overflow-hidden rounded-2xl border-2 border-lime-500/50 bg-[#0b101b] select-none">
       {/* Isolated WebGL Canvas Host */}
       <div ref={mountRef} className="h-full w-full" />
+      <AnimeCutInOverlay cutIn={cutIn} />
 
       {/* Top HUD Bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start justify-between gap-2 p-3">
@@ -1831,7 +2043,11 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
                 {hud.playerScore} <span className="text-slate-500">-</span> {hud.aiScore}
               </div>
               <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
-                First to 4 · R{hud.round}
+                {hud.overtime ? (
+                  <span className="text-rose-400">OVERTIME · {Math.floor(hud.roundElapsed)}s</span>
+                ) : (
+                  <>First to 4 · R{hud.round} · {Math.floor(hud.roundElapsed)}s</>
+                )}
               </div>
             </div>
 
@@ -1894,12 +2110,27 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
         </div>
       </div>
 
-      {/* Center Action Banner / Countdown */}
+      {/* Center Action Banner / Countdown with Power Launch timing */}
       {phase === 'COUNTDOWN' && hud.countdownText && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <div className="font-display text-7xl sm:text-8xl font-black tracking-tight text-lime-300 drop-shadow-[0_6px_28px_rgba(0,0,0,0.9)]">
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3">
+          <div
+            className={`font-display text-7xl sm:text-8xl font-black tracking-tight drop-shadow-[0_6px_28px_rgba(0,0,0,0.9)] ${
+              hud.powerLaunchReady ? 'scale-110 text-amber-300' : 'text-lime-300'
+            }`}
+          >
             {hud.countdownText}
           </div>
+          <button
+            type="button"
+            onClick={() => triggerPowerLaunchRef.current()}
+            className={`pointer-events-auto rounded-lg border px-4 py-1.5 text-xs font-black uppercase tracking-wider cursor-pointer ${
+              hud.powerLaunchReady
+                ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_0_24px_rgba(250,204,21,0.75)]'
+                : 'border-slate-600 bg-[#080d17]/90 text-slate-300'
+            }`}
+          >
+            {hud.powerLaunchReady ? 'PRESS [SPACE] — POWER LAUNCH!' : 'Time [SPACE] on RIP! for +20% Power'}
+          </button>
         </div>
       )}
 
@@ -1931,6 +2162,11 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
 
               <div className="flex flex-col items-end gap-1 rounded-xl border border-slate-700 bg-slate-950/90 px-3 py-2 text-right">
                 <div className="flex items-center gap-2">
+                  {equippedIsShiny && (
+                    <span className="flex items-center gap-0.5 rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-950">
+                      <Sparkles className="h-2.5 w-2.5" /> SHINY
+                    </span>
+                  )}
                   <span
                     className="rounded px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-950"
                     style={{ backgroundColor: typeInfo.color }}
@@ -1989,7 +2225,7 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
         </div>
       )}
 
-      {/* Playing Controls: Touch Joystick + Collapsible Action Dock */}
+      {/* Playing Controls: Touch Joystick + Minimalist JJS-Style Bottom-Center Dock */}
       {phase === 'PLAYING' && (
         <>
           <div className="absolute bottom-4 left-4 z-20">
@@ -2001,59 +2237,49 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
             />
           </div>
 
-          <div className="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2">
-            {/* Ramp Ready Chip */}
-            <div className="rounded-lg border border-lime-500/40 bg-[#080d17]/90 px-2.5 py-1 text-[10px] font-bold text-lime-300">
-              {hud.onRampGlow ? 'Y-RAMP SPRING: READY (Steer Back!)' : 'Y-RAMP RECHARGING'}
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => triggerDashRef.current()}
-                className="flex min-h-[48px] min-w-[78px] flex-col items-center justify-center rounded-xl border border-slate-600 bg-[#0d1424]/95 px-3 py-1.5 text-white active:scale-95 cursor-pointer"
-              >
-                <Zap className="h-4 w-4 text-amber-300" />
-                <span className="text-[10px] font-black">
-                  {hud.dashCd > 0 ? `${hud.dashCd.toFixed(1)}s` : 'DASH'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => triggerStyleRef.current()}
-                className="flex min-h-[48px] min-w-[84px] flex-col items-center justify-center rounded-xl border bg-[#0d1424]/95 px-3 py-1.5 text-white active:scale-95 cursor-pointer"
-                style={{ borderColor: `${typeInfo.color}aa` }}
-              >
-                <Shield className="h-4 w-4" style={{ color: typeInfo.color }} />
-                <span className="text-[10px] font-black">
-                  {hud.styleCd > 0 ? `${hud.styleCd.toFixed(1)}s` : 'STYLE (Q)'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => triggerSpecialRef.current()}
-                className="flex min-h-[48px] min-w-[92px] flex-col items-center justify-center rounded-xl border-2 border-lime-400 bg-lime-500/20 px-3 py-1.5 text-lime-200 active:scale-95 cursor-pointer"
-              >
-                <Sparkles className="h-4 w-4 text-lime-300" />
-                <span className="text-[10px] font-black">
-                  {hud.specialCd > 0 ? `${hud.specialCd.toFixed(1)}s` : 'SPECIAL'}
-                </span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setControlsOpen((o) => !o)}
-              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-[#080d17]/85 px-2 py-1 text-[10px] font-bold text-slate-400 cursor-pointer"
-            >
-              <span>Controls</span>
-              {controlsOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-            </button>
-            {controlsOpen && (
-              <div className="rounded-xl border border-slate-700 bg-[#080d17]/95 px-3 py-2 text-[11px] text-slate-300">
-                WASD / Stick: Steer · Shift: Dash · Q: {typeInfo.styleMoveName} · Space: {equipped.specialName}
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-1.5">
+            {hud.onRampGlow && (
+              <div className="rounded border border-lime-500/40 bg-[#080d17]/88 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-lime-300">
+                Y-Ramp Spring Ready
               </div>
             )}
+            <JjsCooldownDock
+              slots={[
+                {
+                  keyLabel: 'SHIFT',
+                  name: 'Dash',
+                  cooldown: hud.dashCd,
+                  maxCooldown: 1.9,
+                  accent: '#facc15',
+                  onPress: () => triggerDashRef.current(),
+                },
+                {
+                  keyLabel: 'F',
+                  name: hud.blockActive ? 'GUARDING' : 'Block',
+                  cooldown: hud.blockCd,
+                  maxCooldown: 3.8,
+                  accent: '#38bdf8',
+                  active: hud.blockActive,
+                  onPress: () => triggerBlockRef.current(),
+                },
+                {
+                  keyLabel: 'Q',
+                  name: typeInfo.styleMoveName.split(' ')[0],
+                  cooldown: hud.styleCd,
+                  maxCooldown: 4.6,
+                  accent: typeInfo.color,
+                  onPress: () => triggerStyleRef.current(),
+                },
+                {
+                  keyLabel: 'SPACE',
+                  name: equipped.specialName.split(' ')[0],
+                  cooldown: hud.specialCd,
+                  maxCooldown: 7.2,
+                  accent: '#a3e635',
+                  onPress: () => triggerSpecialRef.current(),
+                },
+              ]}
+            />
           </div>
         </>
       )}
@@ -2147,17 +2373,19 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
 
             {rolledBeys && (
               <div className="flex flex-wrap justify-center gap-2 rounded-xl border border-amber-500/40 bg-slate-950 p-2.5">
-                {rolledBeys.map((b, i) => (
+                {rolledBeys.map((item, i) => (
                   <div
-                    key={`${b.id}-${i}`}
-                    className="rounded-lg border px-2.5 py-1 text-xs font-black"
+                    key={`${item.spec.id}-${i}`}
+                    className="flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-black"
                     style={{
-                      borderColor: BEY_RARITY_META[b.rarity].color,
-                      color: BEY_RARITY_META[b.rarity].color,
-                      backgroundColor: BEY_RARITY_META[b.rarity].bg,
+                      borderColor: item.shiny ? '#facc15' : BEY_RARITY_META[item.spec.rarity].color,
+                      color: item.shiny ? '#facc15' : BEY_RARITY_META[item.spec.rarity].color,
+                      backgroundColor: BEY_RARITY_META[item.spec.rarity].bg,
                     }}
                   >
-                    {b.name}
+                    {item.shiny && <Sparkles className="h-3 w-3" />}
+                    <span>{item.spec.name}</span>
+                    {item.shiny && <span className="text-[9px]">SHINY</span>}
                   </div>
                 ))}
               </div>
@@ -2166,6 +2394,7 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
             <div className="grid flex-1 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
               {BEY_CATALOG.map((b) => {
                 const owned = collection.unlockedIds.includes(b.id);
+                const shinyOwned = (collection.shinyIds ?? []).includes(b.id);
                 const active = collection.equippedId === b.id;
                 const rar = BEY_RARITY_META[b.rarity];
                 const t = BEY_TYPE_ABILITY[b.beyType];
@@ -2184,7 +2413,14 @@ export function BeyReyvlesGame({ scores, onUpdateScores, initialRoomCode = null,
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-black text-white">{b.name}</span>
+                      <span className="flex items-center gap-1.5 text-sm font-black text-white">
+                        {b.name}
+                        {shinyOwned && (
+                          <span className="rounded bg-amber-400 px-1 py-0.5 text-[8px] font-black uppercase text-slate-950">
+                            SHINY
+                          </span>
+                        )}
+                      </span>
                       <span
                         className="rounded px-1.5 py-0.5 text-[9px] font-black uppercase"
                         style={{ backgroundColor: rar.bg, color: rar.color }}

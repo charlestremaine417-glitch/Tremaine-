@@ -18,7 +18,18 @@ import {
 } from 'lucide-react';
 import { loadEconomyState, saveEconomyState } from '../../game/economy';
 import { MiniGameInviteModal, TouchJoystickPad } from './MiniGameControls';
+import { AnimeCutInData, AnimeCutInOverlay, JjsCooldownDock } from './AnimeJuiceOverlay';
 import { useMiniGameRoom } from './miniGameNet';
+import {
+  TrailRibbon,
+  createBillboardTexture,
+  createCurvedFaceMesh,
+  createGradientSkyDome,
+  createOverheadLightRig,
+  createShotClockTexture,
+  createSkyscraperFacadeTexture,
+  createStadiumCrowdRing,
+} from './arenaVisuals';
 import {
   BALL_RARITY_META,
   BALL_SPIN_COST_FIVE,
@@ -382,18 +393,28 @@ function createPlayerRig(style: { primaryColor: string; accentColor: string; jer
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 16), skinMat);
   head.position.y = 2.0;
   head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.255, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
-  hair.position.set(0, 2.04, 0.02);
+  // Curved transparent anime face hugging the sphere head (zero floating square edges!)
+  const faceMesh = createCurvedFaceMesh(0.24, style.primaryColor, true);
+  faceMesh.position.y = 2.0;
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.258, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+  hair.position.set(0, 2.05, 0.03);
   const spikeL = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.28, 6), hairMat);
-  spikeL.position.set(-0.14, 2.24, 0.04);
+  spikeL.position.set(-0.14, 2.25, 0.05);
   spikeL.rotation.z = 0.42;
   const spikeR = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 6), hairMat);
-  spikeR.position.set(0.14, 2.25, 0.03);
+  spikeR.position.set(0.14, 2.26, 0.04);
   spikeR.rotation.z = -0.38;
-  const headband = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.028, 8, 24), accentMat);
+  const spikeC = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 6), hairMat);
+  spikeC.position.set(0, 2.29, 0.02);
+  const headband = new THREE.Mesh(new THREE.TorusGeometry(0.248, 0.028, 8, 24), accentMat);
   headband.rotation.x = Math.PI / 2;
-  headband.position.y = 2.07;
-  body.add(shorts, torso, stripe, head, hair, spikeL, spikeR, headband);
+  headband.position.y = 2.08;
+  // Sculpted shoulder trims for heroic silhouette
+  const shL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), jerseyMat);
+  shL.position.set(-0.34, 1.66, 0);
+  const shR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), jerseyMat);
+  shR.position.set(0.34, 1.66, 0);
+  body.add(shorts, torso, stripe, shL, shR, head, faceMesh, hair, spikeL, spikeR, spikeC, headband);
 
   const makeArm = (x: number) => {
     const p = new THREE.Group();
@@ -429,6 +450,12 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
   const [rollResults, setRollResults] = useState<Array<{ style: BallSorcererStyle; isDup: boolean; refund: number }>>([]);
   const [rollError, setRollError] = useState('');
   const [webglError, setWebglError] = useState(false);
+  const [cutIn, setCutIn] = useState<AnimeCutInData | null>(null);
+  const cutInIdRef = useRef(0);
+  const fireCutIn = useCallback((title: string, subtitle: string, color: string, impact = false) => {
+    cutInIdRef.current += 1;
+    setCutIn({ id: cutInIdRef.current, title, subtitle, color, impact });
+  }, []);
 
   const equippedStyle = getBallStyleById(collection.equippedId);
   const equippedRef = useRef<BallSorcererStyle>(equippedStyle);
@@ -722,8 +749,9 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     renderer.domElement.addEventListener('webglcontextlost', onLost);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1224);
-    scene.fog = new THREE.FogExp2(0x0b1224, 0.013);
+    scene.background = new THREE.Color(0x0c1026);
+    scene.fog = new THREE.FogExp2(0x161430, 0.0085);
+    scene.add(createGradientSkyDome('#070b22', '#261a4c', '#b45309', 96));
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -784,17 +812,25 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       scene.add(strip);
     });
 
-    // Stadium skyline towers
+    // Illuminated Shibuya skyscrapers with glowing window facades!
+    const facadeTex = createSkyscraperFacadeTexture('#38bdf8', '#facc15');
     const towerGeo = new THREE.BoxGeometry(1, 1, 1);
-    const towerMat = new THREE.MeshStandardMaterial({ color: 0x162238, roughness: 0.45, metalness: 0.65 });
-    const towers = new THREE.InstancedMesh(towerGeo, towerMat, 22);
+    const towerMat = new THREE.MeshStandardMaterial({
+      map: facadeTex,
+      roughness: 0.32,
+      metalness: 0.55,
+      emissive: '#ffffff',
+      emissiveMap: facadeTex,
+      emissiveIntensity: 0.72,
+    });
+    const towers = new THREE.InstancedMesh(towerGeo, towerMat, 26);
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 2;
-      const dist = 32 + (i % 3) * 8;
-      const h = 18 + ((i * 11) % 26);
-      dummy.position.set(Math.cos(a) * dist, h / 2 - 1, Math.sin(a) * dist - 4);
-      dummy.scale.set(5.2, h, 5.2);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const dist = 36 + (i % 3) * 9;
+      const h = 22 + ((i * 13) % 32);
+      dummy.position.set(Math.cos(a) * dist, h / 2 - 2, Math.sin(a) * dist - 4);
+      dummy.scale.set(6.4, h, 6.4);
       dummy.rotation.y = a * 0.5;
       dummy.updateMatrix();
       towers.setMatrixAt(i, dummy.matrix);
@@ -802,6 +838,44 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
     towers.instanceMatrix.needsUpdate = true;
     towers.computeBoundingSphere();
     scene.add(towers);
+
+    // Clean Architectural Arena Bleachers + Overhead Light Ring
+    scene.add(createStadiumCrowdRing(17.8, 3, 1.35, 0, '#38bdf8', 0));
+    scene.add(createOverheadLightRig(16.2, 13.8, '#facc15'));
+
+    // Baseline & sideline score banners (rear left open so camera is NEVER blocked!)
+    const bbConfigs: Array<[string, string, string, string, string, number, number, number]> = [
+      ['SHUBUA HOOPS', 'BASKETBALL ZERO ARENA', '#0f172a', '#1e3a8a', '#facc15', 0, 5.4, -17.6],
+      ['FLOW ZONE', 'GREEN RELEASE ONLY', '#1e1b4b', '#7f1d1d', '#38bdf8', -16.8, 4.9, -4],
+      ['ANKLE BREAK', '16 SORCERER STYLES', '#064e3b', '#0f172a', '#4ade80', 16.8, 4.9, -4],
+    ];
+    bbConfigs.forEach(([title, sub, a, b, acc, x, y, z]) => {
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(9.2, 3.0, 0.25),
+        new THREE.MeshStandardMaterial({ color: '#111827', metalness: 0.7, roughness: 0.35 })
+      );
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(8.9, 2.7),
+        new THREE.MeshBasicMaterial({ map: createBillboardTexture(title, sub, a, b, acc) })
+      );
+      face.position.z = 0.14;
+      frame.add(face);
+      frame.position.set(x, y, z);
+      if (Math.abs(x) > 10) frame.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(frame);
+    });
+
+    // Overhead Shot Clock above Backboard
+    const shotClock = new THREE.Mesh(
+      new THREE.BoxGeometry(1.45, 0.9, 0.28),
+      new THREE.MeshBasicMaterial({ map: createShotClockTexture('24', 'SHUBUA') })
+    );
+    shotClock.position.set(0, 5.1, -11.58);
+    scene.add(shotClock);
+
+    // Lush Volumetric Basketball Shot Trail
+    const ballTrail = new TrailRibbon(14, '#facc15', 0.22);
+    scene.add(ballTrail.mesh);
 
     // Composite Hoop & Backboard
     const hoopGroup = new THREE.Group();
@@ -1067,16 +1141,17 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
           if (gs.scoreResetDelay <= 0 && phaseRef.current === 'PLAYING') resetPositions(!gs.hasBall);
         }
 
-        // Flow Awakening [G]
+        // Flow / Zone Awakening [G]
         if (inp.flowPressed && !gs.flowActive && gs.flow >= 100) {
           inp.flowPressed = false;
           gs.flowActive = true;
           gs.flowTimer = 12;
-          gs.hitstop = 0.08;
-          gs.shake = 0.85;
+          gs.hitstop = 0.085;
+          gs.shake = 0.92;
           triggerShock(gs.px, gs.pz, style.primaryColor, '#facc15');
-          spawnBurst(gs.px, 1.4, gs.pz, style.primaryColor, 38, 10, true);
-          setCallout(`${style.name.toUpperCase()} FLOW AWAKENED!`, style.primaryColor);
+          spawnBurst(gs.px, 1.4, gs.pz, style.primaryColor, 46, 11, true);
+          fireCutIn('ZONE AWAKENED', `${style.name.toUpperCase()} · 100%`, style.primaryColor, true);
+          setCallout(`${style.name.toUpperCase()} ZONE AWAKENED!`, style.primaryColor);
           playHoopsSfx('power', mutedRef.current);
         }
         inp.flowPressed = false;
@@ -1123,6 +1198,7 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
             gs.shake = 0.8;
             triggerShock(gs.dx, gs.dz, '#facc15', '#38bdf8');
             spawnBurst(gs.dx, 0.9, gs.dz, '#facc15', 34, 10, true);
+            fireCutIn('ANKLE BREAKER', 'CROSSOVER STUN', '#facc15', true);
             setCallout('ANKLE BREAKER!!', '#facc15');
             playHoopsSfx('ankle', mutedRef.current);
           } else {
@@ -1136,9 +1212,10 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         if (inp.powerPressed && gs.hasBall && gs.ballState === 'dribble' && gs.powerCd <= 0 && gs.scoreResetDelay <= 0) {
           inp.powerPressed = false;
           gs.powerCd = style.powerCooldown;
-          gs.hitstop = 0.07;
-          gs.shake = 0.85;
+          gs.hitstop = 0.075;
+          gs.shake = 0.88;
           playHoopsSfx('power', mutedRef.current);
+          fireCutIn(style.powerName.toUpperCase(), style.name.toUpperCase(), style.primaryColor, true);
           triggerShock(gs.px, gs.pz, style.primaryColor, style.accentColor);
           spawnBurst(gs.px, 1.4, gs.pz, style.primaryColor, 34, 10, true);
 
@@ -1215,6 +1292,21 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
           if (inp.shootReleased && gs.shooting) {
             inp.shootReleased = false;
             gs.shooting = false;
+            // Real Basketball: Zero Pump Fake! Quick tap (<18%) baits defender sky-high!
+            if (gs.shotMeter < 18) {
+              gs.shotMeter = 0;
+              if (distDef < 4.5) {
+                gs.dJumpY = 1.65;
+                gs.dStun = Math.max(gs.dStun, 0.72);
+                gs.flow = Math.min(100, gs.flow + 12);
+                setCallout('PUMP FAKE! BAITED!', '#38bdf8');
+                playHoopsSfx('steal', mutedRef.current);
+              } else {
+                setCallout('PUMP FAKE!', '#cbd5e1');
+              }
+              inp.shootReleased = false;
+              return;
+            }
             const greenMin = gs.flowActive || gs.feverTimer > 0 ? 60 : 68;
             const greenMax = gs.flowActive || gs.feverTimer > 0 ? 90 : 86;
             const isGreen = gs.shotMeter >= greenMin && gs.shotMeter <= greenMax;
@@ -1474,6 +1566,19 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       camera.position.z = THREE.MathUtils.damp(camera.position.z, _vecA.z, 7.5, dt);
       camera.lookAt(_vecB);
 
+      // Drive glowing ball motion trail when shooting/dunking/on-fire
+      if (gs.ballState === 'shot' || gs.ballState === 'dunk' || gs.flowActive) {
+        ballTrail.push(
+          ballMesh.position.x,
+          ballMesh.position.y,
+          ballMesh.position.z,
+          gs.shotIsGreen || gs.flowActive ? '#4ade80' : equippedRef.current.primaryColor,
+          0.9
+        );
+      } else {
+        ballTrail.clear();
+      }
+
       renderer.render(scene, camera);
 
       gs.hudTimer += dt;
@@ -1544,6 +1649,8 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
       courtTex.dispose();
       ballTex.map.dispose();
       ballTex.bump.dispose();
+      facadeTex.dispose();
+      ballTrail.dispose();
       renderer.dispose();
     };
   }, []);
@@ -1753,68 +1860,60 @@ export function ShubuaShootingGame({ scores, onUpdateScores, initialRoomCode, pl
         </div>
       )}
 
-      {/* Collapsible Bottom Action Dock (mobile & desktop friendly!) */}
+      {/* Minimalist JJS-Style Bottom-Center Ability Dock (with Zone Meter) */}
       {phase === 'PLAYING' && !rollOpen && !inviteOpen && (
-        <div className="pointer-events-none absolute right-2.5 bottom-3 z-20 flex flex-col items-end gap-1.5 sm:inset-x-0 sm:items-center">
-          <button
-            type="button"
-            onClick={() => setDockOpen((v) => !v)}
-            className="pointer-events-auto flex items-center gap-1 rounded-t-lg border border-b-0 border-slate-700 bg-[#0b1224]/92 px-3 py-1 text-[10px] font-bold text-slate-300 cursor-pointer"
-          >
-            {dockOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
-            <span>{dockOpen ? 'Hide' : 'Controls'}</span>
-          </button>
-          {dockOpen && (
-            <div className="pointer-events-auto flex max-w-[65vw] flex-wrap items-center justify-end gap-1.5 rounded-2xl border border-slate-700/90 bg-[#0b1224]/92 p-2 sm:max-w-[90vw] sm:justify-center sm:px-3">
-              <button
-                type="button"
-                onPointerDown={() => { inputRef.current.shootHeld = true; }}
-                onPointerUp={() => { if (inputRef.current.shootHeld) inputRef.current.shootReleased = true; inputRef.current.shootHeld = false; }}
-                onPointerLeave={() => { if (inputRef.current.shootHeld) inputRef.current.shootReleased = true; inputRef.current.shootHeld = false; }}
-                disabled={!hud.hasBall}
-                className="min-h-[44px] rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-black text-slate-950 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                {hud.inDunkRange ? 'DUNK' : 'SHOOT'}
-              </button>
-              <button
-                type="button"
-                onClick={() => { inputRef.current.crossoverPressed = true; }}
-                disabled={!hud.hasBall || hud.ankleCd > 0.1}
-                className="min-h-[44px] rounded-xl border border-sky-400/60 bg-slate-900 px-3 py-2 text-xs font-black text-sky-300 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                {hud.ankleCd > 0.1 ? `${hud.ankleCd.toFixed(1)}s` : 'CROSS [Q]'}
-              </button>
-              <button
-                type="button"
-                onClick={() => { inputRef.current.powerPressed = true; }}
-                disabled={!hud.hasBall || hud.powerCd > 0.1}
-                className="flex min-h-[44px] items-center gap-1 rounded-xl border px-3 py-2 text-xs font-black text-white disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                style={{ borderColor: equippedStyle.primaryColor, backgroundColor: hud.powerCd > 0.1 ? '#0f172a' : `${equippedStyle.primaryColor}33` }}
-              >
-                <Zap className="h-3.5 w-3.5" style={{ color: equippedStyle.primaryColor }} />
-                <span>{hud.powerCd > 0.1 ? `${hud.powerCd.toFixed(1)}s` : 'POWER [E]'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { inputRef.current.stealPressed = true; }}
-                disabled={hud.hasBall}
-                className="min-h-[44px] rounded-xl border border-rose-400/60 bg-slate-900 px-3 py-2 text-xs font-black text-rose-300 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-              >
-                STEAL [F]
-              </button>
-              <button
-                type="button"
-                onClick={() => { inputRef.current.flowPressed = true; }}
-                disabled={hud.flow < 100 || hud.flowActive}
-                className="flex min-h-[44px] items-center gap-1 rounded-xl border border-amber-400/60 bg-slate-900 px-3 py-2 text-xs font-black text-amber-300 disabled:opacity-45 cursor-pointer whitespace-nowrap tabular-nums"
-              >
-                <Flame className="h-3.5 w-3.5" />
-                <span>{hud.flowActive ? 'FLOW' : `${hud.flow}%`}</span>
-              </button>
-            </div>
-          )}
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
+          <JjsCooldownDock
+            meterLabel="ZONE"
+            meterValue={hud.flow}
+            meterColor={equippedStyle.primaryColor}
+            meterActive={hud.flowActive}
+            onActivateMeter={() => { inputRef.current.flowPressed = true; }}
+            slots={[
+              {
+                keyLabel: 'Q',
+                name: 'Cross',
+                cooldown: hud.ankleCd,
+                maxCooldown: 3,
+                accent: '#38bdf8',
+                onPress: () => { inputRef.current.crossoverPressed = true; },
+              },
+              {
+                keyLabel: 'E',
+                name: 'Power',
+                cooldown: hud.powerCd,
+                maxCooldown: hud.powerMaxCd,
+                accent: equippedStyle.primaryColor,
+                onPress: () => { inputRef.current.powerPressed = true; },
+              },
+              {
+                keyLabel: 'F',
+                name: 'Steal',
+                cooldown: 0,
+                maxCooldown: 1,
+                accent: '#fb7185',
+                onPress: () => { inputRef.current.stealPressed = true; },
+              },
+              {
+                keyLabel: 'Space',
+                name: hud.inDunkRange ? 'Dunk' : 'Shoot',
+                cooldown: 0,
+                maxCooldown: 1,
+                accent: '#facc15',
+                active: hud.shooting,
+                onPress: () => { inputRef.current.shootHeld = true; },
+                onHoldEnd: () => {
+                  if (inputRef.current.shootHeld) inputRef.current.shootReleased = true;
+                  inputRef.current.shootHeld = false;
+                },
+              },
+            ]}
+          />
         </div>
       )}
+
+      {/* Cinematic Anime Cut-In + Stark Impact Frame Overlay */}
+      <AnimeCutInOverlay cutIn={cutIn} />
 
       {/* Invite Friend Modal */}
       {inviteOpen && (

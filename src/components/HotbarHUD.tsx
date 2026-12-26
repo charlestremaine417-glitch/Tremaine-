@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Shield, ChevronLeft, ChevronRight, ArrowUp, Sparkles, Users, Flame } from 'lucide-react';
 import { MAHORAGA_MOVES } from '../game/characters';
 import { getCharacterForms, getFormLabelTitle } from '../game/characterForms';
 import { SUPER_ULTIMATES, SuperUltConfig, getSuperAwakenedMoves } from '../game/superUltimates';
 import { CharacterConfig, HudSnapshot } from '../game/types';
+import { AnimeCutInData, AnimeCutInOverlay } from './minigames/AnimeJuiceOverlay';
 
 interface HotbarHUDProps {
   character: CharacterConfig;
@@ -86,8 +87,32 @@ export function HotbarHUD({
     ? Math.max(0, (p1.awakenedTimer / Math.max(1, p1.awakenedMaxTimer)) * 100)
     : Math.min(100, p1.ult);
 
+  const [cutIn, setCutIn] = useState<AnimeCutInData | null>(null);
+  const cutInSeqRef = useRef(0);
+  const prevAwakenedRef = useRef(p1.awakened);
+  const prevSuperRef = useRef(p1.superAwakened);
+  const prevClashRef = useRef(Boolean(hud.domainClash));
+
+  useEffect(() => {
+    const fire = (title: string, subtitle: string, color: string) => {
+      cutInSeqRef.current += 1;
+      setCutIn({ id: cutInSeqRef.current, title, subtitle, color, impact: true });
+    };
+    if (p1.superAwakened && !prevSuperRef.current) {
+      fire(su.title.toUpperCase(), `${character.name.toUpperCase()} · SUPER AWAKENING`, su.color);
+    } else if (p1.awakened && !prevAwakenedRef.current) {
+      fire(character.awakeningName.toUpperCase(), `${character.name.toUpperCase()} · AWAKENED`, character.awakeningColor);
+    } else if (hud.domainClash && !prevClashRef.current) {
+      fire('DOMAIN CLASH!', `${hud.domainClash.p1Title.toUpperCase()} VS ${hud.domainClash.p2Title.toUpperCase()}`, '#facc15');
+    }
+    prevAwakenedRef.current = p1.awakened;
+    prevSuperRef.current = p1.superAwakened;
+    prevClashRef.current = Boolean(hud.domainClash);
+  }, [p1.awakened, p1.superAwakened, hud.domainClash, su.title, su.color, character.name, character.awakeningName, character.awakeningColor]);
+
   return (
     <>
+      <AnimeCutInOverlay cutIn={cutIn} />
       {/* Domain Clash Tug-of-War Overlay */}
       {hud.domainClash && (
         <div className="pointer-events-auto absolute inset-x-0 top-24 z-30 flex flex-col items-center gap-2 px-4 select-none">

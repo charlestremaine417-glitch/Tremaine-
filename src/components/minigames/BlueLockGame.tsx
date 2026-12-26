@@ -18,7 +18,15 @@ import {
 } from 'lucide-react';
 import { loadEconomyState, saveEconomyState } from '../../game/economy';
 import { MiniGameInviteModal, TouchJoystickPad } from './MiniGameControls';
+import { AnimeCutInData, AnimeCutInOverlay, JjsCooldownDock } from './AnimeJuiceOverlay';
 import { useMiniGameRoom } from './miniGameNet';
+import {
+  TrailRibbon,
+  createBillboardTexture,
+  createCurvedFaceMesh,
+  createGradientSkyDome,
+  createOverheadLightRig,
+} from './arenaVisuals';
 import {
   BLUE_LOCK_STYLES,
   EGO_RARITY_META,
@@ -258,30 +266,46 @@ function buildStrikerRig(jersey: string, accent: string, hairColor = '#0f172a'):
   shorts.position.y = 0.88;
   group.add(shorts);
 
-  // Torso jersey
+  // Torso jersey + sculpted shoulders
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.86, 0.44), bodyMat);
   torso.position.y = 1.48;
   torso.castShadow = true;
   group.add(torso);
+  [-0.44, 0.44].forEach((sx) => {
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), bodyMat);
+    sh.position.set(sx, 1.76, 0);
+    group.add(sh);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 8), skinMat);
+    arm.position.set(sx * 1.08, 1.38, 0);
+    group.add(arm);
+  });
 
-  // Chest chevron accent
+  // Chest chevron accent + crisp collar
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.14, 0.46), trimMat);
   stripe.position.y = 1.62;
   group.add(stripe);
 
-  // Head + spiky anime hair
+  // Head + sharp anime eye face decal + spiky hair cluster
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.29, 16, 16), skinMat);
   head.position.y = 2.18;
   head.castShadow = true;
   group.add(head);
 
-  const hair = new THREE.Mesh(
-    new THREE.ConeGeometry(0.32, 0.36, 7),
-    new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.5 })
-  );
-  hair.position.set(0, 2.42, -0.04);
-  hair.rotation.x = -0.22;
-  group.add(hair);
+  // Curved transparent anime face hugging the sphere head cleanly (zero flat square sticker!)
+  const face = createCurvedFaceMesh(0.29, accent, false);
+  face.position.y = 2.18;
+  group.add(face);
+
+  const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.48 });
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
+  hairCap.position.set(0, 2.24, -0.02);
+  group.add(hairCap);
+  [[-0.16, 2.48, -0.04, 0.42], [0.16, 2.48, -0.04, -0.42], [0, 2.54, -0.06, 0]].forEach(([hx, hy, hz, rz]) => {
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 6), hairMat);
+    sp.position.set(hx, hy, hz);
+    sp.rotation.z = rz;
+    group.add(sp);
+  });
 
   // Ground Ego aura ring
   const auraRing = new THREE.Mesh(
@@ -427,6 +451,12 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
   const [coins, setCoins] = useState<number>(() => loadEconomyState().coins);
   const [rolledStyles, setRolledStyles] = useState<EgoistStyle[] | null>(null);
   const [rollToast, setRollToast] = useState('');
+  const [cutIn, setCutIn] = useState<AnimeCutInData | null>(null);
+  const cutInIdRef = useRef(0);
+  const fireCutIn = useCallback((title: string, subtitle: string, color: string, impact = false) => {
+    cutInIdRef.current += 1;
+    setCutIn({ id: cutInIdRef.current, title, subtitle, color, impact });
+  }, []);
 
   const [hud, setHud] = useState<HudData>({
     playerGoals: 0,
@@ -591,19 +621,20 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
     renderer.domElement.style.display = 'block';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#060b18');
-    scene.fog = new THREE.Fog('#060b18', 32, 74);
+    scene.background = new THREE.Color('#040a18');
+    scene.fog = new THREE.Fog('#050d20', 38, 86);
+    scene.add(createGradientSkyDome('#020611', '#071b38', '#0284c7', 96));
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
 
-    const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 120);
+    const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 130);
     camera.position.set(0, 12, 22);
     camera.lookAt(0, 1, -6);
 
-    scene.add(new THREE.HemisphereLight('#bae6fd', '#0f3f2a', 0.9));
-    const sun = new THREE.DirectionalLight('#f8fafc', 1.75);
+    scene.add(new THREE.HemisphereLight('#bae6fd', '#0f3f2a', 1.1));
+    const sun = new THREE.DirectionalLight('#f8fafc', 2.0);
     sun.position.set(10, 26, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -613,21 +644,73 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
     sun.shadow.camera.bottom = -26;
     scene.add(sun);
 
-    const cyanRim = new THREE.PointLight('#22d3ee', 20, 42);
+    const cyanRim = new THREE.PointLight('#22d3ee', 22, 46);
     cyanRim.position.set(-11, 8, -14);
     scene.add(cyanRim);
-    const blueRim = new THREE.PointLight('#3b82f6', 18, 42);
+    const blueRim = new THREE.PointLight('#3b82f6', 20, 46);
     blueRim.position.set(11, 8, -14);
     scene.add(blueRim);
 
     // Emerald Striped Soccer Pitch
     const pitch = new THREE.Mesh(
       new THREE.PlaneGeometry(PITCH_W, PITCH_L),
-      new THREE.MeshStandardMaterial({ map: makePitchTexture(), roughness: 0.72, metalness: 0.04 })
+      new THREE.MeshStandardMaterial({ map: makePitchTexture(), roughness: 0.65, metalness: 0.06 })
     );
     pitch.rotation.x = -Math.PI / 2;
     pitch.receiveShadow = true;
     scene.add(pitch);
+
+    // Sleek Architectural Blue Lock Ribbed Steel Arches Overhead (zero low-poly wireframe sphere!)
+    const archMat = new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.8, roughness: 0.28 });
+    const ribLedMat = new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.72 });
+    [-16, -8, 0, 8, 16].forEach((az) => {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(15.5, 0.34, 8, 40, Math.PI), archMat);
+      arch.position.set(0, 4.5, az);
+      scene.add(arch);
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(15.15, 0.08, 6, 40, Math.PI), ribLedMat);
+      rib.position.set(0, 4.5, az);
+      scene.add(rib);
+    });
+
+    // Overhead Blue Lock Floodlight Truss Ring
+    scene.add(createOverheadLightRig(16.5, 16.5, '#22d3ee'));
+
+    // Mounted Steel-Framed Blue Lock Jumbotron Scoreboards
+    const blSigns: Array<[string, string, string, string, string, number, number, number, number]> = [
+      ['BLUE LOCK', 'EGOIST STRIKER PROJECT', '#041227', '#0f172a', '#22d3ee', 0, 8.2, -HALF_L - 2.3, 0],
+      ['METAVISION', 'BREAK THEIR ANKLES', '#091124', '#172554', '#facc15', -HALF_W - 0.12, 7.6, -6, Math.PI / 2],
+      ['FLOW STATE', '14 EGOIST STYLES', '#091124', '#172554', '#38bdf8', HALF_W + 0.12, 7.6, -6, -Math.PI / 2],
+    ];
+    blSigns.forEach(([title, sub, a, b, acc, x, y, z, ry]) => {
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(11.8, 4.1, 0.28),
+        archMat
+      );
+      const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.3, 3.6),
+        new THREE.MeshBasicMaterial({ map: createBillboardTexture(title, sub, a, b, acc) })
+      );
+      face.position.z = 0.15;
+      frame.add(face);
+      frame.position.set(x, y, z);
+      frame.rotation.y = ry;
+      scene.add(frame);
+    });
+
+    // Crisp Corner Flags at all 4 corners of the pitch
+    const flagPoleMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', metalness: 0.7, roughness: 0.3 });
+    const flagClothMat = new THREE.MeshBasicMaterial({ color: '#22d3ee', side: THREE.DoubleSide });
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.5, 8), flagPoleMat);
+      pole.position.set(sx * (HALF_W - 0.1), 0.75, sz * (HALF_L - 0.1));
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.38), flagClothMat);
+      cloth.position.set(sx * (HALF_W - 0.38), 1.32, sz * (HALF_L - 0.1));
+      scene.add(pole, cloth);
+    });
+
+    // Lush Volumetric Soccer Ball Motion Trail
+    const ballTrail = new TrailRibbon(14, '#22d3ee', 0.32);
+    scene.add(ballTrail.mesh);
 
     // Iconic Blue Lock Hexagonal Perimeter Walls
     const hexTex = makeHexWallTexture();
@@ -748,6 +831,7 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
     let bx = 0, by = BALL_R, bz = 8, bvx = 0, bvy = 0, bvz = 0, bCurve = 0;
     let hasBall = true;
     let shotLock = 0;
+    let dribbleDodgeTimer = 0;
     let charging = false;
     let shotMeter = 0;
     let feintCd = 0;
@@ -878,20 +962,22 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
     };
     triggerFeintRef.current = () => {
       if (phaseRef.current !== 'PLAYING' || feintCd > 0) return;
-      feintCd = 2.8;
+      feintCd = 2.6;
+      dribbleDodgeTimer = 0.72; // Real Blue Lock Rivals dribble-dodge i-frames!
       const dir = (joyRef.current.dx || (keysRef.current.has('d') ? 1 : keysRef.current.has('a') ? -1 : Math.random() > 0.5 ? 1 : -1));
-      pvx += dir * 18;
-      pvz -= 9;
-      spawnBurst(px, 0.6, pz, ['#22d3ee', '#ffffff'], 22, 6);
+      pvx += dir * 19;
+      pvz -= 9.5;
+      spawnBurst(px, 0.6, pz, ['#22d3ee', '#ffffff'], 26, 7);
       playSoccerSfx('feint', mutedRef.current);
       const distDef = Math.hypot(dx - px, dz - pz);
-      if (distDef < 4.4 && hasBall) {
-        defStun = 2.1;
+      if (distDef < 4.8 && hasBall) {
+        defStun = 2.25;
         anklesBroken += 1;
-        flow = Math.min(100, flow + 24);
-        shake = Math.max(shake, 0.28);
+        flow = Math.min(100, flow + 26);
+        shake = Math.max(shake, 0.34);
+        fireCutIn('ANKLE BREAKER', 'PERFECT DRIBBLE DODGE', '#facc15', true);
         showBanner('ANKLES SHATTERED!!', '#facc15', 1.25);
-        spawnShockwave(dx, 0.1, dz, '#facc15', 4.2);
+        spawnShockwave(dx, 0.1, dz, '#facc15', 4.6);
       } else {
         showBanner('METAVISION FEINT!', '#22d3ee', 0.85);
       }
@@ -900,6 +986,7 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
       if (phaseRef.current !== 'PLAYING' || weaponCd > 0) return;
       const style = equippedRef.current;
       weaponCd = 5.4;
+      fireCutIn(style.weaponName.toUpperCase(), style.name.toUpperCase(), style.accentColor, true);
       if (style.weaponKind === 'godspeed_sprint' || style.weaponKind === 'monster_dribble' || style.weaponKind === 'king_chop') {
         pvz -= 21;
         pvx += (Math.random() > 0.5 ? 1 : -1) * 7;
@@ -933,9 +1020,11 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
       flowActive = true;
       flowTimer = 8.5;
       flow = 100;
-      spawnShockwave(px, 0.15, pz, '#22d3ee', 6.5);
-      spawnBurst(px, 1.2, pz, ['#22d3ee', '#38bdf8', '#facc15', '#ffffff'], 68, 11);
-      shake = Math.max(shake, 0.48);
+      const style = equippedRef.current;
+      spawnShockwave(px, 0.15, pz, '#22d3ee', 7.2);
+      spawnBurst(px, 1.2, pz, ['#22d3ee', '#38bdf8', '#facc15', '#ffffff'], 78, 12);
+      shake = Math.max(shake, 0.58);
+      fireCutIn('FLOW AWAKENED', `${style.name.toUpperCase()} · EGO 100%`, '#22d3ee', true);
       showBanner('FLOW EGO AWAKENED!!', '#22d3ee', 1.6);
       playSoccerSfx('flow', mutedRef.current);
     };
@@ -945,6 +1034,7 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
       if (who === 'player') {
         pGoals += 1;
         flow = Math.min(100, flow + 25);
+        fireCutIn('GOAL!', `${equippedRef.current.name.toUpperCase()} STRIKE`, '#22d3ee', true);
         showBanner('GOOOOAL!! EGOIST STRIKE!', '#22d3ee', 1.85);
         spawnBurst(bx, 1.6, -HALF_L, ['#22d3ee', '#facc15', '#4ade80', '#ffffff'], 96, 14);
         spawnShockwave(bx, 0.2, -HALF_L, '#22d3ee', 9.0);
@@ -1023,7 +1113,16 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
             feintCd = Math.max(0, feintCd - dt);
             weaponCd = Math.max(0, weaponCd - dt);
             shotLock = Math.max(0, shotLock - dt);
+            dribbleDodgeTimer = Math.max(0, dribbleDodgeTimer - dt);
             defStun = Math.max(0, defStun - dt);
+            // Dynamic Industrial Flow Lighting Shift!
+            cyanRim.intensity = flowActive ? 38 : 22;
+            blueRim.intensity = flowActive ? 32 : 20;
+            if (flowActive) {
+              scene.fog = new THREE.Fog('#031830', 34, 80);
+            } else {
+              scene.fog = new THREE.Fog('#050d20', 38, 86);
+            }
             if (flowActive) {
               flowTimer -= dt;
               flow = Math.max(0, (flowTimer / 8.5) * 100);
@@ -1076,14 +1175,22 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
               dvz = damp(dvz, (ddz / dDist) * dSpd, 7, dt);
               dx = Math.max(-HALF_W + 1, Math.min(HALF_W - 1, dx + dvx * dt));
               dz = Math.max(-HALF_L + 2.5, Math.min(HALF_L - 2, dz + dvz * dt));
-              // Tackle attempt!
+              // Tackle attempt — dodged cleanly during dribble-dodge i-frames!
               if (hasBall && Math.hypot(dx - px, dz - pz) < 1.3 && !flowActive) {
-                hasBall = false;
-                shotLock = 0.6;
-                bvz = 16;
-                bvx = (dx > px ? -1 : 1) * 5;
-                showBanner('TACKLED!', '#fb7185', 0.9);
-                playSoccerSfx('save', mutedRef.current);
+                if (dribbleDodgeTimer > 0) {
+                  defStun = 1.6;
+                  anklesBroken += 1;
+                  flow = Math.min(100, flow + 16);
+                  showBanner('DRIBBLE DODGE!!', '#38bdf8', 0.9);
+                  playSoccerSfx('feint', mutedRef.current);
+                } else {
+                  hasBall = false;
+                  shotLock = 0.6;
+                  bvz = 16;
+                  bvx = (dx > px ? -1 : 1) * 5;
+                  showBanner('TACKLED!', '#fb7185', 0.9);
+                  playSoccerSfx('save', mutedRef.current);
+                }
               }
             }
 
@@ -1254,6 +1361,13 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
         }
       }
 
+      // Drive blazing Blue Lock ball speed ribbon when flying or in Flow!
+      if (phaseRef.current === 'PLAYING' && (!hasBall || flowActive)) {
+        ballTrail.push(bx, by, bz, flowActive ? '#22d3ee' : equippedRef.current.auraColor, 0.9);
+      } else {
+        ballTrail.clear();
+      }
+
       renderer.render(scene, camera);
 
       hudTick += rawDt;
@@ -1294,6 +1408,7 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
       window.removeEventListener('resize', handleResize);
       pmrem.dispose();
       envTex.dispose();
+      ballTrail.dispose();
       pGeo.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
@@ -1450,22 +1565,10 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
         </div>
       )}
 
-      {/* Playing Controls: Touch Joystick + Mobile Buttons */}
+      {/* Playing Controls: Touch Joystick + JJS-Style Minimalist Bottom-Center Ability Dock */}
       {phase === 'PLAYING' && (
         <>
-          <div className="absolute bottom-4 left-4 z-20 flex flex-col gap-2">
-            <div className="w-28 rounded-lg border border-cyan-500/40 bg-[#060d1c]/90 p-1.5">
-              <div className="flex justify-between text-[9px] font-black text-cyan-300">
-                <span>FLOW</span>
-                <span>{Math.round(hud.flow)}%</span>
-              </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full bg-cyan-400 transition-all"
-                  style={{ width: `${Math.min(100, hud.flow)}%` }}
-                />
-              </div>
-            </div>
+          <div className="absolute bottom-4 left-4 z-20">
             <TouchJoystickPad
               accentColor="#22d3ee"
               onChange={(dx, dz) => {
@@ -1474,69 +1577,48 @@ export function BlueLockGame({ scores, onUpdateScores, initialRoomCode = null, p
             />
           </div>
 
-          <div className="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2">
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => triggerFeintRef.current()}
-                className="flex min-h-[48px] min-w-[76px] flex-col items-center justify-center rounded-xl border border-slate-600 bg-[#0a1326]/95 px-3 py-1.5 text-white active:scale-95 cursor-pointer"
-              >
-                <Zap className="h-4 w-4 text-sky-300" />
-                <span className="text-[10px] font-black">
-                  {hud.feintCd > 0 ? `${hud.feintCd.toFixed(1)}s` : 'FEINT'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => triggerWeaponRef.current()}
-                className="flex min-h-[48px] min-w-[82px] flex-col items-center justify-center rounded-xl border border-amber-400/70 bg-amber-500/20 px-3 py-1.5 text-amber-200 active:scale-95 cursor-pointer"
-              >
-                <Sparkles className="h-4 w-4 text-amber-300" />
-                <span className="text-[10px] font-black">
-                  {hud.weaponCd > 0 ? `${hud.weaponCd.toFixed(1)}s` : 'WEAPON'}
-                </span>
-              </button>
-              {hud.flow >= 100 && !hud.flowActive && (
-                <button
-                  type="button"
-                  onClick={() => triggerFlowRef.current()}
-                  className="flex min-h-[48px] min-w-[74px] flex-col items-center justify-center rounded-xl border-2 border-cyan-300 bg-cyan-500/30 px-3 py-1.5 text-cyan-100 active:scale-95 cursor-pointer"
-                >
-                  <Flame className="h-4 w-4 text-cyan-200" />
-                  <span className="text-[10px] font-black">FLOW (G)</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onPointerDown={() => startChargeRef.current()}
-                onPointerUp={() => releaseShotRef.current()}
-                onPointerCancel={() => releaseShotRef.current()}
-                onPointerLeave={() => {
-                  if (hud.charging) releaseShotRef.current();
-                }}
-                className="flex min-h-[52px] min-w-[92px] touch-none flex-col items-center justify-center rounded-xl border-2 border-emerald-400 bg-emerald-500/25 px-3 py-1.5 text-emerald-200 active:scale-95 cursor-pointer"
-              >
-                <Crosshair className="h-4 w-4 text-emerald-300" />
-                <span className="text-[10px] font-black">HOLD SHOOT</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setControlsOpen((o) => !o)}
-              className="flex items-center gap-1 rounded-lg border border-slate-700 bg-[#060d1c]/85 px-2 py-1 text-[10px] font-bold text-slate-400 cursor-pointer"
-            >
-              <span>Controls</span>
-              {controlsOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-            </button>
-            {controlsOpen && (
-              <div className="rounded-xl border border-slate-700 bg-[#060d1c]/95 px-3 py-2 text-[11px] text-slate-300">
-                WASD / Stick: Dribble · Hold Space: Shoot (Green!) · Q: Feint · E: {equipped.weaponName} · G: Flow
-              </div>
-            )}
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3">
+            <JjsCooldownDock
+              meterLabel="FLOW"
+              meterValue={hud.flow}
+              meterColor="#22d3ee"
+              meterActive={hud.flowActive}
+              onActivateMeter={() => triggerFlowRef.current()}
+              slots={[
+                {
+                  keyLabel: 'Q',
+                  name: 'Dribble',
+                  cooldown: hud.feintCd,
+                  maxCooldown: 2.6,
+                  accent: '#38bdf8',
+                  onPress: () => triggerFeintRef.current(),
+                },
+                {
+                  keyLabel: 'E',
+                  name: 'Weapon',
+                  cooldown: hud.weaponCd,
+                  maxCooldown: 5.4,
+                  accent: '#facc15',
+                  onPress: () => triggerWeaponRef.current(),
+                },
+                {
+                  keyLabel: 'Space',
+                  name: 'Shoot',
+                  cooldown: 0,
+                  maxCooldown: 1,
+                  accent: '#4ade80',
+                  active: hud.charging,
+                  onPress: () => startChargeRef.current(),
+                  onHoldEnd: () => releaseShotRef.current(),
+                },
+              ]}
+            />
           </div>
         </>
       )}
+
+      {/* Cinematic Anime Cut-In + Stark Impact Frame Overlay */}
+      <AnimeCutInOverlay cutIn={cutIn} />
 
       {/* Match Result */}
       {phase === 'RESULT' && (

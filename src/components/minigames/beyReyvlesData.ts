@@ -382,6 +382,7 @@ export interface BeyCollectionState {
   unlockedIds: string[];
   equippedId: string;
   totalRolls: number;
+  shinyIds?: string[];
 }
 
 const STORAGE_KEY = 'bey_reyvles_collection_v1';
@@ -389,10 +390,13 @@ const STORAGE_KEY = 'bey_reyvles_collection_v1';
 export function loadBeyCollection(): BeyCollectionState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { unlockedIds: ['valkyrie_edge'], equippedId: 'valkyrie_edge', totalRolls: 0 };
+    if (!raw) return { unlockedIds: ['valkyrie_edge'], equippedId: 'valkyrie_edge', totalRolls: 0, shinyIds: [] };
     const p = JSON.parse(raw) as Partial<BeyCollectionState>;
     const ids = Array.from(
       new Set<string>(['valkyrie_edge', ...(Array.isArray(p.unlockedIds) ? p.unlockedIds : [])])
+    );
+    const shinyIds = Array.from(
+      new Set<string>(Array.isArray(p.shinyIds) ? p.shinyIds.filter((s): s is string => typeof s === 'string') : [])
     );
     const equipped =
       typeof p.equippedId === 'string' && ids.includes(p.equippedId) ? p.equippedId : 'valkyrie_edge';
@@ -400,9 +404,10 @@ export function loadBeyCollection(): BeyCollectionState {
       unlockedIds: ids,
       equippedId: equipped,
       totalRolls: Math.max(0, Number(p.totalRolls) || 0),
+      shinyIds,
     };
   } catch {
-    return { unlockedIds: ['valkyrie_edge'], equippedId: 'valkyrie_edge', totalRolls: 0 };
+    return { unlockedIds: ['valkyrie_edge'], equippedId: 'valkyrie_edge', totalRolls: 0, shinyIds: [] };
   }
 }
 
