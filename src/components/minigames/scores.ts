@@ -1,6 +1,7 @@
 export type MiniGameId =
   | 'shubua_shooting'
   | 'bey_reyvles'
+  | 'blue_lock'
   | 'blackflash'
   | 'slash'
   | 'reaction'
@@ -17,6 +18,8 @@ export interface MiniGameScores {
   shubuaBestAnkles: number;
   beyBestWins: number;
   beyBestClashes: number;
+  blueLockBestGoals: number;
+  blueLockBestWins: number;
   blackflashBestScore: number;
   blackflashBestStreak: number;
   slashBestScore: number;
@@ -42,6 +45,8 @@ const DEFAULT_SCORES: MiniGameScores = {
   shubuaBestAnkles: 0,
   beyBestWins: 0,
   beyBestClashes: 0,
+  blueLockBestGoals: 0,
+  blueLockBestWins: 0,
   blackflashBestScore: 0,
   blackflashBestStreak: 0,
   slashBestScore: 0,
@@ -70,6 +75,8 @@ export function loadMiniGameScores(): MiniGameScores {
       shubuaBestAnkles: Number(parsed.shubuaBestAnkles) || 0,
       beyBestWins: Number(parsed.beyBestWins) || 0,
       beyBestClashes: Number(parsed.beyBestClashes) || 0,
+      blueLockBestGoals: Number(parsed.blueLockBestGoals) || 0,
+      blueLockBestWins: Number(parsed.blueLockBestWins) || 0,
       blackflashBestScore: Number(parsed.blackflashBestScore) || 0,
       blackflashBestStreak: Number(parsed.blackflashBestStreak) || 0,
       slashBestScore: Number(parsed.slashBestScore) || 0,

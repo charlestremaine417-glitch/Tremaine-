@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BeyReyvlesGame } from './minigames/BeyReyvlesGame';
 import { BlackFlashGame } from './minigames/BlackFlashGame';
+import { BlueLockGame } from './minigames/BlueLockGame';
 import { CursedRhythmGame } from './minigames/CursedRhythmGame';
 import { CursedSlicerGame } from './minigames/CursedSlicerGame';
 import { DomainClashGame } from './minigames/DomainClashGame';
@@ -31,6 +32,8 @@ import { MiniGameId, MiniGameScores, loadMiniGameScores } from './minigames/scor
 
 interface MiniGamesViewProps {
   initialGame?: MiniGameId | null;
+  initialRoomCode?: string | null;
+  playerName?: string;
   onExit: () => void;
 }
 
@@ -48,8 +51,8 @@ export const MINI_GAMES_META: Array<{
     id: 'shubua_shooting',
     title: 'Shubua Shooting 3D',
     tag: 'Top 3D · Basketball Zero',
-    desc: 'Roll sorcerer styles with coins, break ankles, hit green-release 3s, and soar for superpower dunks on a 3D Shibuya rooftop court!',
-    controls: 'WASD · Q Cross · Hold Space · E Power',
+    desc: 'Full rework! Roll 16 sorcerer styles, break smart AI ankles, nail strict green-only 3s (over-green bricks!), dunk, and invite friends!',
+    controls: 'WASD / Stick · Q Cross · Hold Space · E Power',
     accent: '#facc15',
     featured: true,
     icon: Trophy,
@@ -57,12 +60,22 @@ export const MINI_GAMES_META: Array<{
   {
     id: 'bey_reyvles',
     title: 'Bey Reyvles 3D',
-    tag: 'Top 3D · Become Your Bey',
-    desc: '3… 2… 1… Let it rip! Roll Legendary Beys with coins, lock into the Bey chase cam, grind the X-treme rail, and win by Burst, KO, or Spin!',
-    controls: 'WASD Steer · Shift Dash · Space Special',
-    accent: '#38bdf8',
+    tag: 'Top 3D · Drop Attack Stadium',
+    desc: '3… 2… 1… Let it rip! Roll 16 Beys with style abilities, launch off the black Y-spring ramp for DROP ATTACKS, and invite friends!',
+    controls: 'WASD / Stick · Shift Dash · Q Style · Space Special',
+    accent: '#a3e635',
     featured: true,
     icon: Disc3,
+  },
+  {
+    id: 'blue_lock',
+    title: 'Blue Lock',
+    tag: 'Top 3D · Egoist Soccer',
+    desc: 'Break ankles with Metavision feints, roll 14 Egoist styles, curve shots inside the green zone, awaken Flow, and invite friends!',
+    controls: 'WASD / Stick · Hold Space Shoot · Q Feint · E Weapon',
+    accent: '#22d3ee',
+    featured: true,
+    icon: Flame,
   },
   {
     id: 'blackflash',
@@ -166,6 +179,10 @@ function getBestLabel(id: MiniGameId, scores: MiniGameScores): string {
       return scores.beyBestWins > 0 || scores.beyBestClashes > 0
         ? `${scores.beyBestWins} Wins · ${scores.beyBestClashes} clashes`
         : 'No record yet';
+    case 'blue_lock':
+      return scores.blueLockBestGoals > 0 || scores.blueLockBestWins > 0
+        ? `${scores.blueLockBestWins} Wins · ${scores.blueLockBestGoals} goals`
+        : 'No record yet';
     case 'blackflash':
       return scores.blackflashBestScore > 0
         ? `Best: ${scores.blackflashBestScore} · ${scores.blackflashBestStreak}x`
@@ -199,7 +216,12 @@ function getBestLabel(id: MiniGameId, scores: MiniGameScores): string {
   }
 }
 
-export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps) {
+export function MiniGamesView({
+  initialGame = null,
+  initialRoomCode = null,
+  playerName = 'Player',
+  onExit,
+}: MiniGamesViewProps) {
   const [selected, setSelected] = useState<MiniGameId | null>(initialGame);
   const [scores, setScores] = useState<MiniGameScores>(() => loadMiniGameScores());
 
@@ -264,11 +286,11 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
         {!selected && (
           <div className="flex flex-1 flex-col gap-6">
             <p className="max-w-2xl text-sm text-slate-400">
-              {MINI_GAMES_META.length} anime arcade games. Start with our two flagship 3D experiences at the top—earn coins to roll Sorcerer Hoops Styles and Legendary Beys!
+              {MINI_GAMES_META.length} anime arcade games. Start with our three flagship 3D experiences at the top — roll styles with coins, invite anyone to live matches, and play smooth on mobile or PC!
             </p>
 
             {/* Top Flagship 3D Row */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               {MINI_GAMES_META.filter((m) => m.featured).map((m) => {
                 const Icon = m.icon;
                 return (
@@ -359,8 +381,30 @@ export function MiniGamesView({ initialGame = null, onExit }: MiniGamesViewProps
           </div>
         )}
 
-        {selected === 'shubua_shooting' && <ShubuaShootingGame scores={scores} onUpdateScores={setScores} />}
-        {selected === 'bey_reyvles' && <BeyReyvlesGame scores={scores} onUpdateScores={setScores} />}
+        {selected === 'shubua_shooting' && (
+          <ShubuaShootingGame
+            scores={scores}
+            onUpdateScores={setScores}
+            initialRoomCode={initialGame === 'shubua_shooting' ? initialRoomCode : null}
+            playerName={playerName}
+          />
+        )}
+        {selected === 'bey_reyvles' && (
+          <BeyReyvlesGame
+            scores={scores}
+            onUpdateScores={setScores}
+            initialRoomCode={initialGame === 'bey_reyvles' ? initialRoomCode : null}
+            playerName={playerName}
+          />
+        )}
+        {selected === 'blue_lock' && (
+          <BlueLockGame
+            scores={scores}
+            onUpdateScores={setScores}
+            initialRoomCode={initialGame === 'blue_lock' ? initialRoomCode : null}
+            playerName={playerName}
+          />
+        )}
         {selected === 'blackflash' && <BlackFlashGame scores={scores} onUpdateScores={setScores} />}
         {selected === 'slash' && <CursedSlicerGame scores={scores} onUpdateScores={setScores} />}
         {selected === 'reaction' && <ReactionDuelGame scores={scores} onUpdateScores={setScores} />}

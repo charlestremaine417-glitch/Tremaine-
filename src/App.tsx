@@ -165,6 +165,7 @@ export default function App() {
   const [showWorlds, setShowWorlds] = useState(false);
   const [aiState, setAiState] = useState<{ open: boolean; mode: 'build' | 'coach' }>({ open: false, mode: 'build' });
   const [initialMiniGame, setInitialMiniGame] = useState<MiniGameId | null>(null);
+  const [initialMiniRoom, setInitialMiniRoom] = useState<string | null>(null);
   const [showTouchControls, setShowTouchControls] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900 : false
   );
@@ -195,7 +196,8 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const room = params.get('room')?.trim();
-      if (room) {
+      const mg = params.get('minigame')?.trim();
+      if (room && !mg) {
         return { kind: 'auto', roomCode: room.toUpperCase(), createPrivate: false };
       }
     }
@@ -203,7 +205,17 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (server3D && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('room')) {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const mg = params.get('minigame')?.trim();
+    const room = params.get('room')?.trim();
+    if (mg && (mg === 'shubua_shooting' || mg === 'bey_reyvles' || mg === 'blue_lock')) {
+      setInitialMiniGame(mg as MiniGameId);
+      if (room) setInitialMiniRoom(room.toUpperCase());
+      setScreen('PLAYING_MINIGAMES');
+      return;
+    }
+    if (server3D && room) {
       setScreen('PLAYING_3D');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -960,8 +972,11 @@ export default function App() {
     return (
       <MiniGamesView
         initialGame={initialMiniGame}
+        initialRoomCode={initialMiniRoom}
+        playerName={playerName.trim() || 'Player'}
         onExit={() => {
           setInitialMiniGame(null);
+          setInitialMiniRoom(null);
           setScreen('TITLE_MENU');
         }}
       />

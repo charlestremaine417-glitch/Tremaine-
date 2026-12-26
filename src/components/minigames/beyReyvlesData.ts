@@ -16,8 +16,73 @@ export interface BeyBladeSpec {
   speed: number;
   specialName: string;
   specialDesc: string;
-  specialKind: 'rush' | 'repulse' | 'cleave' | 'vortex' | 'supernova';
+  specialKind: 'rush' | 'repulse' | 'cleave' | 'vortex' | 'supernova' | 'drop_slam' | 'barrage' | 'aegis';
 }
+
+export const BEY_TYPE_ABILITY: Record<
+  BeyType,
+  {
+    label: string;
+    color: string;
+    passiveName: string;
+    passiveDesc: string;
+    styleMoveName: string;
+    styleMoveDesc: string;
+    dashBonus: number;
+    knockbackResist: number;
+    rpmDrainMult: number;
+    dropBonus: number;
+  }
+> = {
+  Attack: {
+    label: 'Attack',
+    color: '#ef4444',
+    passiveName: 'X-Treme Surge',
+    passiveDesc: '+25% clash damage & huge spring Drop Attack slams.',
+    styleMoveName: 'X-Dash Blitz',
+    styleMoveDesc: 'Explosive homing dash that cracks burst armor.',
+    dashBonus: 1.24,
+    knockbackResist: 0.9,
+    rpmDrainMult: 1.16,
+    dropBonus: 1.38,
+  },
+  Defense: {
+    label: 'Defense',
+    color: '#10b981',
+    passiveName: 'Fortress Core',
+    passiveDesc: 'Resists 38% knockback & reflects recoil sparks.',
+    styleMoveName: 'Counter Bastion',
+    styleMoveDesc: 'Hardens armor & blasts nearby rivals backward.',
+    dashBonus: 0.95,
+    knockbackResist: 1.55,
+    rpmDrainMult: 0.92,
+    dropBonus: 1.05,
+  },
+  Stamina: {
+    label: 'Stamina',
+    color: '#38bdf8',
+    passiveName: 'Perpetual Spin',
+    passiveDesc: '36% slower spin drain & siphons RPM on hit.',
+    styleMoveName: 'Siphon Orbit',
+    styleMoveDesc: 'Magnetic spin vortex pulls rival in & steals RPM.',
+    dashBonus: 1.02,
+    knockbackResist: 1.08,
+    rpmDrainMult: 0.64,
+    dropBonus: 1.08,
+  },
+  Balance: {
+    label: 'Balance',
+    color: '#facc15',
+    passiveName: 'Adaptive Gyro',
+    passiveDesc: 'Scales attack, speed & spring height smoothly.',
+    styleMoveName: 'Mode Shift Burst',
+    styleMoveDesc: 'Shock-ring combo that boosts RPM & launches forward.',
+    dashBonus: 1.12,
+    knockbackResist: 1.2,
+    rpmDrainMult: 0.84,
+    dropBonus: 1.24,
+  },
+};
 
 export const BEY_RARITY_META: Record<
   BeyRarity,
@@ -31,6 +96,7 @@ export const BEY_RARITY_META: Record<
 };
 
 export const BEY_CATALOG: BeyBladeSpec[] = [
+  // Common (3)
   {
     id: 'valkyrie_edge',
     name: 'Valkyrie Edge',
@@ -48,6 +114,41 @@ export const BEY_CATALOG: BeyBladeSpec[] = [
     specialDesc: 'High-speed lunge straight toward the rival Bey.',
     specialKind: 'rush',
   },
+  {
+    id: 'iron_knight',
+    name: 'Iron Knight',
+    beyType: 'Defense',
+    rarity: 'common',
+    primaryColor: '#475569',
+    accentColor: '#38bdf8',
+    metalColor: '#94a3b8',
+    wingCount: 5,
+    attack: 61,
+    defense: 82,
+    stamina: 74,
+    speed: 62,
+    specialName: 'Guard Stance',
+    specialDesc: 'Braces steel rim and shoves attackers away.',
+    specialKind: 'aegis',
+  },
+  {
+    id: 'wizard_arrow',
+    name: 'Wizard Arrow',
+    beyType: 'Stamina',
+    rarity: 'common',
+    primaryColor: '#eab308',
+    accentColor: '#fef9c3',
+    metalColor: '#cbd5e1',
+    wingCount: 4,
+    attack: 62,
+    defense: 68,
+    stamina: 85,
+    speed: 71,
+    specialName: 'Slipstream Spin',
+    specialDesc: 'Restores spin momentum with a gentle vortex.',
+    specialKind: 'vortex',
+  },
+  // Rare (4)
   {
     id: 'shield_bastion',
     name: 'Shield Bastion',
@@ -83,6 +184,41 @@ export const BEY_CATALOG: BeyBladeSpec[] = [
     specialKind: 'rush',
   },
   {
+    id: 'dran_sword',
+    name: 'Dran Sword',
+    beyType: 'Attack',
+    rarity: 'rare',
+    primaryColor: '#0284c7',
+    accentColor: '#e0f2fe',
+    metalColor: '#e2e8f0',
+    wingCount: 3,
+    attack: 86,
+    defense: 67,
+    stamina: 72,
+    speed: 88,
+    specialName: 'X-Treme Upper',
+    specialDesc: 'Rockets forward with twin-edge steel cleave.',
+    specialKind: 'cleave',
+  },
+  {
+    id: 'hells_scythe',
+    name: 'Hells Scythe',
+    beyType: 'Balance',
+    rarity: 'rare',
+    primaryColor: '#e11d48',
+    accentColor: '#fde047',
+    metalColor: '#475569',
+    wingCount: 4,
+    attack: 80,
+    defense: 76,
+    stamina: 84,
+    speed: 80,
+    specialName: 'Reaper Whip',
+    specialDesc: 'Rapid multi-hit flurry draining enemy stamina.',
+    specialKind: 'barrage',
+  },
+  // Epic (4)
+  {
     id: 'storm_pegasus',
     name: 'Storm Pegasus',
     beyType: 'Attack',
@@ -97,7 +233,7 @@ export const BEY_CATALOG: BeyBladeSpec[] = [
     speed: 95,
     specialName: 'Starlight Breaker',
     specialDesc: 'Blazing meteor dive slam with massive knockback.',
-    specialKind: 'cleave',
+    specialKind: 'drop_slam',
   },
   {
     id: 'azure_dragoon',
@@ -116,6 +252,41 @@ export const BEY_CATALOG: BeyBladeSpec[] = [
     specialDesc: 'Pulls the rival inward while stealing spin speed.',
     specialKind: 'vortex',
   },
+  {
+    id: 'viper_tail',
+    name: 'Viper Tail',
+    beyType: 'Attack',
+    rarity: 'epic',
+    primaryColor: '#65a30d',
+    accentColor: '#a3e635',
+    metalColor: '#334155',
+    wingCount: 5,
+    attack: 89,
+    defense: 74,
+    stamina: 79,
+    speed: 92,
+    specialName: 'Venom Drop',
+    specialDesc: 'Launches upward and slams straight onto the rival.',
+    specialKind: 'drop_slam',
+  },
+  {
+    id: 'cobalt_drake',
+    name: 'Cobalt Drake',
+    beyType: 'Defense',
+    rarity: 'epic',
+    primaryColor: '#1d4ed8',
+    accentColor: '#fb7185',
+    metalColor: '#94a3b8',
+    wingCount: 4,
+    attack: 84,
+    defense: 93,
+    stamina: 86,
+    speed: 82,
+    specialName: 'Drake Aegis',
+    specialDesc: 'Heavy cobalt barrier that flips attacks back hard.',
+    specialKind: 'aegis',
+  },
+  // Legendary (3)
   {
     id: 'crimson_shrine',
     name: 'Crimson Shrine',
@@ -151,6 +322,24 @@ export const BEY_CATALOG: BeyBladeSpec[] = [
     specialKind: 'repulse',
   },
   {
+    id: 'phoenix_wing',
+    name: 'Phoenix Wing',
+    beyType: 'Attack',
+    rarity: 'legendary',
+    primaryColor: '#ea580c',
+    accentColor: '#fde047',
+    metalColor: '#f1f5f9',
+    wingCount: 6,
+    attack: 97,
+    defense: 84,
+    stamina: 88,
+    speed: 96,
+    specialName: 'Crimson Dive',
+    specialDesc: 'Ignites mid-air phoenix drop smashing the stadium floor.',
+    specialKind: 'drop_slam',
+  },
+  // Mythic (2)
+  {
     id: 'solar_sovereign',
     name: 'Solar Sovereign',
     beyType: 'Balance',
@@ -166,6 +355,23 @@ export const BEY_CATALOG: BeyBladeSpec[] = [
     specialName: 'Supernova Burst',
     specialDesc: 'Golden bit-beast detonation draining RPM and armor at once.',
     specialKind: 'supernova',
+  },
+  {
+    id: 'impact_drake_apex',
+    name: 'Impact Drake X',
+    beyType: 'Attack',
+    rarity: 'mythic',
+    primaryColor: '#16a34a',
+    accentColor: '#facc15',
+    metalColor: '#0f172a',
+    wingCount: 6,
+    attack: 100,
+    defense: 92,
+    stamina: 95,
+    speed: 100,
+    specialName: 'Apex Drop Breaker',
+    specialDesc: 'Sky-high spring meteor drop unleashing emerald lightning.',
+    specialKind: 'drop_slam',
   },
 ];
 

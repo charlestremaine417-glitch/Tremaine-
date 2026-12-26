@@ -2533,6 +2533,108 @@ async function start() {
     });
   });
 
+  // Dedicated live multiplayer room relay for 3D Mini-Games (Shubua Shooting, Bey Reyvles, Blue Lock)
+  const mgRooms = new Map<string, Map<string, { ws: WebSocket; name: string; joinedAt: number }>>();
+  const mgWss = new WebSocketServer({ server, path: '/ws-minigame' });
+  mgWss.on('connection', (ws) => {
+    let curRoomKey: string | null = null;
+    let curPlayerId: string | null = null;
+    let curGameId = 'shubua_shooting';
+    let curRoomCode = '';
+
+    const broadcastMgPresence = (key: string) => {
+      const rm = mgRooms.get(key);
+      if (!rm) return;
+      const entries = Array.from(rm.entries()).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
+      const hostId = entries[0]?.[0] ?? null;
+      for (const [pid, member] of entries) {
+        if (member.ws.readyState === WebSocket.OPEN) {
+          const peers = entries
+            .filter(([id]) => id !== pid)
+            .map(([id, m]) => ({ id, name: m.name }));
+          member.ws.send(JSON.stringify({ type: 'mg_presence', peers, isHost: pid === hostId }));
+        }
+      }
+    };
+
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(String(raw));
+        if (msg.type === 'mg_join') {
+          const gId = String(msg.gameId || 'shubua_shooting').replace(/[^a-z0-9_]/gi, '').slice(0, 24);
+          const code = String(msg.roomCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+          if (!code) return;
+          if (curRoomKey && curPlayerId) {
+            const old = mgRooms.get(curRoomKey);
+            old?.delete(curPlayerId);
+            if (old && old.size === 0) mgRooms.delete(curRoomKey);
+            else if (curRoomKey) broadcastMgPresence(curRoomKey);
+          }
+          curGameId = gId;
+          curRoomCode = code;
+          curRoomKey = `${gId}:${code}`;
+          curPlayerId = `mg-${crypto.randomBytes(4).toString('hex')}`;
+          const name = String(msg.name || 'Player').slice(0, 18);
+          if (!mgRooms.has(curRoomKey)) mgRooms.set(curRoomKey, new Map());
+          const rm = mgRooms.get(curRoomKey)!;
+          rm.set(curPlayerId, { ws, name, joinedAt: Date.now() });
+          const entries = Array.from(rm.entries()).sort((a, b) => a[1].joinedAt - b[1].joinedAt);
+          const hostId = entries[0]?.[0] ?? curPlayerId;
+          const peers = entries.filter(([id]) => id !== curPlayerId).map(([id, m]) => ({ id, name: m.name }));
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: 'mg_joined',
+              gameId: curGameId,
+              roomCode: curRoomCode,
+              playerId: curPlayerId,
+              peers,
+              isHost: curPlayerId === hostId,
+            }));
+          }
+          broadcastMgPresence(curRoomKey);
+        } else if (msg.type === 'mg_state' && curRoomKey && curPlayerId) {
+          const rm = mgRooms.get(curRoomKey);
+          const me = rm?.get(curPlayerId);
+          if (!rm || !me) return;
+          const payload = JSON.stringify({
+            type: 'mg_state',
+            state: { ...(msg.state || {}), id: curPlayerId, name: me.name, ts: Date.now() },
+          });
+          for (const [pid, member] of rm.entries()) {
+            if (pid !== curPlayerId && member.ws.readyState === WebSocket.OPEN) {
+              member.ws.send(payload);
+            }
+          }
+        } else if (msg.type === 'mg_event' && curRoomKey && curPlayerId) {
+          const rm = mgRooms.get(curRoomKey);
+          if (!rm) return;
+          const payload = JSON.stringify({
+            type: 'mg_event',
+            from: curPlayerId,
+            event: String(msg.event || ''),
+            payload: msg.payload || {},
+          });
+          for (const [pid, member] of rm.entries()) {
+            if (pid !== curPlayerId && member.ws.readyState === WebSocket.OPEN) {
+              member.ws.send(payload);
+            }
+          }
+        }
+      } catch {
+        // ignore malformed packet
+      }
+    });
+
+    ws.on('close', () => {
+      if (curRoomKey && curPlayerId) {
+        const rm = mgRooms.get(curRoomKey);
+        rm?.delete(curPlayerId);
+        if (rm && rm.size === 0) mgRooms.delete(curRoomKey);
+        else broadcastMgPresence(curRoomKey);
+      }
+    });
+  });
+
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Shibuya Shenanigans server listening on http://0.0.0.0:${PORT}`);
   });
