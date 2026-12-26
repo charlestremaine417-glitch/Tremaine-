@@ -137,10 +137,11 @@ export function WatchJjkModal({ onOpenAIBuilder, onClose }: WatchJjkModalProps) 
                 {tryEmbed ? (
                   <iframe
                     key={selected.youtubeId}
-                    src={`https://www.youtube-nocookie.com/embed/${selected.youtubeId}?rel=0&modestbranding=1`}
+                    src={`https://www.youtube-nocookie.com/embed/${selected.youtubeId}?rel=0&modestbranding=1&playsinline=1`}
                     title={selected.title}
                     className="h-full w-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                     allowFullScreen
                   />
                 ) : (
